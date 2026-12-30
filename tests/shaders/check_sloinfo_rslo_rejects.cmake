@@ -67,7 +67,7 @@ endif()
 
 # version
 file(READ "${REFERENCES_DIR}/somewood.rslo" somewood)
-string(REPLACE "#!version 2.0.0" "#!version 99.0.0" newer "${somewood}")
+string(REPLACE "#!version 2.1.0" "#!version 99.0.0" newer "${somewood}")
 if(newer STREQUAL somewood)
     string(APPEND failures "  version: the fixture's version line changed, update this test\n")
 endif()

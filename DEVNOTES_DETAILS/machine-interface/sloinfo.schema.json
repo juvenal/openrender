@@ -1,15 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "one object of sloinfo --json 1.0.0",
+  "title": "one object of sloinfo --json 1.1.0",
   "type": "object",
   "required": ["type", "schema", "file", "status"],
   "oneOf": [
     {
-      "required": ["format", "typeName", "name", "parameters"],
+      "required": ["format", "typeName", "name", "languageVersion", "parameters"],
       "properties": {"status": {"const": "found"}, "format": {"const": "rslo"}}
     },
     {
-      "required": ["format", "typeName", "name", "parameters", "hasJitEntry"],
+      "required": ["format", "typeName", "name", "languageVersion", "parameters", "hasJitEntry"],
       "properties": {"status": {"const": "found"}, "format": {"const": "slo"}}
     },
     {

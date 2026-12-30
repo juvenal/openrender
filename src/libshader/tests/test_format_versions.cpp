@@ -228,6 +228,14 @@ static int rsloLowerMinor() {
     }
     const std::string dir = makeTempDir();
     EXPECT_TRUE(makeRslo(dir, "lower_probe", versionString(RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR - 1, 7)));
+    {
+        // an object of a lower minor has no `#!format` line (every object since GitHub #405 has one, and the line needs minor 2.1)
+        std::string text = slurp(dir + "/lower_probe.rslo");
+        const size_t at = text.find("#!format");
+        if (at != std::string::npos)
+            text.erase(at, text.find('\n', at) - at + 1);
+        spit(dir + "/lower_probe.rslo", text);
+    }
     RiBegin(RI_NULL);
     RiErrorHandler(capture);
     EXPECT_TRUE(loadRslo(dir, "lower_probe") != nullptr);
@@ -240,7 +248,7 @@ static void rsloCurrentLoads() {
     const std::string dir = makeTempDir();
     EXPECT_TRUE(makeRslo(dir, "current_probe", ""));
     // The compiler wrote the supported version.
-    EXPECT_TRUE(slurp(dir + "/current_probe.rslo").find("#!version " + versionString(RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR_BASE, RSLO_FORMAT_PATCH) + "\n") != std::string::npos);
+    EXPECT_TRUE(slurp(dir + "/current_probe.rslo").find("#!version " + versionString(RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR_LAYER1, RSLO_FORMAT_PATCH) + "\n") != std::string::npos);
     RiBegin(RI_NULL);
     RiErrorHandler(capture);
     EXPECT_TRUE(loadRslo(dir, "current_probe") != nullptr);
@@ -329,7 +337,7 @@ static void sloEmitted() {
             EXPECT_TRUE(node != nullptr);
             if (node) {
                 EXPECT_TRUE(node->getNumOperands() == 1);
-                const int expected[3] = {SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR_BASE, SLO_FORMAT_PATCH};
+                const int expected[3] = {SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR_LAYER1, SLO_FORMAT_PATCH}; // every module records the same format (GitHub #405)
                 if (node->getNumOperands() == 1 && node->getOperand(0)->getNumOperands() == 3)
                     for (int i = 0; i < 3; ++i) {
                         auto *c = llvm::mdconst::dyn_extract<llvm::ConstantInt>(node->getOperand(0)->getOperand(i));
@@ -371,7 +379,7 @@ static void sloDsoEmitted() {
             const llvm::NamedMDNode *node = (*module)->getNamedMetadata(kFormatKey);
             EXPECT_TRUE(node != nullptr);
             if (node && node->getNumOperands() == 1 && node->getOperand(0)->getNumOperands() == 3) {
-                const int expected[3] = {2, 1, 0}; // the contract, not the macros: a DSO call needs a 2.1 reader
+                const int expected[3] = {2, 3, 0}; // the contract, not the macros: every module records 2.3 (GitHub #405); the DSO slots are read by their own node
                 for (int i = 0; i < 3; ++i) {
                     auto *c = llvm::mdconst::dyn_extract<llvm::ConstantInt>(node->getOperand(0)->getOperand(i));
                     EXPECT_TRUE(c && c->getSExtValue() == expected[i]);

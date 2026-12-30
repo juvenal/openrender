@@ -76,7 +76,7 @@ namespace openrender::shading {
                             break;
                     }
                     m.name = shader->name != nullptr ? shader->name : "";
-                    m.languageVersion = shader->languageVersion;
+                    m.languageVersion = shader->languageVersion[0] != '\0' ? shader->languageVersion : "1.0"; // an object with no marker is RSL 1 (GitHub #405)
 
                     for (TRSLObjectParameter *p = shader->parameters; p; p = p->next) {
                         ShaderParameterMetadata q;

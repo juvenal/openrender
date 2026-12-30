@@ -1,0 +1,9 @@
+/* GitHub #405: a whole array assigned to a variable that is not an array is an error at both levels (line 8) */
+surface scalar_assign_array()
+{
+    float a[2] = {1, 2};
+    float x = 0;
+    Ci = 0;
+    Oi = 1;
+    x = a;
+}

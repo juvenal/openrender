@@ -82,6 +82,8 @@ static void executeChunk(CShaderInstance &shader,
     state->alights = nullptr;
     state->currentLight = nullptr;
     state->freeLights = nullptr;
+    state->lightsExecuted = FALSE;
+    state->ambientLightsExecuted = FALSE;
     state->currentSurface = nullptr; // no shaded object: the imager's reads take built-in defaults
     state->currentObject = openrender::shading::ObjectHandle{};
     state->currentAttributes = nullptr;

@@ -1950,6 +1950,8 @@ CShadingState *CShadingContext::newState() {
         newState->volumeSegment = FALSE;
         newState->alights = NULL;
         newState->freeLights = NULL;
+        newState->lightsExecuted = FALSE;
+        newState->ambientLightsExecuted = FALSE;
         newState->postShader = NULL;
         newState->currentSurface = NULL;
         newState->currentObject = openrender::shading::ObjectHandle{};
@@ -2117,7 +2119,7 @@ void CShadingContext::restoreState(void *state) {
 //							NotFound (including a null object, F2) and Unavailable leave dest untouched. TypeMismatch (decided
 //							before anything is written) is refused the same way, with one warning per builtin kind per process.
 //							A missing or unavailable service warns once per kind.
-int CShadingContext::queryMessage(openrender::shading::MessageSource source, const char *builtin, openrender::shading::ShaderHandle light, bool wantVariable, void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected) {
+int CShadingContext::queryMessage(openrender::shading::MessageSource source, const char *builtin, openrender::shading::ShaderHandle light, bool wantVariable, void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected, size_t destBytes) {
     using namespace openrender::shading;
 
     // Kinds: the five object sources in the enumeration's order, then lightsource()
@@ -2128,7 +2130,10 @@ int CShadingContext::queryMessage(openrender::shading::MessageSource source, con
     CRendererServices *svc = currentShadingState->services;
     MessageAnswer answer;
     if (svc != nullptr)
-        answer = svc->getMessage(MessageRequest{source, objectHandle(), light, name, expected, dest, wantVariable});
+        // The destination's size goes to the services for the five object sources, so that a stored value larger than it is refused
+        // (RISpec 3.2 section 15.8; GitHub #121). lightsource() states none: it applies the same-type rule, which bounds it (GitHub #115).
+        answer = svc->getMessage(MessageRequest{source, objectHandle(), light, name, expected, dest, wantVariable,
+                                                source == MessageSource::Light ? (size_t)0 : destBytes});
 
     switch (answer.status) {
         case EQueryStatus::Found:
@@ -2163,16 +2168,16 @@ int CShadingContext::queryMessage(openrender::shading::MessageSource source, con
 // Return Value			:	TRUE when the parameter was found
 // Comments				:	incident() reads the volume the incoming ray is in and opposite() the other one (spec 056). surface(), displacement() and
 //							atmosphere() may return the producer's variable; incident() and opposite() skip mutable parameters.
-int CShadingContext::surfaceParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected) {
-    return queryMessage(openrender::shading::MessageSource::Surface, "surface", openrender::shading::ShaderHandle{}, true, dest, name, var, globalIndex, expected);
+int CShadingContext::surfaceParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected, size_t destBytes) {
+    return queryMessage(openrender::shading::MessageSource::Surface, "surface", openrender::shading::ShaderHandle{}, true, dest, name, var, globalIndex, expected, destBytes);
 }
 
-int CShadingContext::displacementParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected) {
-    return queryMessage(openrender::shading::MessageSource::Displacement, "displacement", openrender::shading::ShaderHandle{}, true, dest, name, var, globalIndex, expected);
+int CShadingContext::displacementParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected, size_t destBytes) {
+    return queryMessage(openrender::shading::MessageSource::Displacement, "displacement", openrender::shading::ShaderHandle{}, true, dest, name, var, globalIndex, expected, destBytes);
 }
 
-int CShadingContext::atmosphereParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected) {
-    return queryMessage(openrender::shading::MessageSource::Atmosphere, "atmosphere", openrender::shading::ShaderHandle{}, true, dest, name, var, globalIndex, expected);
+int CShadingContext::atmosphereParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected, size_t destBytes) {
+    return queryMessage(openrender::shading::MessageSource::Atmosphere, "atmosphere", openrender::shading::ShaderHandle{}, true, dest, name, var, globalIndex, expected, destBytes);
 }
 
 // incident() and opposite() choose their source once per call from vertex 0 (spec 056, FR-013): x = dot(I, N) < 0 means the ray
@@ -2182,16 +2187,16 @@ static bool rayArrivesFromExterior(const CShadingState *ss) {
     return ss != nullptr && ss->numVertices > 0 && dotvv(ss->varying[VARIABLE_I], ss->varying[VARIABLE_N]) < 0;
 }
 
-int CShadingContext::incidentParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected) {
+int CShadingContext::incidentParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes) {
     using openrender::shading::MessageSource;
     const MessageSource source = rayArrivesFromExterior(currentShadingState) ? MessageSource::Exterior : MessageSource::Interior;
-    return queryMessage(source, "incident", openrender::shading::ShaderHandle{}, false, dest, name, nullptr, nullptr, expected);
+    return queryMessage(source, "incident", openrender::shading::ShaderHandle{}, false, dest, name, nullptr, nullptr, expected, destBytes);
 }
 
-int CShadingContext::oppositeParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected) {
+int CShadingContext::oppositeParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes) {
     using openrender::shading::MessageSource;
     const MessageSource source = rayArrivesFromExterior(currentShadingState) ? MessageSource::Interior : MessageSource::Exterior;
-    return queryMessage(source, "opposite", openrender::shading::ShaderHandle{}, false, dest, name, nullptr, nullptr, expected);
+    return queryMessage(source, "opposite", openrender::shading::ShaderHandle{}, false, dest, name, nullptr, nullptr, expected, destBytes);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -2217,7 +2222,7 @@ int CShadingContext::lightParameter(void *dest, const char *name, CVariable **va
 //							char * slots) in the stored layout; NotFound and Unavailable leave the destination untouched;
 //							TypeMismatch (the stored value cannot be copied safely into the expected type) is refused the same
 //							way, with one warning per builtin kind per process. A missing or unavailable service warns once.
-int CShadingContext::queryServiceAttribute(openrender::shading::AttributeScope scope, void *dest, const char *name, openrender::shading::QueryType expected) {
+int CShadingContext::queryServiceAttribute(openrender::shading::AttributeScope scope, void *dest, const char *name, openrender::shading::QueryType expected, size_t destBytes) {
     using namespace openrender::shading;
 
     static const char *const kindNames[3] = {"attribute", "option", "rendererinfo"};
@@ -2233,6 +2238,16 @@ int CShadingContext::queryServiceAttribute(openrender::shading::AttributeScope s
     switch (answer.status) {
         case EQueryStatus::Found:
         {
+            // A stored value larger than the destination is refused like a type mismatch, before anything is written (GitHub #121;
+            // RISpec 3.2 section 15.8: the destination is unchanged and the builtin returns 0). destBytes 0 is unbounded.
+            if (destBytes != 0 && (size_t)answer.count * (answer.type == TYPE_STRING ? sizeof(char *) : sizeof(float)) > destBytes) {
+                if (!s_warnedMismatch[kind].exchange(true)) {
+                    static const char *const typeNames[4] = {"a float", "a vector", "a matrix", "a string"};
+                    warning(CODE_BADTOKEN, "%s(\"%s\"): the stored value (%s of %d) is larger than the destination (%d bytes, %s); the query is refused and the destination is left untouched\n",
+                            kindNames[kind], name, answer.type == TYPE_STRING ? "a string" : "floats", answer.count, (int)destBytes, typeNames[(int)expected]);
+                }
+                return FALSE;
+            }
             if (answer.type == TYPE_STRING) {
                 char **d = (char **)dest;
                 char *const *s = (char *const *)answer.data;
@@ -2265,16 +2280,16 @@ int CShadingContext::queryServiceAttribute(openrender::shading::AttributeScope s
     }
 }
 
-int CShadingContext::options(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected) {
-    return queryServiceAttribute(openrender::shading::AttributeScope::Option, dest, name, expected);
+int CShadingContext::options(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes) {
+    return queryServiceAttribute(openrender::shading::AttributeScope::Option, dest, name, expected, destBytes);
 }
 
-int CShadingContext::attributes(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected) {
-    return queryServiceAttribute(openrender::shading::AttributeScope::Attribute, dest, name, expected);
+int CShadingContext::attributes(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes) {
+    return queryServiceAttribute(openrender::shading::AttributeScope::Attribute, dest, name, expected, destBytes);
 }
 
-int CShadingContext::rendererInfo(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected) {
-    return queryServiceAttribute(openrender::shading::AttributeScope::RendererInfo, dest, name, expected);
+int CShadingContext::rendererInfo(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes) {
+    return queryServiceAttribute(openrender::shading::AttributeScope::RendererInfo, dest, name, expected, destBytes);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -3101,7 +3116,8 @@ void CShadingContext::callAmbient(float *result) {
     const CAttributes *attr = ss->currentAttributes;
 
     if (!ss->ambientLightsExecuted) {
-        ss->ambientLightsExecuted = TRUE;
+        if (!lightingGateClosed()) // GitHub #490: a closed gate leaves the ambient lights unrun for a later call that can run them
+            ss->ambientLightsExecuted = TRUE;
         if (ss->alights == NULL) {
             ss->alights = (CShadedLight *)ralloc(sizeof(CShadedLight), threadMemory);
             ss->alights->savedState = (float **)ralloc(2 * sizeof(float *), threadMemory);
@@ -3385,7 +3401,8 @@ void CShadingContext::callPhong(float *result, const float *Nf, int nfStep, cons
 void CShadingContext::prepareAmbient() {
     CShadingState *ss = currentShadingState;
     if (!ss->ambientLightsExecuted) {
-        ss->ambientLightsExecuted = TRUE;
+        if (!lightingGateClosed()) // GitHub #490: a closed gate leaves the ambient lights unrun for a later call that can run them
+            ss->ambientLightsExecuted = TRUE;
         const CAttributes *attr = ss->currentAttributes;
         if (ss->alights == NULL) {
             ss->alights = (CShadedLight *)ralloc(sizeof(CShadedLight), threadMemory);
@@ -3624,8 +3641,8 @@ void CShadingContext::jitIlluminateEnd(int *tags, int n, int *numActive, int *nu
             cLight->savedState[0] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedOl = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory); // spec 059: a recycled entry keeps it (only the savedState array is rebuilt)
-            cLight->instance = cInst;
         }
+        cLight->instance = cInst; // GitHub #326: a recycled entry names the light it now holds, not the one it was made for
         cLight->next = ss->lights;
         ss->lights = cLight;
         memcpy(cLight->lightTags, ss->tags, sizeof(int) * numVertices);
@@ -3779,8 +3796,8 @@ void CShadingContext::jitSolarEnd(int *tags, int n, int *numActive, int *numPass
             cLight->savedState[0] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedOl = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory); // spec 059: a recycled entry keeps it (only the savedState array is rebuilt)
-            cLight->instance = cInst;
         }
+        cLight->instance = cInst; // GitHub #326: a recycled entry names the light it now holds, not the one it was made for
         cLight->next = ss->lights;
         ss->lights = cLight;
         memcpy(cLight->lightTags, ss->tags, sizeof(int) * numVertices);
@@ -5245,83 +5262,145 @@ static openrender::shading::QueryType queryTypeOfResultKind(int resultKind) {
     }
 }
 
+// The bytes of a destination of the kind: 1 float, 3 triple, 16 matrix, -1 string (one char *)
+static int bytesOfResultKind(int resultKind) {
+    switch (resultKind) {
+        case 3:
+            return 3 * (int)sizeof(float);
+        case 16:
+            return 16 * (int)sizeof(float);
+        case -1:
+            return (int)sizeof(char *);
+        default:
+            return (int)sizeof(float);
+    }
+}
+
 void CShadingContext::jitSurfaceParameter(float *dst, int sd, const char *const *name,
-                                          void *dest, int sDest, int n, const int *tags, int resultKind) {
+                                          void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
     if (n <= 0)
         return;
     CVariable *cVar = nullptr;
     int globalIndex = -1;
-    float found = (float)this->surfaceParameter(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind));
+    float found = (float)this->surfaceParameter(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
     jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, ACCESSOR_SURFACE);
 }
 
+// The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
+void CShadingContext::jitSurfaceParameter(float *dst, int sd, const char *const *name,
+                                          void *dest, int sDest, int n, const int *tags, int resultKind) {
+    jitSurfaceParameter(dst, sd, name, dest, sDest, n, tags, resultKind, bytesOfResultKind(resultKind));
+}
+
 void CShadingContext::jitDisplacementParameter(float *dst, int sd, const char *const *name,
-                                               void *dest, int sDest, int n, const int *tags, int resultKind) {
+                                               void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
     if (n <= 0)
         return;
     CVariable *cVar = nullptr;
     int globalIndex = -1;
-    float found = (float)this->displacementParameter(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind));
+    float found = (float)this->displacementParameter(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
     jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, ACCESSOR_DISPLACEMENT);
 }
 
+// The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
+void CShadingContext::jitDisplacementParameter(float *dst, int sd, const char *const *name,
+                                               void *dest, int sDest, int n, const int *tags, int resultKind) {
+    jitDisplacementParameter(dst, sd, name, dest, sDest, n, tags, resultKind, bytesOfResultKind(resultKind));
+}
+
 void CShadingContext::jitAtmosphereParameter(float *dst, int sd, const char *const *name,
-                                             void *dest, int sDest, int n, const int *tags, int resultKind) {
+                                             void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
     if (n <= 0)
         return;
     CVariable *cVar = nullptr;
     int globalIndex = -1;
-    float found = (float)this->atmosphereParameter(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind));
+    float found = (float)this->atmosphereParameter(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
     jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, ACCESSOR_ATMOSPHERE);
 }
 
+// The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
+void CShadingContext::jitAtmosphereParameter(float *dst, int sd, const char *const *name,
+                                             void *dest, int sDest, int n, const int *tags, int resultKind) {
+    jitAtmosphereParameter(dst, sd, name, dest, sDest, n, tags, resultKind, bytesOfResultKind(resultKind));
+}
+
 void CShadingContext::jitIncidentParameter(float *dst, int sd, const char *const *name,
-                                           void *dest, int sDest, int n, const int *tags, int resultKind) {
+                                           void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
     if (n <= 0)
         return;
     // incidentParameter() always passes NULL for var/globalIndex ("skip
     // mutable parameters") -- cVar stays null, so jitParameterFinish always
     // takes the self-copy path (matching the interpreter exactly).
-    float found = (float)this->incidentParameter(dest, name[0], nullptr, nullptr, queryTypeOfResultKind(resultKind));
+    float found = (float)this->incidentParameter(dest, name[0], nullptr, nullptr, queryTypeOfResultKind(resultKind), (size_t)destBytes);
     jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, nullptr, ACCESSOR_INTERIOR);
 }
 
-void CShadingContext::jitOppositeParameter(float *dst, int sd, const char *const *name,
+// The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
+void CShadingContext::jitIncidentParameter(float *dst, int sd, const char *const *name,
                                            void *dest, int sDest, int n, const int *tags, int resultKind) {
+    jitIncidentParameter(dst, sd, name, dest, sDest, n, tags, resultKind, bytesOfResultKind(resultKind));
+}
+
+void CShadingContext::jitOppositeParameter(float *dst, int sd, const char *const *name,
+                                           void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
     if (n <= 0)
         return;
-    float found = (float)this->oppositeParameter(dest, name[0], nullptr, nullptr, queryTypeOfResultKind(resultKind));
+    float found = (float)this->oppositeParameter(dest, name[0], nullptr, nullptr, queryTypeOfResultKind(resultKind), (size_t)destBytes);
     jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, nullptr, ACCESSOR_EXTERIOR);
 }
 
+// The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
+void CShadingContext::jitOppositeParameter(float *dst, int sd, const char *const *name,
+                                           void *dest, int sDest, int n, const int *tags, int resultKind) {
+    jitOppositeParameter(dst, sd, name, dest, sDest, n, tags, resultKind, bytesOfResultKind(resultKind));
+}
+
 void CShadingContext::jitAttributeParameter(float *dst, int sd, const char *const *name,
-                                            void *dest, int sDest, int n, const int *tags, int resultKind) {
+                                            void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
     if (n <= 0)
         return;
     CVariable *cVar = nullptr;
     int globalIndex = -1;
-    float found = (float)this->attributes(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind));
+    float found = (float)this->attributes(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
     jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, 0);
+}
+
+// The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
+void CShadingContext::jitAttributeParameter(float *dst, int sd, const char *const *name,
+                                            void *dest, int sDest, int n, const int *tags, int resultKind) {
+    jitAttributeParameter(dst, sd, name, dest, sDest, n, tags, resultKind, bytesOfResultKind(resultKind));
 }
 
 void CShadingContext::jitOptionParameter(float *dst, int sd, const char *const *name,
-                                         void *dest, int sDest, int n, const int *tags, int resultKind) {
+                                         void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
     if (n <= 0)
         return;
     CVariable *cVar = nullptr;
     int globalIndex = -1;
-    float found = (float)this->options(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind));
+    float found = (float)this->options(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
     jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, 0);
 }
 
+// The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
+void CShadingContext::jitOptionParameter(float *dst, int sd, const char *const *name,
+                                         void *dest, int sDest, int n, const int *tags, int resultKind) {
+    jitOptionParameter(dst, sd, name, dest, sDest, n, tags, resultKind, bytesOfResultKind(resultKind));
+}
+
 void CShadingContext::jitRendererInfoParameter(float *dst, int sd, const char *const *name,
-                                               void *dest, int sDest, int n, const int *tags, int resultKind) {
+                                               void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
     if (n <= 0)
         return;
     CVariable *cVar = nullptr;
     int globalIndex = -1;
-    float found = (float)this->rendererInfo(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind));
+    float found = (float)this->rendererInfo(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
     jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, 0);
+}
+
+// The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
+void CShadingContext::jitRendererInfoParameter(float *dst, int sd, const char *const *name,
+                                               void *dest, int sDest, int n, const int *tags, int resultKind) {
+    jitRendererInfoParameter(dst, sd, name, dest, sDest, n, tags, resultKind, bytesOfResultKind(resultKind));
 }
 
 // lightsource() (GitHub #115): a per-point transcription of LIGHTPARAMETEREXPR_PRE and PARAMETEREXPRF/V/S/M. The light is the one the

@@ -575,13 +575,9 @@ static void embedMetadata(llvm::Module &mod,
     {
         llvm::Type *i32 = llvm::Type::getInt32Ty(ctx);
         auto mkInt = [&](int v) -> llvm::Metadata * { return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(i32, v)); };
-        // The record is the lowest reader version the module needs: 2.2 for a module with the time-globals node (spec 060), 2.1 for
-        // one that calls a DSO operand, the base minor (2.0) for every other, so their bytes stay what they were.
-        // A module that uses a layer-1 construct of RSL 2.0 records 2.3 (spec 044), whether or not it has those two nodes: each is read by its node.
-        const int minor = ir.layer1Used ? SLO_FORMAT_MINOR_LAYER1
-                          : timeGlobals != 0 ? SLO_FORMAT_MINOR_TIMEGLOBALS
-                          : dso.list.empty() ? SLO_FORMAT_MINOR_BASE
-                                             : SLO_FORMAT_MINOR_DSO;
+        // GitHub #405: every module records 2.3. The minor says only that an oshader of that format compiled the module; a DSO call, the time-globals
+        // node and the language marker are read by their own nodes (it used to be 2.0, 2.1 for a DSO call, 2.2 for the time-globals node, 2.3 for layer 1).
+        const int minor = SLO_FORMAT_MINOR_LAYER1; // GitHub #405: the same for every module; the DSO and time-globals nodes are read by their nodes
         llvm::Metadata *format[3] = {mkInt(SLO_FORMAT_MAJOR), mkInt(minor), mkInt(SLO_FORMAT_PATCH)};
         mod.getOrInsertNamedMetadata(SLO_FORMAT_KEY)->addOperand(llvm::MDNode::get(ctx, format));
     }
@@ -614,10 +610,8 @@ static void embedMetadata(llvm::Module &mod,
             ->addOperand(mkMD(mkStr(std::to_string(timeGlobals))));
     }
 
-    // Spec 044: the language marker, only for a module that uses a layer-1 construct (every other module has no such node)
-    if (ir.layer1Used) {
-        mod.getOrInsertNamedMetadata(SLO_FORMAT_MARKER_KEY)->addOperand(mkMD(mkStr("2.0")));
-    }
+    // The language marker of every module (GitHub #405): "2.0" for one that uses anything beyond RISpec 3.2, "1.0" otherwise
+    mod.getOrInsertNamedMetadata(SLO_FORMAT_MARKER_KEY)->addOperand(mkMD(mkStr(ir.layer1Used ? "2.0" : "1.0")));
 
     auto embedVars = [&](const char *key, int slcFilter) {
         llvm::NamedMDNode *nmd = mod.getOrInsertNamedMetadata(key);
@@ -3530,9 +3524,29 @@ static bool emitFunction(const IRFunction &irFn,
                     fnName = "op_option_param";
                 else
                     fnName = "op_rendererinfo_param";
-                auto *fn = declareOp(mod, fnName, ty);
-                B.CreateCall(fn, {dst, dstStride, namePtr, destPtr, B.getInt32(sDest),
-                                  numVerts, tags, B.getInt32(resultKind)});
+                // GitHub #121: a scalar destination is bounded by its kind, in the runtime. An array destination (a variable whose
+                // value is larger than one item of the kind) is passed its size in bytes to the _v2 entry, which only such a call
+                // names, so the bytes of every other shader stay what they were.
+                const int kindBytes = (resultKind == 3) ? 3 * (int)sizeof(float)
+                                      : (resultKind == 16) ? 16 * (int)sizeof(float)
+                                      : (resultKind == -1) ? (int)sizeof(char *)
+                                                           : (int)sizeof(float);
+                VarDesc destDesc{};
+                const bool isArrayDest = op != "lightsource" && resolveVar(ins.operands[1].token, destDesc) &&
+                                         destDesc.itemBytes > kindBytes;
+                if (isArrayDest) {
+                    auto *tyV2 = llvm::FunctionType::get(voidTy,
+                                                         {ptrTy, i32Ty, ptrTy, ptrTy, i32Ty, i32Ty, ptrTy, i32Ty, i32Ty},
+                                                         false);
+                    auto *fnV2 = declareOp(mod, std::string(fnName) + "_v2", tyV2);
+                    B.CreateCall(fnV2, {dst, dstStride, namePtr, destPtr, B.getInt32(sDest),
+                                        numVerts, tags, B.getInt32(resultKind), B.getInt32(destDesc.itemBytes)});
+                }
+                else {
+                    auto *fn = declareOp(mod, fnName, ty);
+                    B.CreateCall(fn, {dst, dstStride, namePtr, destPtr, B.getInt32(sDest),
+                                      numVerts, tags, B.getInt32(resultKind)});
+                }
             }
 
             // textureinfo() (spec 017-jit-builtin-function-coverage,

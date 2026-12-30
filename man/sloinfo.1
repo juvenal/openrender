@@ -25,7 +25,7 @@ the shader's parameters, their types, storage class, and default values.
 .B \-\-json
 Print the information as JSON on the standard output instead of text.
 One file gives one object; several files give an array of objects, in the order given.
-Each object has the members \fBtype\fR (always "shader"), \fBschema\fR (the version of the format, "1.0.0"),
+Each object has the members \fBtype\fR (always "shader"), \fBschema\fR (the version of the format, "1.1.0"),
 \fBfile\fR (as given) and \fBstatus\fR (\fBfound\fR, \fBnotFound\fR, \fBnoMetadata\fR or \fBunsupported\fR);
 a shader that was found also has its format, type, name and parameters.
 A file that could not be described is an object that says why; nothing is printed on the standard error for it.

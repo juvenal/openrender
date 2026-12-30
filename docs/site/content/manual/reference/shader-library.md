@@ -87,7 +87,7 @@ int main(int argc, char *argv[]) {
 
 ## sloinfo and rsloinfo
 
-`sloinfo` prints a compiled shader's type and name, then each parameter with its storage, type, array length and default value. It reads both formats and tells a `.slo` file from a `.rslo` file by its first bytes. `rsloinfo`, installed as a link to `sloinfo`, always reads the `.rslo` format.
+`sloinfo` prints a compiled shader's type, name and language level (`1.0` or `2.0`), then each parameter with its storage, type, array length and default value. It reads both formats and tells a `.slo` file from a `.rslo` file by its first bytes. `rsloinfo`, installed as a link to `sloinfo`, always reads the `.rslo` format.
 
 ```
 sloinfo plastic.rslo

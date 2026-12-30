@@ -530,6 +530,8 @@ void CTwoExpressions::getCode(FILE *out, CVariable *dest) {
 // Return Value			:	-
 // Comments				:
 CVectorExpression::CVectorExpression(CExpression *xExpr, CExpression *yExpr, CExpression *zExpr) : CExpression(SLC_VECTOR | (xExpr->type & yExpr->type & zExpr->type & SLC_UNIFORM)) {
+    // GitHub #499: a whole array is not a component
+    refuseWholeArrayValue(xExpr, "(x, y, z)") || refuseWholeArrayValue(yExpr, "(x, y, z)") || refuseWholeArrayValue(zExpr, "(x, y, z)");
     this->x = getConversion(SLC_FLOAT, xExpr);
     this->y = getConversion(SLC_FLOAT, yExpr);
     this->z = getConversion(SLC_FLOAT, zExpr);
@@ -611,6 +613,7 @@ CMatrixExpression::CMatrixExpression(CExpression **e) : CExpression(SLC_MATRIX) 
     int f = SLC_UNIFORM;
 
     for (i = 0; i < 16; i++) {
+        refuseWholeArrayValue(e[i], "(m00, ..., m33)"); // GitHub #499: a whole array is not an element
         this->elements[i] = getConversion(SLC_FLOAT, e[i]);
         f &= this->elements[i]->type & SLC_UNIFORM;
     }
@@ -741,6 +744,7 @@ int CMatrixExpression::value(char *dest) {
 // Comments				:
 CArrayExpression::CArrayExpression(CVariable *v, CExpression *i) : CExpression((v->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK)) | (v->type & i->type & SLC_UNIFORM)) {
     array = v;
+    refuseWholeArrayValue(i, "[]"); // GitHub #499: an index is a float expression (RISpec 3.2 section 11.6)
     item = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), i);
 
     if (v->type & SLC_ARRAY) {
@@ -1183,15 +1187,17 @@ int CSysConversionExpression::value(char *dest) {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // Spec 044 (Phase 7, D-d): an element of an array as the actual of an `output` formal, or as the output operand of a builtin (`fresnel(..., k[1], ...)`,
-// `setcomp(c[2], ...)`). In an RSL 2.0 source the element is copied into a register, the callee works on that, and the new value is stored back into the element
-// with the same index, which is evaluated ONCE (before, the write was lost: the callee wrote a temporary nobody read). An RSL 1 source keeps its code.
+// `setcomp(c[2], ...)`). The element is copied into a register, the callee works on that, and the new value is stored back into the element
+// with the same index, which is evaluated ONCE (before, the write was lost: the callee wrote a temporary nobody read). This holds at every level, for the actual
+// of a function of the shader (GitHub #407; RISpec 3.2 passes parameters by reference, so the write is the caller's) and for the output operand of a builtin
+// (GitHub #503: an array element is a writable lvalue, and no layer-1 construct is needed).
 namespace {
 
     class CElementActual {
         public:
-            // True when `actual` is such an element of the RSL 2.0 compile and the register `temp` now holds it
+            // True when `actual` is such an element and the register `temp` now holds it
             bool begin(FILE *out, CExpression *actual) {
-                element = rslo->languageLevel == SLC_LEVEL_RSL2 ? dynamic_cast<CArrayExpression *>(actual) : nullptr;
+                element = dynamic_cast<CArrayExpression *>(actual);
                 if (element == nullptr)
                     return false;
                 // the index register has the element's own uniformity: the read and the write of the element then take it as it is (a mismatch would make
@@ -1230,7 +1236,7 @@ namespace {
 
     // The operand of an output position that is such an element: no "Identifier expected" warning for it
     bool isElementActual(CExpression *e) {
-        return rslo->languageLevel == SLC_LEVEL_RSL2 && dynamic_cast<CArrayExpression *>(e) != nullptr;
+        return dynamic_cast<CArrayExpression *>(e) != nullptr;
     }
 
 } // namespace
@@ -1286,9 +1292,10 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
                         argumentPost = argumentPost == nullptr ? post : new CTwoExpressions(argumentPost, post);
                 }
                 else {
+                    refuseArgumentShape(parameter, argument, f->symbolName); // GitHub #499
                     CExpression *converted = getConversion(parameter->type & SLC_TYPE_MASK, argument);
-                    // Spec 044 (D-e): an array of the formal's own element type but not its storage (uniform elements to a varying array) is copied element by element
-                    if (rslo->languageLevel == SLC_LEVEL_RSL2 && (parameter->type & SLC_ARRAY) && !(parameter->type & SLC_UNIFORM) && isWholeArray(converted)) {
+                    // Spec 044 (D-e), at every level since GitHub #405/#408: an array of the formal's own element type but not its storage (uniform elements to a varying array) is copied element by element
+                    if ((parameter->type & SLC_ARRAY) && !(parameter->type & SLC_UNIFORM) && isWholeArray(converted)) {
                         CVariable *source = converted->getVariable();
                         if (source != nullptr && (source->type & SLC_ARRAY) && (source->type & SLC_UNIFORM) && !(source->type & SLC_STRUCT) && !source->resizable && !source->unsized && !(source->type & SLC_EXTERN)) {
                             char name[48];
@@ -2144,6 +2151,7 @@ CArrayAssignmentExpression::CArrayAssignmentExpression(CVariable *f, CExpression
     }
 
     first = f;
+    refuseWholeArrayValue(i, "[]") || refuseWholeArrayValue(s, "[]="); // GitHub #499
     index = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), i);
     second = getConversion((first->type & SLC_TYPE_MASK) | (type & SLC_UNIFORM), s);
 }
@@ -2241,6 +2249,7 @@ CArrayUpdateExpression::CArrayUpdateExpression(CVariable *f, CExpression *i, CEx
     arrayAssigner = nullptr;
 
     // Ensure index is float
+    refuseWholeArrayValue(i, "[]") || refuseWholeArrayValue(s, "[]="); // GitHub #499
     index = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), i);
 
     // pre-reseve the register (needs 1 register for index for both load and store)
@@ -2303,6 +2312,7 @@ CArrayMove::CArrayMove(CVariable *f, CList<CExpression *> *e) : CExpression(f->t
 
     while ((cExpression = e->pop()) != nullptr) {
 
+        refuseWholeArrayValue(cExpression, "{}"); // GitHub #499: an initialiser item is a value
         items->push(getConversion(f->type & (SLC_TYPE_MASK | SLC_UNIFORM), cExpression));
 
         numItems++;
@@ -2806,6 +2816,7 @@ void CGatherThenElse::getCode(FILE *out, CVariable *dest) {
 // Comments				:
 CForLoop::CForLoop(CExpression *s, CExpression *c, CExpression *u, CExpression *b) : CExpression(0) {
     start = s;
+    refuseWholeArrayValue(c, s == nullptr ? "while" : "for"); // GitHub #499 (a `while` has no start)
     cond = getConversion(SLC_FLOAT, c);
     update = u;
     body = b;
@@ -3591,14 +3602,26 @@ CExpression *getConversion(int type, const char *system, CExpression *first) {
 CExpression *getAssignment(CList<CVariable *> *variables, CExpression *expression) {
     CVariable *cVar;
     CExpression *cExpression = expression;
+    CExpression *arrayInitCode = nullptr;
     char tmp[256];
 
     for (cVar = variables->pop(); cVar != nullptr; cVar = variables->pop()) {
 
         if (cVar->type & SLC_ARRAY) {
+            // `float b[2] = a;` copies every element, as `b = a` does (GitHub #405). The right side is taken by the copy, so it is made again for each variable
+            if (isWholeArray(expression)) {
+                CExpression *copy = makeArrayAssignment(cVar, new CTerminalExpression(expression->getVariable()), false);
+                if (copy != nullptr) {
+                    arrayInitCode = arrayInitCode == nullptr ? copy : new CTwoExpressions(arrayInitCode, copy);
+                    continue;
+                }
+            }
             rslo->error("Can not assign to whole array %s\n", cVar->symbolName);
             continue;
         }
+
+        if (refuseArrayScalarAssignment(cVar, expression)) // `float x = a;` of a whole array (GitHub #405)
+            continue;
 
         if (cVar->type & SLC_UNIFORM)
             if (!(expression->type & SLC_UNIFORM)) {
@@ -3631,10 +3654,10 @@ CExpression *getAssignment(CList<CVariable *> *variables, CExpression *expressio
 
     if (cExpression == expression) {
         delete expression;
-        return new CNullExpression;
+        return arrayInitCode != nullptr ? arrayInitCode : new CNullExpression;
     }
 
-    return cExpression;
+    return arrayInitCode != nullptr ? new CTwoExpressions(arrayInitCode, cExpression) : cExpression;
 }
 
 ///////////////////////////////////////////////////////////////////////
