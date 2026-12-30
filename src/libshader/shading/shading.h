@@ -875,9 +875,9 @@ class CShadingContext final {
         // With the QueryType the caller's destination expects (spec 026: the services refuse a stored value that
         // cannot be copied safely into it, FR-026). The two-argument forms keep the callers that exist: a float
         // destination asks Float, a string destination asks String.
-        int queryAttribute(void *dest, const char *name, openrender::shading::QueryType expected) { return attributes(dest, name, nullptr, nullptr, expected); }
-        int queryOption(void *dest, const char *name, openrender::shading::QueryType expected) { return options(dest, name, nullptr, nullptr, expected); }
-        int queryRendererInfo(void *dest, const char *name, openrender::shading::QueryType expected) { return rendererInfo(dest, name, nullptr, nullptr, expected); }
+        int queryAttribute(void *dest, const char *name, openrender::shading::QueryType expected, size_t destBytes = 0) { return attributes(dest, name, nullptr, nullptr, expected, destBytes); }
+        int queryOption(void *dest, const char *name, openrender::shading::QueryType expected, size_t destBytes = 0) { return options(dest, name, nullptr, nullptr, expected, destBytes); }
+        int queryRendererInfo(void *dest, const char *name, openrender::shading::QueryType expected, size_t destBytes = 0) { return rendererInfo(dest, name, nullptr, nullptr, expected, destBytes); }
         int queryAttribute(float *dest, const char *name) { return queryAttribute(dest, name, openrender::shading::QueryType::Float); }
         int queryOption(float *dest, const char *name) { return queryOption(dest, name, openrender::shading::QueryType::Float); }
         int queryRendererInfo(float *dest, const char *name) { return queryRendererInfo(dest, name, openrender::shading::QueryType::Float); }
@@ -1162,20 +1162,36 @@ class CShadingContext final {
         // resolved value out" convention for this call form).
         void jitSurfaceParameter(float *dst, int sd, const char *const *name,
                                  void *dest, int sDest, int n, const int *tags, int resultKind);
+        void jitSurfaceParameter(float *dst, int sd, const char *const *name,
+                                 void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
         void jitDisplacementParameter(float *dst, int sd, const char *const *name,
                                       void *dest, int sDest, int n, const int *tags, int resultKind);
+        void jitDisplacementParameter(float *dst, int sd, const char *const *name,
+                                      void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
         void jitAtmosphereParameter(float *dst, int sd, const char *const *name,
                                     void *dest, int sDest, int n, const int *tags, int resultKind);
+        void jitAtmosphereParameter(float *dst, int sd, const char *const *name,
+                                    void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
         void jitIncidentParameter(float *dst, int sd, const char *const *name,
                                   void *dest, int sDest, int n, const int *tags, int resultKind);
+        void jitIncidentParameter(float *dst, int sd, const char *const *name,
+                                  void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
         void jitOppositeParameter(float *dst, int sd, const char *const *name,
                                   void *dest, int sDest, int n, const int *tags, int resultKind);
+        void jitOppositeParameter(float *dst, int sd, const char *const *name,
+                                  void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
         void jitAttributeParameter(float *dst, int sd, const char *const *name,
                                    void *dest, int sDest, int n, const int *tags, int resultKind);
+        void jitAttributeParameter(float *dst, int sd, const char *const *name,
+                                   void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
         void jitOptionParameter(float *dst, int sd, const char *const *name,
                                 void *dest, int sDest, int n, const int *tags, int resultKind);
+        void jitOptionParameter(float *dst, int sd, const char *const *name,
+                                void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
         void jitRendererInfoParameter(float *dst, int sd, const char *const *name,
                                       void *dest, int sDest, int n, const int *tags, int resultKind);
+        void jitRendererInfoParameter(float *dst, int sd, const char *const *name,
+                                      void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 
         // lightsource() (GitHub #115): the interpreter's LIGHTPARAMETEREXPR_PRE per point. Reads the light the illuminance loop is on
         // (currentLight; none: not found), a mutable parameter from that light's saved state, the same type rule as the interpreter
@@ -1554,17 +1570,17 @@ class CShadingContext final {
         // The following functions are used in the shaders
         // The expected type is the QueryType the caller's destination has; the message parameters ignore it until
         // spec 026 Phase 6 (getMessage)
-        int surfaceParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected);
-        int displacementParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected);
-        int atmosphereParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected);
-        int incidentParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected);
-        int oppositeParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected);
-        int options(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected);
-        int attributes(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected);
-        int rendererInfo(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected);
-        int queryServiceAttribute(openrender::shading::AttributeScope scope, void *dest, const char *name, openrender::shading::QueryType expected);
+        int surfaceParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes = 0);
+        int displacementParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes = 0);
+        int atmosphereParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes = 0);
+        int incidentParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes = 0);
+        int oppositeParameter(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes = 0);
+        int options(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes = 0);
+        int attributes(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes = 0);
+        int rendererInfo(void *dest, const char *name, CVariable **, int *, openrender::shading::QueryType expected, size_t destBytes = 0);
+        int queryServiceAttribute(openrender::shading::AttributeScope scope, void *dest, const char *name, openrender::shading::QueryType expected, size_t destBytes = 0);
         int queryMessage(openrender::shading::MessageSource source, const char *builtin, openrender::shading::ShaderHandle light, bool wantVariable, void *dest, const char *name,
-                         CVariable **var, int *globalIndex, openrender::shading::QueryType expected);
+                         CVariable **var, int *globalIndex, openrender::shading::QueryType expected, size_t destBytes = 0);
         int lightParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected); // lightsource() in an illuminance loop
         const char *shaderName();
         const char *shaderName(const char *type);

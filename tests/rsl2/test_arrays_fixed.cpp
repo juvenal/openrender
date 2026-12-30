@@ -368,11 +368,40 @@ namespace {
         EXPECT_MSG(found, "%s: no error '%s' at line %u in the file; got: %s", m.file, m.message, m.line, r.describe().c_str());
     }
 
-    // GitHub #405: a whole array assigned a non-array, and a non-array given a whole array, are errors at the RSL 1 and the RSL 2.0 level, in both formats
+    // GitHub #405 and #499: a whole array assigned a non-array, a non-array given a whole array, and a whole array used as a single value are errors at the RSL 1 and the RSL 2.0 level, in both formats
     const SMalformed kMixed[] = {
         {"array_assign_scalar", 7, "a whole array cannot be assigned a non-array: \"a\""},
         {"scalar_assign_array", 8, "a whole array cannot be assigned to the non-array \"x\": \"a\""},
         {"scalar_init_array", 5, "a whole array cannot be assigned to the non-array \"x\": \"a\""},
+        // GitHub #499: a whole array used as a single value is an error at both levels, in both formats
+        {"array_plus", 8, "a whole array cannot be used with \"+\": \"a\""},
+        {"array_cond", 9, "a whole array cannot be used with \"?:\": \"a\""},
+        {"array_builtin_arg", 7, "a whole array cannot be used with \"sin\": \"a\""},
+        {"value_neg", 10, "a whole array cannot be used with \"-\": \"a\""},
+        {"value_not", 10, "a whole array cannot be used with \"!\": \"a\""},
+        {"value_pluseq", 10, "a whole array cannot be used with \"+=\": \"a\""},
+        {"value_minuseq", 10, "a whole array cannot be used with \"-=\": \"a\""},
+        {"value_muleq", 10, "a whole array cannot be used with \"*=\": \"a\""},
+        {"value_diveq", 10, "a whole array cannot be used with \"/=\": \"a\""},
+        {"value_array_pluseq", 10, "a whole array cannot be used with \"+=\": \"a\""},
+        {"value_array_scalar_pluseq", 10, "a whole array cannot be used with \"+=\": \"a\""},
+        {"value_inc", 10, "a whole array cannot be used with \"++\": \"a\""},
+        {"value_dec", 10, "a whole array cannot be used with \"--\": \"a\""},
+        {"value_return", 4, "a whole array cannot be used with \"return\": \"v\""},
+        {"value_return_local", 5, "a whole array cannot be used with \"return\": \"t\""},
+        {"value_arg_scalar", 14, "a whole array cannot be used with \"g\": \"a\""},
+        {"value_arg_output", 15, "a whole array cannot be used with \"o\": \"a\""},
+        {"value_arg_array_formal", 14, "a non-array cannot be used with \"h\": \"c\""},
+        {"value_dot", 10, "a whole array cannot be used with \".\": \"a\""},
+        {"value_cross", 11, "a whole array cannot be used with \"^\": \"va\""},
+        {"value_color", 10, "a whole array cannot be used with \"color\": \"a\""},
+        {"value_point", 10, "a whole array cannot be used with \"(x, y, z)\": \"a\""},
+        {"value_matrix", 10, "a whole array cannot be used with \"matrix\": \"a\""},
+        {"value_if", 10, "a whole array cannot be used with \"if\": \"a\""},
+        {"value_while", 10, "a whole array cannot be used with \"while\": \"a\""},
+        {"value_for", 10, "a whole array cannot be used with \"for\": \"a\""},
+        {"value_index", 10, "a whole array cannot be used with \"[]\": \"a\""},
+        {"value_item", 10, "a whole array cannot be used with \"{}\": \"a\""},
     };
 
     void modeMixed(const std::string &file) {

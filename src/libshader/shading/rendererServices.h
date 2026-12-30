@@ -239,8 +239,10 @@ class CRendererServices {
         //   value that cannot be copied safely into the expected type: Triple
         //   and more than 3 floats stored, Matrix and more than 16, String and a non-string stored, any
         //   other type and a string stored. Shading refuses it like NotFound (destination untouched,
-        //   builtin returns 0) and warns once per builtin kind. A smaller stored value, and every float-class
-        //   query, is Found and copied as stored (the destination's length is unknown to the builtin: #121).
+        //   builtin returns 0) and warns once per builtin kind. Shading also refuses a Found answer that is larger
+        //   than the destination's size, which the builtin knows (the call's variable, or an array's whole length), by
+        //   the answer's `count`, so a stored color or float[20] never reaches a one-float destination (GitHub #121).
+        //   A smaller stored value is Found and copied as stored (not changed: #504).
         // Not found: Shading leaves the destination untouched and returns 0. A null object answers NotFound
         //   for the Attribute scope (FR-027). The default body leaves `answer` at Unavailable: Shading warns
         //   once per kind and treats it as not found.

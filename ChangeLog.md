@@ -42,6 +42,12 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   a recompile: compile shaders with the `oshader` of the version that renders them (#405).
 - Assigning a single value to a whole array, or an array to a single value, is a compile error, as RISpec 3.2 says.
   RSL 2.0 code compiled by spec 044 accepted `a = 2` and wrote element 0 (#405).
+- **An RSL 1 shader that uses a whole array where one value is expected no longer compiles.** This covers arithmetic
+  such as `a + 1` or `a += b`, a condition, a cast or constructor such as `color(a)`, `dot` and `cross`, `return a` from a
+  function that returns one value, an array given to a single-value parameter (or a single value to an array
+  parameter), and an array as an index or in an initialiser list. These forms used the array's first element, and RSL
+  2.0 already refused most of them; now both levels do. Copying and comparing whole arrays are unchanged, and no
+  shipped shader is affected (#499).
 - `libRIBVector`, the library behind `orender-wire` and the preview, no longer contains the renderer's file search,
   network transfer and lock code; `libRIBRender` still does. Only a program that linked `libRIBVector` for those
   symbols is affected, and none in openRender does (#289).
@@ -75,6 +81,19 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   cone or category), `lightsource()` reads the light that is running. It could read another light's value, and
   `diffuse()`, `specular()` and `phong()` could take another light's `__nondiffuse` or `__nonspecular`. This holds for
   `.rslo` and `.slo`; no shipped scene was affected (#326).
+- In a `.rslo` shader, when an `if` inside a loop sends some points to `break` or `continue` and the rest past it,
+  the uniform statements after the `break` or `continue` no longer run once every point has left the loop. `.slo`
+  shaders already behaved this way, so the two formats now agree. No shipped shader or scene is affected (#439).
+- In an RSL 1 shader, a function that writes an `output` parameter now changes the array element passed to it:
+  after `put(a[1])`, `a[1]` holds what `put` wrote, where it used to keep its old value. This works in `.rslo` and
+  `.slo`, and no shipped shader is affected. The write is still lost when the element is uniform and the parameter
+  varying (#407).
+- `attribute()`, `option()`, `rendererinfo()`, `surface()`, `displacement()`, `atmosphere()`, `incident()` and
+  `opposite()` no longer write past the end of the variable they fill. A value too big for the variable, such as a
+  color read into a float, used to overwrite the shader's other variables; it is now refused, as RISpec 3.2 says: the
+  variable keeps its value, the call returns 0 and one warning is printed. An array variable still takes an array
+  value. A `.slo` shader must be recompiled to read an array value into an array, and once recompiled it does not
+  load in an older openRender (#121).
 
 ## [1.4.15] - 2026-12-25
 

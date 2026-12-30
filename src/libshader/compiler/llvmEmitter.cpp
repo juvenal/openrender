@@ -3524,9 +3524,29 @@ static bool emitFunction(const IRFunction &irFn,
                     fnName = "op_option_param";
                 else
                     fnName = "op_rendererinfo_param";
-                auto *fn = declareOp(mod, fnName, ty);
-                B.CreateCall(fn, {dst, dstStride, namePtr, destPtr, B.getInt32(sDest),
-                                  numVerts, tags, B.getInt32(resultKind)});
+                // GitHub #121: a scalar destination is bounded by its kind, in the runtime. An array destination (a variable whose
+                // value is larger than one item of the kind) is passed its size in bytes to the _v2 entry, which only such a call
+                // names, so the bytes of every other shader stay what they were.
+                const int kindBytes = (resultKind == 3) ? 3 * (int)sizeof(float)
+                                      : (resultKind == 16) ? 16 * (int)sizeof(float)
+                                      : (resultKind == -1) ? (int)sizeof(char *)
+                                                           : (int)sizeof(float);
+                VarDesc destDesc{};
+                const bool isArrayDest = op != "lightsource" && resolveVar(ins.operands[1].token, destDesc) &&
+                                         destDesc.itemBytes > kindBytes;
+                if (isArrayDest) {
+                    auto *tyV2 = llvm::FunctionType::get(voidTy,
+                                                         {ptrTy, i32Ty, ptrTy, ptrTy, i32Ty, i32Ty, ptrTy, i32Ty, i32Ty},
+                                                         false);
+                    auto *fnV2 = declareOp(mod, std::string(fnName) + "_v2", tyV2);
+                    B.CreateCall(fnV2, {dst, dstStride, namePtr, destPtr, B.getInt32(sDest),
+                                        numVerts, tags, B.getInt32(resultKind), B.getInt32(destDesc.itemBytes)});
+                }
+                else {
+                    auto *fn = declareOp(mod, fnName, ty);
+                    B.CreateCall(fn, {dst, dstStride, namePtr, destPtr, B.getInt32(sDest),
+                                      numVerts, tags, B.getInt32(resultKind)});
+                }
             }
 
             // textureinfo() (spec 017-jit-builtin-function-coverage,

@@ -1179,7 +1179,7 @@ DEFFUNC(SpecularBRDF, "specularbrdf", "c=vnvf", SPECULARBRDFEXPR_PRE, SPECULARBR
                                                                                                      \
     int globalIndex = -1;                                                                            \
     CVariable *cVar = NULL;                                                                          \
-    float found = (float)FUNCTION(op2, *op1, &cVar, &globalIndex, openrender::shading::QueryType::expected); \
+    float found = (float)FUNCTION(op2, *op1, &cVar, &globalIndex, openrender::shading::QueryType::expected, (size_t)operandNumItems(2) * (size_t)operandBytesPerItem(2)); \
     const float *src = op2;                                                                          \
     int srcStep = op2Step;                                                                           \
                                                                                                      \
