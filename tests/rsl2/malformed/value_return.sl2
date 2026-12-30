@@ -1,0 +1,15 @@
+/* GitHub #499: a whole array used as a single value is an error at both levels (line 14) */
+float f(float v[2])
+{
+    return v;
+}
+surface value_return()
+{
+    float a[2] = {1, 2};
+    float b[2] = {3, 4};
+    float c = 1;
+    float x = 0;
+    Ci = 0;
+    Oi = 1;
+    x = f(a);
+}

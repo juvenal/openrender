@@ -644,8 +644,6 @@ CExpression *makeArrayComparison(CExpression *a, CExpression *b, bool notEqual) 
 }
 
 bool refuseWholeArrayOperand(CExpression *a, CExpression *b, const char *op) {
-    if (!atRsl2())
-        return false;
     if (refuseStructOperand(a, b, op))
         return true;
     CVariable *v = (a != nullptr && isWholeArray(a)) ? a->getVariable() : ((b != nullptr && isWholeArray(b)) ? b->getVariable() : nullptr);
@@ -657,6 +655,39 @@ bool refuseWholeArrayOperand(CExpression *a, CExpression *b, const char *op) {
 
 bool refuseWholeArrayOperand(CExpression *a, CExpression *b, CExpression *c, const char *op) {
     return refuseWholeArrayOperand(a, b, op) || refuseWholeArrayOperand(c, nullptr, op);
+}
+
+bool refuseWholeArrayValue(CExpression *e, const char *what) {
+    return e != nullptr && refuseWholeArrayOperand(e, nullptr, what);
+}
+
+CExpression *refusedWholeArrayOperands(CExpression *a, CExpression *b, const char *op) {
+    if (!refuseWholeArrayOperand(a, b, op))
+        return nullptr;
+    delete a;
+    delete b;
+    return new CNullExpression;
+}
+
+void refuseArgumentShape(const CVariable *parameter, CExpression *argument, const char *name) {
+    if (!(parameter->type & SLC_ARRAY)) {
+        refuseWholeArrayValue(argument, name);
+        return;
+    }
+    if (isWholeArray(argument) || dynamic_cast<CNullExpression *>(argument) != nullptr)
+        return;
+    if (CVariable *named = argument->getVariable())
+        rslo->error("a non-array cannot be used with \"%s\": \"%s\"\n", name, named->symbolName);
+    else
+        rslo->error("a non-array cannot be used with \"%s\"\n", name);
+}
+
+bool refuseWholeArrayUpdate(CVariable *dst, CExpression *rhs, const char *op) {
+    if (dst != nullptr && (dst->type & SLC_ARRAY) && !(dst->type & SLC_STRUCT)) {
+        rslo->error("a whole array cannot be used with \"%s\": \"%s\"\n", op, dst->symbolName);
+        return true;
+    }
+    return refuseWholeArrayValue(rhs, op);
 }
 
 const char *operatorSpelling(const char *opcodeFloat) {
@@ -700,7 +731,7 @@ bool refuseResizableArguments(const char *name, CList<CExpression *> *arguments,
 }
 
 void checkBuiltinArrayArguments(const char *name, const char *prototype, CList<CExpression *> *arguments) {
-    if (!atRsl2() || arguments == nullptr)
+    if (arguments == nullptr)
         return;
     for (CExpression *e = arguments->first(); e != nullptr; e = arguments->next()) {
         CVariable *v = arrayArgument(e);

@@ -76,6 +76,18 @@ bool refuseWholeArrayOperand(CExpression *a, CExpression *b, CExpression *c, con
 // The spelling of the operator a getOperation() call was made for, from its float opcode
 const char *operatorSpelling(const char *opcodeFloat);
 
+// A whole array where one value is wanted (the operand of a cast or a condition, an index, an initialiser item, a returned value, the right side of a compound
+// assignment), and the target of `+=`, `-=`, `*=`, `/=`, `++` and `--` (GitHub #499): at both levels the error `a whole array cannot be used with "<what>": "<a>"`,
+// RISpec 3.2 section 11.6 (arrays are not atomic) and section 13.1. True after the error; the expression is not deleted, the compile fails at the end.
+bool refuseWholeArrayValue(CExpression *e, const char *what);
+bool refuseWholeArrayUpdate(CVariable *dst, CExpression *rhs, const char *op);
+// GitHub #499: the operands of a binary rule that the rule is about to consume. When either is a whole array both are deleted and a null expression is
+// returned (the error is reported); otherwise nullptr and the operands are untouched.
+CExpression *refusedWholeArrayOperands(CExpression *a, CExpression *b, const char *op);
+// GitHub #499: one argument of a call of the user function `name` against its formal (RISpec 3.2 section 14.2): a value goes to a value formal and an
+// array to an array formal. One error, the argument is kept.
+void refuseArgumentShape(const CVariable *parameter, CExpression *argument, const char *name);
+
 // At the RSL 2.0 level, a whole array among the arguments of a builtin that takes none in that place is an error naming the builtin.
 // `prototype` is the builtin's (uppercase letters are output variables or arrays and take one).
 void checkBuiltinArrayArguments(const char *name, const char *prototype, CList<CExpression *> *arguments);
