@@ -2,7 +2,7 @@
 
 **Feature Branch**: `064-hider-host-interface`
 **Created**: 2026-12-28
-**Status**: Clarified 2026-12-28 and 2026-12-29 (Q1 to Q6 answered as recommended; no open question)
+**Status**: Clarified 2026-12-28 and 2026-12-29 (Q1 to Q6 answered as recommended; the plan's Q7 and Q8 approved 2026-12-29; no open question)
 **Input**: GitHub issue #345 ("Spec 064: hider host interface for work, film and outputs; DB-011 resolved", the whole body: summary, scope, resolves, acceptance, depends-on); the research note `docs-tools/research/architecture-revamp-remaining-specs.md` (2026-12-14), sections 3.2 to 3.4 and 5; what spec 063 left (`CLAUDE.md` gotcha 58, `DEVNOTES_DETAILS/HIDER_FRAME.md` "The hand-off to spec 064", `specs/063-hider-frame-value/contracts/allowlist-and-handoff.md`); spec 042's host and film services (`OrTransportServices`, `OrTransportFilm`, `src/ri/transport/film.h`, gotcha 56 "Hand-off", `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` section 13); DB-011 in `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md`; `tests/architecture/allowlist.txt` and `ribvector-core-residual.txt`; constitution Principle VIII. Base: `master` at `fb1dc405`, with specs 029 to 031, 041, 042, 044, 052, 063 and 067 merged. Parallel work: spec 045 (#84, RSL 2.0 class shaders) and spec 073 (#476, binary RIB); neither has a spec directory yet, so every overlap named below is read from their issues.
 
 ## Clarifications
@@ -16,6 +16,8 @@ The maintainer accepted the recommendation of each of the five questions of the 
 - Q3: Which hiders does the double drive? -> A: all four built-in hiders (reyes, zbuffer, raytrace, photon).
 - Q4: The deep-shadow tile? -> A: begin and end tile. Begin takes the lock and returns the file position; the hider computes into a buffer; end writes it, records the index entry and releases the lock. The lock window, the tile order and every success-path byte are unchanged; a failed write behaves as today (the same `CODE_SYSTEM` message, no index entry, the partly written tile stays).
 - Q5: The three work-unit test doubles? -> A: each is edited to the new work unit, mechanically, and shown to the maintainer before it is written; no expectation or threshold changes.
+- Q7 (plan stage): What does a failed deep-shadow write do once the tile is buffered? -> A: one `CODE_SYSTEM` error, no index entry for the tile and the lock released (today's behaviour of the dummy-pixel writes); the success path writes the same bytes. Today's per-sample failures report and carry on and still record the entry, so "a failed write behaves as today" was not one behaviour; the single end-of-tile failure is the accepted reading. (Approved 2026-12-29.)
+- Q8 (plan stage): May `tests/preview/test_data_world_init.cpp` and `tests/preview/test_dataview_chunking.cpp` be edited for `CPhotonMap`'s new constructor and `write(NULL)`? -> A: yes; each edit is shown to the maintainer before it is written and no expectation changes. (Approved 2026-12-29.)
 - Q6: Who may call the film table's deep-output writer? -> A: the hider's film only. The layout and the filter are filled in every film; the deep-output writer is filled only in the film the host gives a hider and is NULL in the film passed to `render`; the header and the guide say so; a later spec (050) can fill it for integrators as a MINOR step. (Answered 2026-12-29.)
 - Reading of the issue's third acceptance line -> A: "a test double drives a hider with no renderer core" means no `CRenderer` is reached at run time (its statics poisoned) plus a link-level check that the hider objects have no undefined `CRenderer` symbol; a core-free link of the hiders waits for spec 065.
 
@@ -218,4 +220,4 @@ A developer of an integrator (spec 050's path tracer, spec 062) and a developer 
 
 ## Open Questions
 
-None. Q1 to Q6 are answered (Clarifications). Plan-stage decisions are in `plan.md` and `research.md`.
+None. Q1 to Q8 are answered (Clarifications). Plan-stage decisions are in `plan.md` and `research.md`.

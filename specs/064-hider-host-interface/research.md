@@ -295,11 +295,11 @@ as before. Shared: `CLAUDE.md`, `DEVNOTES.md`, `NEWS.md`, the root `CMakeLists.t
 `tests/architecture/allowlist.txt` and `metrics-baseline.txt` (064 deletes lines; 045 and 073 add none), `tests/CMakeLists.txt`. Spec 073's
 `src/ri/render/capabilities.cpp` is **not edited** by 064: line 187 prints the version macro.
 
-## Questions of this plan for the maintainer
+## Questions of this plan for the maintainer (both approved 2026-12-29)
 
-- **Q7 (R7). A failed deep-shadow write.** With the tile buffered, a failed write is one `CODE_SYSTEM` error, no index entry and the lock released (today's
+- **Q7 (R7), approved as recommended. A failed deep-shadow write.** With the tile buffered, a failed write is one `CODE_SYSTEM` error, no index entry and the lock released (today's
   dummy-pixel behaviour); today's per-sample failures keep going and still record the entry. No success-path byte changes. Recommended: accept the
   single end-of-tile failure. Alternative: keep per-write failures exactly (a write callback inside the filter loop, nine indirect call sites; breaks FR-014).
-- **Q8 (R10). Two more tests are edited** for `CPhotonMap`'s new constructor and `write(NULL)`: `tests/preview/test_data_world_init.cpp` and
+- **Q8 (R10), approved as recommended. Two more tests are edited** for `CPhotonMap`'s new constructor and `write(NULL)`: `tests/preview/test_data_world_init.cpp` and
   `tests/preview/test_dataview_chunking.cpp`; each edit shown to the maintainer before it is written, no expectation changed. Recommended: accept (the
   alternative is to leave the `renderer.h` include and the static reads in `photonMap.h`, and so keep the `rendererStatics.cpp` row).

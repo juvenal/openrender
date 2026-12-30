@@ -15,7 +15,7 @@ Validated at the specify stage (iteration 1 of at most 3) and re-read after the 
 
 ## Requirement Completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain. Q1 to Q5 were answered by the maintainer on 2026-12-28 as recommended and are recorded in Clarifications. Q6 (who may call the film table's deep-output writer) was answered on 2026-12-29 as recommended (the hider's film only); the spec has no open question.
+- [x] No [NEEDS CLARIFICATION] markers remain. Q1 to Q5 were answered by the maintainer on 2026-12-28 as recommended and are recorded in Clarifications. Q6 (who may call the film table's deep-output writer) was answered on 2026-12-29 as recommended (the hider's film only); the spec has no open question. The plan's Q7 (a failed deep-shadow write: one `CODE_SYSTEM` error, no index entry, lock released) and Q8 (the two preview tests edited for `CPhotonMap`, each edit shown first, no expectation changed) were approved on 2026-12-29 as recommended and are recorded in Clarifications and in `research.md`.
 - [x] Requirements are testable and unambiguous (FR-001 to FR-019; each figure names its measure, date and commit)
 - [x] Success criteria are measurable (SC-001 to SC-008; counts are targets from the recommended answers, re-measured by archcheck at the plan's baseline task; SC-006's bound is spec 063's accepted one)
 - [ ] Success criteria are technology-agnostic. Fails by design: they are stated in the project's own measures (allowlist lines, archcheck's metric, the byte oracle, the timing gate), which are the acceptance of the issue.
