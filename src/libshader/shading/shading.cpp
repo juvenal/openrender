@@ -3628,8 +3628,8 @@ void CShadingContext::jitIlluminateEnd(int *tags, int n, int *numActive, int *nu
             cLight->savedState[0] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedOl = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory); // spec 059: a recycled entry keeps it (only the savedState array is rebuilt)
-            cLight->instance = cInst;
         }
+        cLight->instance = cInst; // GitHub #326: a recycled entry names the light it now holds, not the one it was made for
         cLight->next = ss->lights;
         ss->lights = cLight;
         memcpy(cLight->lightTags, ss->tags, sizeof(int) * numVertices);
@@ -3783,8 +3783,8 @@ void CShadingContext::jitSolarEnd(int *tags, int n, int *numActive, int *numPass
             cLight->savedState[0] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedOl = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory); // spec 059: a recycled entry keeps it (only the savedState array is rebuilt)
-            cLight->instance = cInst;
         }
+        cLight->instance = cInst; // GitHub #326: a recycled entry names the light it now holds, not the one it was made for
         cLight->next = ss->lights;
         ss->lights = cLight;
         memcpy(cLight->lightTags, ss->tags, sizeof(int) * numVertices);

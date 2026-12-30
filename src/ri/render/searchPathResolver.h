@@ -7,7 +7,7 @@
  *   The renderer core's file resolver for Texturing (spec 027, FR-007): a CTextureFileResolver over a
  *   TSearchpath, calling CRenderer::locateFile(), so the search order, the network mapping, the
  *   temporary-directory fallback and the CODE_RESOLUTION messages are those of every other file lookup.
- *   Defined in rendererFileSearch.cpp beside CRenderer::locateFile (compiled into ribRender and ribVector).
+ *   Defined in rendererFileSearch.cpp beside CRenderer::locateFile (compiled into ribRender only since GitHub #289).
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva@v2-labs.press>
