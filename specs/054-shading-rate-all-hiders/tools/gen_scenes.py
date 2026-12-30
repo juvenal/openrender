@@ -111,7 +111,7 @@ def grid_points(n, size, z, wave=0.0):
 
 QUAD = "-%g -%g 10  %g -%g 10  %g %g 10  -%g %g 10" % (BIG, BIG, BIG, BIG, BIG, BIG, BIG, BIG)
 
-TRIM = ('TrimCurve [1] [4] [2 2 2 2] [0 0 1 1 0 0 1 1 0 0 1 1 0 0 1 1] [0 0 0 0] [1 1 1 1] [2 2 2 2] '
+TRIM = ('TrimCurve [4] [2 2 2 2] [0 0 1 1 0 0 1 1 0 0 1 1 0 0 1 1] [0 0 0 0] [1 1 1 1] [2 2 2 2] '
         '[0.1 0.1 0.1 0.2 0.2 0.2 0.2 0.1] [0.1 0.2 0.2 0.2 0.2 0.1 0.1 0.1] [1 1 1 1 1 1 1 1]\n')
 
 # kind -> the world block's geometry statements

@@ -30,6 +30,7 @@
 #include <time.h>
 
 #include "common/os.h"
+#include "common/ribString.h"
 #include "common/diagnostics.h"
 #include "ri.h"
 #include "riHooks.h"
@@ -101,10 +102,13 @@ CRibOut::CRibOut(const char *n) : CRiInterface() {
 
 #ifdef HAVE_ZLIB
 
-        if ((strstr(outName, ".Z") != NULL) ||
-            (strstr(outName, ".zip") != NULL) ||
-            (strstr(outName, ".z") != NULL) ||
-            (preferCompressedRibOut == TRUE)) {
+        // Gzip for a name that ends in .gz, .z or .Z, or when the compression option asks for it
+        const size_t nameLength = strlen(outName);
+        const bool gzipSuffix = (nameLength >= 3 && strcmp(outName + nameLength - 3, ".gz") == 0) ||
+                                (nameLength >= 2 && (strcmp(outName + nameLength - 2, ".z") == 0 ||
+                                                     strcmp(outName + nameLength - 2, ".Z") == 0));
+
+        if (gzipSuffix || (preferCompressedRibOut == TRUE)) {
             outFile = (FILE *)gzopen(outName, "wb");
             outputCompressed = TRUE;
         }
@@ -160,7 +164,7 @@ CRibOut::~CRibOut() {
 
 #ifdef HAVE_ZLIB
             if (outputCompressed) {
-                gzclose(outFile);
+                gzclose((gzFile)outFile);
             }
             else {
                 fclose(outFile);
@@ -182,7 +186,7 @@ CRibOut::~CRibOut() {
 }
 
 void CRibOut::RiDeclare(const char *name, const char *type) {
-    out("Declare \"%s\" \"%s\"\n", name, type);
+    out("Declare %s %s\n", ribQuoted(name).c_str(), ribQuoted(type).c_str());
     declareVariable(name, type);
 }
 
@@ -221,7 +225,7 @@ void CRibOut::RiCropWindow(float xmin, float xmax, float ymin, float ymax) {
 }
 
 void CRibOut::RiProjectionV(const char *name, int n, const char *tokens[], const void *params[]) {
-    out("Projection \"%s\" ", name);
+    out("Projection %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
@@ -287,16 +291,16 @@ void CRibOut::RiExposure(float gain, float gamma) {
 }
 
 void CRibOut::RiImagerV(const char *name, int n, const char *tokens[], const void *params[]) {
-    out("Imager \"%s\" ", name);
+    out("Imager %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiQuantize(const char *type, int one, int qmin, int qmax, float ampl) {
-    out("Quantize \"%s\" %d %d %d %g\n", type, one, qmin, qmax, ampl);
+    out("Quantize %s %d %d %d %g\n", ribQuoted(type).c_str(), one, qmin, qmax, ampl);
 }
 
 void CRibOut::RiDisplayV(const char *name, const char *type, const char *mode, int n, const char *tokens[], const void *params[]) {
-    out("Display \"%s\" \"%s\" \"%s\" ", name, type, mode);
+    out("Display %s %s %s ", ribQuoted(name).c_str(), ribQuoted(type).c_str(), ribQuoted(mode).c_str());
     writePL(n, tokens, params);
 }
 
@@ -305,17 +309,17 @@ void CRibOut::RiCustomDisplayV(const char *, RtToken, RtDisplayStartFunction, Rt
 }
 
 void CRibOut::RiDisplayChannelV(const char *channel, int n, const char *tokens[], const void *params[]) {
-    out("Display \"%s\" ", channel);
+    out("Display %s ", ribQuoted(channel).c_str());
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiHiderV(const char *type, int n, const char *tokens[], const void *params[]) {
-    out("Hider \"%s\" ", type);
+    out("Hider %s ", ribQuoted(type).c_str());
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiIntegratorV(const char *name, int n, const char *tokens[], const void *params[]) {
-    out("Integrator \"%s\" ", name);
+    out("Integrator %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
@@ -352,27 +356,31 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_ARCHIVE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Option %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_PROCEDURAL) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Option %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_TEXTURE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Option %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_SHADER) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Option %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_DISPLAY) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Option %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_RESOURCE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Option %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else if (strcmp(tokens[i], RI_GEOMETRY) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else {
                 CVariable var;
@@ -391,7 +399,7 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             if (strcmp(tokens[i], RI_BUCKETSIZE) == 0) {
                 const int *val = (const int *)params[i];
                 int k;
-                out("Option \"%s\" \"%s\" [%i", name, tokens[i], val[0]);
+                out("Option %s %s [%i", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
                 for (k = 1; k < 2; k++) {
                     out(" %i", val[k]);
                 }
@@ -400,7 +408,7 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else if (strcmp(tokens[i], RI_METABUCKETS) == 0) {
                 const int *val = (const int *)params[i];
                 int k;
-                out("Option \"%s\" \"%s\" [%i", name, tokens[i], val[0]);
+                out("Option %s %s [%i", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
                 for (k = 1; k < 2; k++) {
                     out(" %i", val[k]);
                 }
@@ -408,23 +416,43 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             }
             else if (strcmp(tokens[i], RI_INHERITATTRIBUTES) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_GRIDSIZE) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_EYESPLITS) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_TEXTUREMEMORY) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_BRICKMEMORY) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_NUMTHREADS) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_THREADSTRIDE) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_GEOCACHEMEMORY) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_OTHRESHOLD) == 0) {
+                const float *val = (const float *)params[i];
+                out("Option %s %s [%g %g %g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0], val[1], val[2]);
+            }
+            else if (strcmp(tokens[i], RI_ZTHRESHOLD) == 0) {
+                const float *val = (const float *)params[i];
+                out("Option %s %s [%g %g %g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0], val[1], val[2]);
             }
             else {
                 CVariable var;
@@ -442,19 +470,35 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_JITTER) == 0) { // GSHTODO: should be INT
                 const float *val = (const float *)params[i];
-                out("Option \"%s\" \"%s\" [%g]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_FALSECOLOR) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_EMIT) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_DEPTHFILTER) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Option %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else if (strcmp(tokens[i], RI_RADIANCECACHE) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_SAMPLESPECTRUM) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_SAMPLEMOTION) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_FILTER) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else {
                 CVariable var;
@@ -472,7 +516,7 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_MAXDEPTH) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -490,15 +534,15 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_ENDOFFRAME) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_FILELOG) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Option %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_PROGRESS) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -516,11 +560,11 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_SAMPLER) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_SEED) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -538,11 +582,11 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_SAMPLES) == 0) {
                 const int *val = (const int *)params[i];
-                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_MODE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else {
                 CVariable var;
@@ -560,7 +604,7 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_CAMERAHITS) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else {
                 CVariable var;
@@ -578,7 +622,7 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_CLOSUREMODE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else {
                 CVariable var;
@@ -590,6 +634,123 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
                 }
             }
         }
+    }
+    else if (strcmp(name, RI_SHADERFORMAT) == 0) {
+        // Option "shaderformat" "default" (spec 033): written bare, read back through the standard declaration of "default"
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_DEFAULT) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_IMAGEIO) == 0) {
+        // Option "imageio" "backend" (spec 048)
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_BACKEND) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_TEXTURECACHE) == 0) {
+        // Option "texturecache" "enable" and "directory" (spec 020)
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_TEXTURECACHEENABLE) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_TEXTURECACHEDIRECTORY) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_PIXELFILTER) == 0) {
+        // Option "pixelfilter" "mode"
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_MODE) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_SHUTTER) == 0) {
+        // Option "shutter" "offset": "offset" has no standard declaration, so it is written inline-declared to read back
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_OFFSET) == 0) {
+                const float *val = (const float *)params[i];
+                out("Option %s \"float %s\" [%g]\n", ribQuoted(name).c_str(), tokens[i], val[0]);
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_BLOBBY) == 0) {
+        // Option "blobby" "opcodeorder" (the renderer accepts the bare name and the inline declaration alike)
+        for (i = 0; i < n; i++) {
+            CVariable var;
+            const char *tokenName = tokens[i];
+
+            if (parseVariable(&var, NULL, tokens[i]) == TRUE)
+                tokenName = var.name;
+
+            if (strcmp(tokenName, RI_BLOBBYOPCODEORDER) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokenName).c_str(), ribQuoted(val).c_str());
+            }
+            else {
+                error(CODE_BADTOKEN, "Unknown blobby option: \"%s\"\n", tokens[i]);
+            }
+        }
+    }
+    else if (strcmp(name, RI_USER) == 0) {
+        // Option "user": the tokens are declared inline or predeclared; writePL writes each with its own type and arity
+        out("Option %s", ribQuoted(name).c_str());
+        writePL(n, tokens, params);
     }
     else if (strcmp(name, RI_RIB) == 0) {
         for (i = 0; i < n; i++) {
@@ -674,7 +835,7 @@ void *CRibOut::RiLightSourceV(const char *name, int n, const char *tokens[], con
     n = withoutLightHandle(n, tokens, params, ownTokens, ownParams);
     tokens = ownTokens;
     params = ownParams;
-    out("LightSource \"%s\" %d ", name, numLightSources);
+    out("LightSource %s %d ", ribQuoted(name).c_str(), numLightSources);
     writePL(n, tokens, params);
 
     return (void *)(uintptr_t)numLightSources++;
@@ -686,7 +847,7 @@ void *CRibOut::RiAreaLightSourceV(const char *name, int n, const char *tokens[],
     n = withoutLightHandle(n, tokens, params, ownTokens, ownParams);
     tokens = ownTokens;
     params = ownParams;
-    out("AreaLightSource \"%s\" %d ", name, numLightSources);
+    out("AreaLightSource %s %d ", ribQuoted(name).c_str(), numLightSources);
     writePL(n, tokens, params);
 
     return (void *)(uintptr_t)numLightSources++;
@@ -697,31 +858,31 @@ void CRibOut::RiIlluminate(const void *light, int onoff) {
 }
 
 void CRibOut::RiSurfaceV(const char *name, int n, const char *tokens[], const void *params[]) {
-    out("Surface \"%s\" ", name);
+    out("Surface %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
 // Spec 035: Bxdf "name" "handle" <pl>, the handle left out when there is none, at the call's position (a Surface/Bxdf order survives a round trip)
 void CRibOut::RiBxdfV(const char *name, const char *handle, int n, const char *tokens[], const void *params[]) {
     if (handle != NULL)
-        out("Bxdf \"%s\" \"%s\" ", name, handle);
+        out("Bxdf %s %s ", ribQuoted(name).c_str(), ribQuoted(handle).c_str());
     else
-        out("Bxdf \"%s\" ", name);
+        out("Bxdf %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiAtmosphereV(const char *name, int n, const char *tokens[], const void *params[]) {
-    out("Atmosphere \"%s\" ", name);
+    out("Atmosphere %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiInteriorV(const char *name, int n, const char *tokens[], const void *params[]) {
-    out("Interior \"%s\" ", name);
+    out("Interior %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiExteriorV(const char *name, int n, const char *tokens[], const void *params[]) {
-    out("Exterior \"%s\" ", name);
+    out("Exterior %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
@@ -730,7 +891,7 @@ void CRibOut::RiShadingRate(float size) {
 }
 
 void CRibOut::RiShadingInterpolation(const char *type) {
-    out("ShadingInterpolation \"%s\"\n", type);
+    out("ShadingInterpolation %s\n", ribQuoted(type).c_str());
 }
 
 void CRibOut::RiMatte(int onoff) {
@@ -750,15 +911,15 @@ void CRibOut::RiDetailRange(float minvis, float lowtran, float uptran, float max
 }
 
 void CRibOut::RiGeometricApproximation(const char *type, float value) {
-    out("GeometricApproximation \"%s\" %g\n", type, value);
+    out("GeometricApproximation %s %g\n", ribQuoted(type).c_str(), value);
 }
 
 void CRibOut::RiGeometricRepresentation(const char *type) {
-    out("GeometricRepresentation \"%s\"\n", type);
+    out("GeometricRepresentation %s\n", ribQuoted(type).c_str());
 }
 
 void CRibOut::RiOrientation(const char *orientation) {
-    out("Orientation \"%s\"\n", orientation);
+    out("Orientation %s\n", ribQuoted(orientation).c_str());
 }
 
 void CRibOut::RiReverseOrientation(void) {
@@ -802,21 +963,21 @@ void CRibOut::RiSkew(float angle, float dx1, float dy1, float dz1, float dx2, fl
 }
 
 void CRibOut::RiDeformationV(const char *name, int n, const char *tokens[], const void *params[]) {
-    out("Deformation \"%s\" ", name);
+    out("Deformation %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiDisplacementV(const char *name, int n, const char *tokens[], const void *params[]) {
-    out("Displacement \"%s\" ", name);
+    out("Displacement %s ", ribQuoted(name).c_str());
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiCoordinateSystem(const char *space) {
-    out("CoordinateSystem \"%s\"\n", space);
+    out("CoordinateSystem %s\n", ribQuoted(space).c_str());
 }
 
 void CRibOut::RiCoordSysTransform(const char *space) {
-    out("CoordSysTransform \"%s\"\n", space);
+    out("CoordSysTransform %s\n", ribQuoted(space).c_str());
 }
 
 RtPoint *CRibOut::RiTransformPoints(const char *, const char *, int, RtPoint *) {
@@ -840,7 +1001,7 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             if (strcmp(tokens[i], RI_NUMPROBES) == 0) {
                 const int *val = (const int *)params[i];
                 int k;
-                out("Attribute \"%s\" \"%s\" [%i", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
                 for (k = 1; k < 2; k++) {
                     out(" %i", val[k]);
                 }
@@ -848,27 +1009,27 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             }
             else if (strcmp(tokens[i], RI_MINSUBDIVISION) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_MAXSUBDIVISION) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_MINSPLITS) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_BOUNDEXPAND) == 0) {
                 const float *val = (const float *)params[i];
-                out("Attribute \"%s\" \"%s\" [%g]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_BINARY) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_RASTERORIENT) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -885,7 +1046,7 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_DISPLACEMENT) == 0) {
                 const float *val = (const float *)params[i];
-                out("Attribute \"%s\" \"%s\" [%g]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -902,11 +1063,11 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_SPHERE) == 0) {
                 const float *val = (const float *)params[i];
-                out("Attribute \"%s\" \"%s\" [%g]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_COORDINATESYSYTEM) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else {
                 CVariable var;
@@ -923,19 +1084,19 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_DISPLACEMENTS) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_BIAS) == 0) {
                 const float *val = (const float *)params[i];
-                out("Attribute \"%s\" \"%s\" [%g]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_MAXDIFFUSEDEPTH) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_MAXSPECULARDEPTH) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -953,15 +1114,15 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_HANDLE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_FILEMODE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_MAXERROR) == 0) {
                 const float *val = (const float *)params[i];
-                out("Attribute \"%s\" \"%s\" [%g]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -978,27 +1139,27 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_GLOBALMAP) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_CAUSTICMAP) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_SHADINGMODEL) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_IOR) == 0) {
                 const float *val = (const float *)params[i];
-                out("Attribute \"%s\" \"%s\" [%g]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_ESTIMATOR) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_ILLUMINATEFRONT) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -1016,11 +1177,11 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_SAMPLES) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_MODE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+                out("Attribute %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else {
                 CVariable var;
@@ -1037,27 +1198,27 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_TRANSMISSION) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_DIFFUSE) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_SPECULAR) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_CAMERA) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_TRACE) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_PHOTON) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -1074,19 +1235,19 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_TRANSMISSIONHITMODE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_DIFFUSEHITMODE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_SPECULARHITMODE) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else if (strcmp(tokens[i], RI_CLOSUREMODE) == 0) {
                 const char *val = ((const char **)params[i])[0]; // spec 035, SC-008
-                out("Attribute \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+                out("Attribute %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else {
                 CVariable var;
@@ -1103,7 +1264,7 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_NAME) == 0) {
                 const char *val = ((const char **)params[i])[0];
-                out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
             else {
                 CVariable var;
@@ -1120,11 +1281,11 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_HIDDEN) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else if (strcmp(tokens[i], RI_BACKFACING) == 0) {
                 const int *val = (const int *)params[i];
-                out("Attribute \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
                 CVariable var;
@@ -1252,9 +1413,9 @@ void CRibOut::RiBasis(float ubasis[][4], int ustep, float vbasis[][4], int vstep
         else
             vbasis_str = "bezier";
 
-        out("Basis \"%s\" %d \"%s\" %d\n",
-            ubasis_str, ustep,
-            vbasis_str, vstep);
+        out("Basis %s %d %s %d\n",
+            ribQuoted(ubasis_str).c_str(), ustep,
+            ribQuoted(vbasis_str).c_str(), vstep);
         attributes->uStep = ustep;
         attributes->vStep = vstep;
         return;
@@ -1283,7 +1444,7 @@ void CRibOut::RiPatchV(const char *type, int n, const char *tokens[], const void
         return;
     }
 
-    out("Patch \"%s\" ", type);
+    out("Patch %s ", ribQuoted(type).c_str());
     writePL(uver * vver, 4, 4, 1, n, tokens, params);
 }
 
@@ -1364,7 +1525,7 @@ void CRibOut::RiPatchMeshV(const char *type, int nu, const char *uwrap, int nv, 
             vpatches = vver - 1;
     }
 
-    out("PatchMesh \"%s\" %i \"%s\" %i \"%s\" ", type, nu, uwrap, nv, vwrap);
+    out("PatchMesh %s %i %s %i %s ", ribQuoted(type).c_str(), nu, ribQuoted(uwrap).c_str(), nv, ribQuoted(vwrap).c_str());
     writePL(uver * vver, uver * vver, uver * vver, upatches * vpatches, n, tokens, params);
 }
 
@@ -1521,7 +1682,7 @@ void CRibOut::RiProcedural(void *, float *, void (*)(void *, float), void (*)(vo
 }
 
 void CRibOut::RiGeometryV(const char *type, int n, const char *tokens[], const void *params[]) {
-    out("Geometry \"%s\" ", type);
+    out("Geometry %s ", ribQuoted(type).c_str());
     if (n > 0)
         writePL(n, tokens, params);
     else
@@ -1541,7 +1702,7 @@ void CRibOut::RiCurvesV(const char *degree, int ncurves, int nverts[], const cha
         wrapadd = 1;
     }
 
-    out("Curves \"%s\" [", degree);
+    out("Curves %s [", ribQuoted(degree).c_str());
 
     if (strcmp(degree, RI_LINEAR) == 0) {
         for (i = 0; i < ncurves; i++) {
@@ -1560,7 +1721,7 @@ void CRibOut::RiCurvesV(const char *degree, int ncurves, int nverts[], const cha
         }
     }
 
-    out("] \"%s\" ", wrap);
+    out("] %s ", ribQuoted(wrap).c_str());
 
     writePL(nvertices, nvaryings, nvaryings, ncurves, n, tokens, params);
 }
@@ -1586,7 +1747,7 @@ void CRibOut::RiSubdivisionMeshV(const char *scheme, int nfaces, int nvertices[]
     }
     numVertices++;
 
-    out("SubdivisionMesh \"%s\" [ ", scheme);
+    out("SubdivisionMesh %s [ ", ribQuoted(scheme).c_str());
     for (i = 0; i < nfaces; i++) {
         out("%d ", nvertices[i]);
     }
@@ -1598,7 +1759,7 @@ void CRibOut::RiSubdivisionMeshV(const char *scheme, int nfaces, int nvertices[]
 
     out("] [");
     for (i = 0; i < ntags; i++) {
-        out(" \"%s\" ", tags[i]);
+        out(" %s ", ribQuoted(tags[i]).c_str());
     }
 
     out("] [");
@@ -1641,7 +1802,7 @@ void CRibOut::RiHierarchicalSubdivisionMeshV(const char *scheme, int nfaces, int
     }
     numVertices++;
 
-    out("HierarchicalSubdivisionMesh \"%s\" [ ", scheme);
+    out("HierarchicalSubdivisionMesh %s [ ", ribQuoted(scheme).c_str());
     for (i = 0; i < nfaces; i++) {
         out("%d ", nvertices[i]);
     }
@@ -1653,7 +1814,7 @@ void CRibOut::RiHierarchicalSubdivisionMeshV(const char *scheme, int nfaces, int
 
     out("] [");
     for (i = 0; i < ntags; i++) {
-        out(" \"%s\" ", tags[i]);
+        out(" %s ", ribQuoted(tags[i]).c_str());
     }
 
     out("] [");
@@ -1688,7 +1849,7 @@ void CRibOut::RiHierarchicalSubdivisionMeshV(const char *scheme, int nfaces, int
 
     out("] [");
     for (i = 0; i < noverrides; i++) {
-        out(" \"%s\" ", overrideTags[i]);
+        out(" %s ", ribQuoted(overrideTags[i]).c_str());
     }
 
     out("] [ ");
@@ -1731,7 +1892,7 @@ void CRibOut::RiBlobbyV(int nleaf, int ncode, int code[], int nfloats, float flo
 
     out("] [ ");
     for (i = 0; i < nstrings; i++) {
-        out("\"%s\" ", strings[i] == NULL ? "" : strings[i]);
+        out("%s ", ribQuoted(strings[i] == NULL ? "" : strings[i]).c_str());
     }
     out("] ");
 
@@ -1755,7 +1916,7 @@ void CRibOut::RiProcFree(const char *) {
 }
 
 void CRibOut::RiSolidBegin(const char *type) {
-    out("SolidBegin \"%s\"\n", type);
+    out("SolidBegin %s\n", ribQuoted(type).c_str());
 }
 
 void CRibOut::RiSolidEnd(void) {
@@ -1791,35 +1952,35 @@ void CRibOut::RiMotionEnd(void) {
 }
 
 void CRibOut::RiMakeTextureV(const char *pic, const char *tex, const char *swrap, const char *twrap, float (*filterfunc)(float, float, float, float), float swidth, float twidth, int n, const char *tokens[], const void *params[]) {
-    out("MakeTexture \"%s\" \"%s\" \"%s\" \"%s\" \"%s\" %g %g ", pic, tex, swrap, twrap, getFilter(filterfunc), swidth, twidth);
+    out("MakeTexture %s %s %s %s %s %g %g ", ribQuoted(pic).c_str(), ribQuoted(tex).c_str(), ribQuoted(swrap).c_str(), ribQuoted(twrap).c_str(), ribQuoted(getFilter(filterfunc)).c_str(), swidth, twidth);
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiMakeBumpV(const char *pic, const char *tex, const char *swrap, const char *twrap, float (*filterfunc)(float, float, float, float), float swidth, float twidth, int n, const char *tokens[], const void *params[]) {
-    out("MakeBump \"%s\" \"%s\" \"%s\" \"%s\" \"%s\" %g %g ", pic, tex, swrap, twrap, getFilter(filterfunc), swidth, twidth);
+    out("MakeBump %s %s %s %s %s %g %g ", ribQuoted(pic).c_str(), ribQuoted(tex).c_str(), ribQuoted(swrap).c_str(), ribQuoted(twrap).c_str(), ribQuoted(getFilter(filterfunc)).c_str(), swidth, twidth);
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiMakeLatLongEnvironmentV(const char *pic, const char *tex, float (*filterfunc)(float, float, float, float), float swidth, float twidth, int n, const char *tokens[], const void *params[]) {
-    out("MakeBump \"%s\" \"%s\" \"%s\" %g %g", pic, tex, getFilter(filterfunc), swidth, twidth);
+    out("MakeBump %s %s %s %g %g", ribQuoted(pic).c_str(), ribQuoted(tex).c_str(), ribQuoted(getFilter(filterfunc)).c_str(), swidth, twidth);
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiMakeCubeFaceEnvironmentV(const char *px, const char *nx, const char *py, const char *ny, const char *pz, const char *nz, const char *tex, float fov, float (*filterfunc)(float, float, float, float), float swidth, float twidth, int n, const char *tokens[], const void *params[]) {
-    out("MakeCubeFaceEnvironment \"%s\" \"%s\" \"%s\" \"%s\" \"%s\" \"%s\" \"%s\" %g \"%s\" %g %g ", px, nx, py, ny, pz, nz, tex, fov, getFilter(filterfunc), swidth, twidth);
+    out("MakeCubeFaceEnvironment %s %s %s %s %s %s %s %g %s %g %g ", ribQuoted(px).c_str(), ribQuoted(nx).c_str(), ribQuoted(py).c_str(), ribQuoted(ny).c_str(), ribQuoted(pz).c_str(), ribQuoted(nz).c_str(), ribQuoted(tex).c_str(), fov, ribQuoted(getFilter(filterfunc)).c_str(), swidth, twidth);
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiMakeShadowV(const char *pic, const char *tex, int n, const char *tokens[], const void *params[]) {
-    out("MakeShadow \"%s\" \"%s\" ", pic, tex);
+    out("MakeShadow %s %s ", ribQuoted(pic).c_str(), ribQuoted(tex).c_str());
     writePL(n, tokens, params);
 }
 
 void CRibOut::RiMakeBrickMapV(int n, const char **src, const char *dest, int numTokens, const char *tokens[], const void *params[]) {
     out("MakeBrickMap [");
     for (int i = 0; i < n; i++)
-        out("\"%s\" ", src[i]);
-    out("] \"%s\" ", dest);
+        out("%s ", ribQuoted(src[i]).c_str());
+    out("] %s ", ribQuoted(dest).c_str());
     writePL(numTokens, tokens, params);
 }
 
@@ -1848,11 +2009,11 @@ void CRibOut::RiArchiveRecord(const char *type, const char *format, va_list args
 }
 
 void CRibOut::RiReadArchiveV(const char *filename, void (*)(const char *, ...), int, const char *[], const void *[]) {
-    out("ReadArchive \"%s\"\n", filename);
+    out("ReadArchive %s\n", ribQuoted(filename).c_str());
 }
 
 void *CRibOut::RiArchiveBeginV(const char *name, int n, const char *tokens[], const void *parms[]) {
-    out("ArchiveBegin \"%s\" ", name);
+    out("ArchiveBegin %s ", ribQuoted(name).c_str());
     writePL(n, tokens, parms);
     return NULL;
 }
@@ -1862,7 +2023,7 @@ void CRibOut::RiArchiveEnd(void) {
 }
 
 void CRibOut::RiResourceV(const char *handle, const char *type, int n, const char *tokens[], const void *parms[]) {
-    out("Resource \"%s\" \"%s\" ", handle, type);
+    out("Resource %s %s ", ribQuoted(handle).c_str(), ribQuoted(type).c_str());
     writePL(n, tokens, parms);
 }
 
@@ -1875,12 +2036,12 @@ void CRibOut::RiResourceEnd(void) {
 }
 
 void CRibOut::RiIfBeginV(const char *expr, int n, const char *tokens[], const void *parms[]) {
-    out("IfBegin \"%s\" ", expr);
+    out("IfBegin %s ", ribQuoted(expr).c_str());
     writePL(n, tokens, parms);
 }
 
 void CRibOut::RiElseIfV(const char *expr, int n, const char *tokens[], const void *parms[]) {
-    out("ElseIf \"%s\" ", expr);
+    out("ElseIf %s ", ribQuoted(expr).c_str());
     writePL(n, tokens, parms);
 }
 
@@ -1905,7 +2066,7 @@ void CRibOut::writePL(int numParameters, const char *tokens[], const void *vals[
         if (declaredVariables->find(tokens[i], variable) == TRUE) {
         retry:;
 
-            out(" \"%s\" [", tokens[i]);
+            out(" %s [", ribQuoted(tokens[i]).c_str());
 
             switch (variable->type) {
                 case TYPE_FLOAT:
@@ -1957,7 +2118,7 @@ void CRibOut::writePL(int numParameters, const char *tokens[], const void *vals[
 
                     s = (const char **)vals[i];
                     for (j = variable->numItems; j > 0; j--, s++) {
-                        out("\"%s\" ", s[0]);
+                        out("%s ", ribQuoted(s[0]).c_str());
                     }
 
                     break;
@@ -2024,7 +2185,7 @@ void CRibOut::writePL(int numVertex, int numVarying, int numFaceVarying, int num
 
         if (declaredVariables->find(tokens[i], variable) == TRUE) {
         retry:;
-            out(" \"%s\" [", tokens[i]);
+            out(" %s [", ribQuoted(tokens[i]).c_str());
 
             switch (variable->type) {
                 case TYPE_FLOAT:
@@ -2082,7 +2243,7 @@ void CRibOut::writePL(int numVertex, int numVarying, int numFaceVarying, int num
 
                     s = (const char **)vals[i];
                     for (j = variable->numItems; j > 0; j--, s++) {
-                        out("\"%s\" ", s[0]);
+                        out("%s ", ribQuoted(s[0]).c_str());
                     }
                     break;
                 case TYPE_INTEGER:

@@ -1,0 +1,12 @@
+# GitHub #360: the pre-release marker. `orender -v` and `oshader -v` print OPENRENDER_VERSION_STRING (MAJOR.MINOR.PATCH-dev.N in the
+# tracked tree), checked through ctest and never by running the program by hand. Label: version.
+set(OR360_OVERRIDDEN OFF)
+if(DEFINED CACHE{OPENRENDER_VERSION_PRERELEASE} OR DEFINED ENV{OPENRENDER_VERSION_PRERELEASE} OR OPENRENDER_VERSION_BUILD_METADATA)
+    set(OR360_OVERRIDDEN ON)
+endif()
+set(OR360_EXPECTED "${OPENRENDER_VERSION_MAJOR}.${OPENRENDER_VERSION_MINOR}.${OPENRENDER_VERSION_PATCH}${SEMVER_PRERELEASE_SUFFIX}${SEMVER_BUILD_SUFFIX}")
+
+add_test(NAME Version_Banner
+    COMMAND ${CMAKE_COMMAND} "-DPROGRAMS=$<TARGET_FILE:orender>;$<TARGET_FILE:oshader>" -DEXPECTED=${OR360_EXPECTED}
+            -DOVERRIDDEN=${OR360_OVERRIDDEN} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_version.cmake)
+set_tests_properties(Version_Banner PROPERTIES TIMEOUT 120 LABELS "version")

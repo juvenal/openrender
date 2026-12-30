@@ -123,6 +123,7 @@ option(OPENRENDER_054_RED_TESTS "Spec 054: configure the cellshading tests that 
 
 add_subdirectory(cellshading)           # spec 054: ShadingRate in every hider (label cellshading)
 add_subdirectory(precomp)               # spec 038: the precomputation tool (Precomp_OutputUnchanged, Precomp_NoHiderCore)
+add_subdirectory(version)            # GitHub #360: the pre-release marker (label version)
 # Permanent: registers the opt-in Link_PackageStaticConsumer (label link-package). It builds and installs a second
 # copy of the tree, so it is not part of the everyday run; the final phase runs it with this option ON.
 option(OPENRENDER_LINK_PACKAGE_TEST "Register Link_PackageStaticConsumer: builds and installs a scratch tree, then builds a consumer through find_package(openRender COMPONENTS Static)" OFF)
