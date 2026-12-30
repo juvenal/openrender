@@ -53,7 +53,7 @@
  *   struct_return_<0..4>        a returned struct: written, unwritten (the defaults), a constructor, uniform and varying conditions, `f()->member`
  *   struct_output_element_<0..5>  an array element or a member-array element as the `output` actual: copied back, the index evaluated once, copied in, masked
  *   array_formal_fixed_<0..2>   a uniform array given to a varying array formal (D-e), a varying array, a colour array
- *   rsl1_formals_auto           the RSL 1 source under `auto`: the write through an element is lost, (0.25, 0.125, 0) (element 0 of a uniform array read by a varying formal is right; the other elements are garbage that depends on the pixel, so they are not pinned)
+ *   rsl1_formals_auto           the RSL 1 source under `auto`: the write through an element is kept since GitHub #407, (0.75, 0.125, 0) (element 0 of a uniform array read by a varying formal is right; the other elements are garbage that depends on the pixel, so they are not pinned)
  *   rsl1_formals_rsl2           a source under -std=rsl2: the write is kept and the formal reads every element, (0.75, 0.125, 0.875)
  *   passes_member_<0..5>, passes_element_<0..5>   a member and an element as the first argument of fresnel, setcomp, setxcomp, setycomp, setzcomp, debug, printf and as the
  *                               output of fresnel, displacement and lightsource: the value written is the value read, one table for both
@@ -813,7 +813,7 @@ namespace {
             }
         }
         else if (probe == "rsl1_formals_auto")
-            out = {0.25, 0.125, 0};
+            out = {0.75, 0.125, 0};
         else if (probe == "rsl1_formals_rsl2")
             out = {0.75, 0.125, 0.875};
         else if ((probe.compare(0, 14, "passes_member_") == 0 || probe.compare(0, 15, "passes_element_") == 0) && probe.size() > 14) {
