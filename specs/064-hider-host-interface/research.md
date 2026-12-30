@@ -66,6 +66,8 @@ path. Rejected; the host function composes two existing calls and leaves both bo
 
 **Evidence.** `rendererDisplay.cpp:439-520`, `remoteChannel.cpp:254`, `reyes.cpp:567`, `raytracer.cpp:499`.
 
+**How B-6 is recorded (analyze M1).** One in-process program sets `CRenderer::netClient` to one end of a `socketpair`, renders a one-bucket frame with a bucket-data channel (an irradiance cache) through the C API and a reader thread on the other end records the bytes in order (header, pixels, channel data). The same program runs on the instrumented build of the starting source (task T020) to write the recorded bytes, and again, unchanged, as `HiderHost_NetCommitSequence` against the new host in Phase 2, so the baseline and the test are one method.
+
 ## R4. The ray-flags statement
 
 **Decision.** `IHiderHost::requirePrimaryVisibleRays()` is called by `CPhotonHider` and `CRaytracer` in their constructors, where they write
@@ -130,7 +132,7 @@ exactly as it does with a local copy; the plan's rule is therefore "bind to a lo
 gives the optimiser the best case (a const local, which a static is not), never a worse one. The continuous filter is still called through the same
 function pointer; the pointer value is read once outside the loop where it was a static read inside it (gotchas 26 and 58: one read of a loop-invariant
 value in place of many does not change a result because the pointee never changes during a frame; the plan states this and the oracle proves it).
-`precomputedWeight(sx, sy, filterWidth)` is changed to take the kernel pointer; its three callers pass the bound one.
+`precomputedWeight(sx, sy, filterWidth)` is changed to take the kernel pointer; its three callers pass the bound one. **The parameter form is the rule** (analyze M8): each caller binds the kernel once from `hiderFilm().filter->kernel`; the hider-member form below is only the fallback if the timing gate fails.
 
 **Alternatives.** A hider member `const float *kernel` copied at construction: hides the dependency from the reader of the function and makes the hider
 carry state a function-local would; chosen only if the timing gate fails (task T-fallback), then recorded.
@@ -257,14 +259,14 @@ documented as "tests only; production installs through `beginHiderHost()`"), whi
 (`HiderHost_SlotWriters`) accepts either slot's name only in `hiderHost.{h,cpp}` and `rendererHost.cpp`. The double is `tests/hider_host/hostDouble.{h,cpp}`:
 it records every call, returns scripted work, and owns a film description built from a scripted layout. The four-hider driver builds each hider
 through `registerBuiltinHiders()` and its table `create` with an `OrHiderCreateInfo` whose `SHiderFrame` carries a double `hiderFrameValue()`
-(spec 063's `frame_double.cpp` shows how), poisons the 23 statics (R12), and runs `renderingLoop()` on a one-bucket frame.
+(spec 063's `frame_double.cpp` shows how), poisons the statics of the clusters moved so far (R12: the set grows with the phases), and runs `renderingLoop()` on a one-bucket frame. A second program, `HiderHost_Drives_reyes_deep`, drives the stochastic hider on a deep-shadow frame with a double `OrFilmDeepOutput` (begin and end tile, a refusing end tile: Q7).
 
 **Alternatives.** A mock `CRenderer`: the whole point of the interface is not to need one.
 
 ## R12. "No core at run time" and "no CRenderer symbol"
 
-**Decision (Q5 acceptance 3 as the maintainer read it).** Two checks. `HiderHost_NoCoreReach`: before each hider is driven, the 23 statics of the spec are
-overwritten with poison (NaN floats, negative counts, pointers to a protected page, a closed socket, a locked mutex that would hang) and the double
+**Decision (Q5 acceptance 3 as the maintainer read it).** Two checks. `HiderHost_NoCoreReach`: before each hider is driven, the statics of the clusters moved so far are
+overwritten with poison (**the set grows with the phases**, analyze decision 2026-12-30: Phase 2 poisons the work, send and ray-flag statics F, G and W, because the film does not exist yet; Phases 3, 4 and 5 add D, E and H and extend `_Drives_*` to read the double's film; Phase 6 finalises the test with all 23) (NaN floats, negative counts, pointers to a protected page, a closed socket, a locked mutex that would hang) and the double
 asserts the hider finished and what it saw; a hider that reads a poisoned static fails visibly (a signal or a wrong answer), the test names it.
 `HiderHost_NoCoreSymbols` (an `nm` script as `Geometry_RibVectorNoStubs` is, one tool per platform): for each hider object file in
 `ribRender_obj`, the undefined symbols contain no name that starts with `_ZN9CRenderer` or `_ZN16CRendererContext`. A truly core-free link needs
@@ -274,7 +276,7 @@ spec 065 (DB-023: hiders are compiled into `ribRender_obj`).
 
 **Decision.** `tests/architecture/hider_host_moved_names.txt` lists the 23 names; `HiderHost_MovedNames` and `HiderHost_MovedNames_Fixture` are spec 063's
 scan (`check_hider_frame_moved_names.cmake`) pointed at a second list, or the same script with a `LIST` argument (the plan prefers one script with two
-lists: less code; the fixture directory gains seeded violations for the new names). The check also fails on a hider file that includes `renderer.h`
+lists: less code; the fixture directory gains seeded violations for the new names). The match is `CRenderer::<name>` (the whole identifier, comments included, as 063's script matches: a bare word such as `commit` in prose is not a violation; the fixture holds one such line that must not fail). The check also fails on a hider file that includes `renderer.h`
 (`"renderer.h"` or `"ri/render/renderer.h"`), comments included, which is what FR-002 asks and archcheck's include edge asks for six files today.
 
 ## R14. Includes revealed by dropping `renderer.h`

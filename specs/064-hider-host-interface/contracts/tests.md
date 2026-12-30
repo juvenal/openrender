@@ -13,7 +13,7 @@ and of edited existing tests is shown to the maintainer before Phase 1's tests a
 | B-3 | the timing spread: 3 runs of each timing scene at `-t:1` and `-t:4`, alone on an idle machine | macOS | `oracle/timing-base.json` |
 | B-4 | the recorded work sequences: for each hider, the `(thread, kind, x, y / photon range)` sequence `dispatchJob` gives at `-t:1` on three frames (a bucket frame, a cropped frame, a photon frame) | macOS | `tests/hider_host/fixtures/work-*.txt` |
 | B-5 | the recorded commits: for each camera hider the `(left, top, xpixels, ypixels, bucket)` of every `CRenderer::commit` at `-t:1`, with and without a crop window | macOS | `tests/hider_host/fixtures/commit-*.txt` |
-| B-6 | the bytes a `-P:2` client receives in order for one bucket (header, pixels, channel data), from a socketpair server on the starting tree; and whether `sendBucketDataChannels` returns at once with no client | macOS | `tests/hider_host/fixtures/net-*.bin`, a line in `research.md` R3 |
+| B-6 | the bytes a `-P:2` client receives in order for one bucket (header, pixels, channel data), recorded by one in-process program (a socketpair end as `CRenderer::netClient`, a reader thread, a one-bucket frame with a bucket-data channel) on the starting tree, the same program the Phase 2 test runs; and whether `sendBucketDataChannels` returns at once with no client | macOS | `tests/hider_host/fixtures/net-*.bin`, a line in `research.md` R3 |
 | B-7 | the `raytracingFlags` value `CGeometryFrame` copies, per hider, on four frames in a row (reyes, raytrace, photon, reyes) | macOS | `tests/hider_host/fixtures/rayflags.txt` |
 | B-8 | the undefined `CRenderer` symbols of every hider object (`nm`, per platform) | macOS, Linux | `oracle/undefined-base-<platform>.txt` |
 | B-9 | `ribvector_core_sweep.sh` over the starting tree's build | macOS | `oracle/ribvector-sweep-base.txt` |
@@ -38,11 +38,12 @@ A scene that differs between two renders on the starting tree is left out and li
 |---|---|---|
 | `HiderHost_Default` | `hiderHost()` and `hiderFilm()` are never null; the default host answers End and no-ops; the default film is all zero with a default layout and filter | the header does not exist |
 | `HiderHost_WorkEquivalence` | the host double over each dispatcher gives the B-4 sequences | no host |
-| `HiderHost_Drives_reyes`, `_zbuffer`, `_raytrace`, `_photon` | each built-in hider, built through its table and driven by the double on a one-bucket frame (a photon bundle for photon), finishes, calls `nextWork` until End, hands each bucket to `commitBucket` once with the expected rectangle and bucket, and reads its layout and filter from the film the double installs through `installHiderHostForTest` | no host |
-| `HiderHost_NoCoreReach` | the same, with the 23 statics poisoned (R12) | the hiders read the statics |
+| `HiderHost_Drives_reyes`, `_zbuffer`, `_raytrace`, `_photon` | each built-in hider, built through its table and driven by the double on a one-bucket frame (a photon bundle for photon), finishes, calls `nextWork` until End, hands each bucket to `commitBucket` once with the expected rectangle and bucket, and, from Phase 3 and Phase 4 on, reads its layout and filter from the film the double installs through `installHiderHostForTest` (a null-array no-AOV layout is a second case; the test is extended in the phase that moves each reader, red until the readers move) | no host |
+| `HiderHost_NoCoreReach` | the same, with the statics poisoned by cluster (R12). **The set grows with the phases** (analyze decision 2026-12-30): Phase 2 poisons F, G and W, Phase 3 adds D, Phase 4 adds E, Phase 5 adds H, Phase 6 finalises it with all 23; the poison function takes the set of clusters | the hiders read the statics |
+| `HiderHost_Drives_reyes_deep` (Phase 5) | the stochastic hider driven by the double on a deep-shadow frame with a double `OrFilmDeepOutput`: one `beginTile` and one `endTile` per tile in tile order, the buffer is the tile's bytes, the threshold is the double's; a refusing `endTile` gives one `CODE_SYSTEM` error, no index entry and a clean return; cluster H poisoned | the hider reads the deep-shadow statics |
 | `HiderHost_NoCoreSymbols` | no hider object has an undefined `_ZN9CRenderer`/`_ZN16CRendererContext` symbol (B-8's list is the red run) | the objects have 49 |
 | `HiderHost_CommitOrder` | `commitBucket`'s calls to the core are the B-5 sequences and the channel send follows the pixel send | no host |
-| `HiderHost_NetCommitSequence` | with a socketpair client, the bytes the client receives equal B-6 and the network lock is released before the channel send | no host |
+| `HiderHost_NetCommitSequence` | with a socketpair client, run by the same in-process program that recorded B-6 on the starting tree (it sets `CRenderer::netClient` to one end of a socketpair, renders a one-bucket frame with a bucket-data channel through the C API and a reader thread records the bytes), the bytes the client receives equal B-6 and the network lock is released before the channel send | no host |
 | `HiderHost_RayFlags` | the `CGeometryFrame` value per hider equals B-7 over four frames; no leak; the bit appears at the hider's constructor, as before | no host |
 | `HiderHost_Lifetime` | the host is installed before the first hider and until the last is destroyed; a refused and an aborted frame install and clear it | no host |
 | `HiderHost_SlotWriters`, `_Fixture` | no file but the three named (`hiderHost.{h,cpp}`, `rendererHost.cpp`) writes either slot (host, film); the fixture of seeded violations fails | no scan |
@@ -52,9 +53,9 @@ A scene that differs between two renders on the starting tree is left out and li
 | `HiderFilm_Deep_Tile` | with the file double, `beginTile` locks and returns the position, `endTile` writes the floats, the index entries equal `(position, size)`, and the lock is released; the order of two threads' tiles follows the order of their `beginTile` | no deep output |
 | `HiderFilm_Deep_FailedWrite` | a failed `endTile` reports one error, records no entry, releases the lock (Q7) | no deep output |
 | `HiderFilm_Deep_NullInRender` | the film an integrator's `render` receives has `deepOutput == NULL`, layout and filter filled (Q6) | no members |
-| `HiderHost_MovedNames`, `_Fixture` (architecture) | none of the 23 names, and no `renderer.h` include, in `src/ri/hiders/`, comments included | the names are there |
+| `HiderHost_MovedNames`, `_Fixture` (architecture) | none of the 23 names as `CRenderer::<name>` (the whole identifier, as spec 063's scan matches), and no `renderer.h` include, in `src/ri/hiders/`, comments included; the fixture holds one violation per name, one include and one bare word that must not fail | the names are there |
 | `HiderHost_DocPaths`, `_Mutation` | `HIDER_HOST.md` agrees with the headers and the contracts; each mutation fails | no guide |
-| `FilmAbi_C17` and `Direct_AbiLayout` (extended) | the film header compiles as strict C17; the 2.1.0 offsets are unchanged; the new ones are pinned | the structs do not exist |
+| `FilmAbi_C17` (new, `tests/hider_film/`) and `Direct_AbiLayout` (edited, label `plugin_abi`) | `FilmAbi_C17`: the film header compiles as strict C17 and the new sub-structs and the three appended pointers are pinned (sizes and offsets); `Direct_AbiLayout` keeps asserting the 2.1.0 offsets and the version text. The two never assert the same fact | the structs do not exist |
 
 Existing tests that gain a case or are edited: the three work-unit doubles (`tests/unit/registry/hider_double.cpp`, `tests/unit/hider_frame/frame_double.cpp`,
 `tests/lights/test_bound_emission_outside_shading.cpp`: `CRenderer::dispatchJob` and `CRenderer::CJob` become the host's `nextWork` and `SHiderWorkUnit`), the five test sites whose `OrTransportFilm` aggregate initialiser must name the three new members under `-Wextra -Werror`
@@ -66,7 +67,7 @@ tests that pin 2.1.0 (`film-table.md`), `Architecture_DomainBoundaries` (an empt
 ## The timing gate (SC-006)
 
 `tools/timing.py` copied from spec 063 (the same method: A B A B A B alternating, the median of the new within the range of the base's three runs).
-Scenes: spec 063's nine plus a deep-shadow scene at `-t:1` and the custom continuous-filter scene on stochastic and raytrace. The cost is at risk in
+Scenes: spec 063's nine plus a deep-shadow scene at `-t:1`, the custom continuous-filter scene on stochastic and raytrace, and a composited-AOV scene on reyes (stochastic) and on raytrace (the layout reads are per fragment and per pixel there). The cost is at risk in
 three places and each is measured in its own phase, not only at the end: the layout reads in the stochastic per-fragment and per-pixel loops (Phase 3), the
 filter kernel reads (Phase 4), the deep tile buffer (Phase 5: peak RSS as well). A failed gate is reported with the numbers; the fallback of R6 (a member
 bound in the constructor) is tried before any other change, and a gate failure is never answered by a looser bound.

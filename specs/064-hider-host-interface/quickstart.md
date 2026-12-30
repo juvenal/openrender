@@ -24,7 +24,7 @@ violation); `SceneInterface_RibVectorResidual` passes with the row narrowed or r
 cpujob h064 ctest --test-dir build -L 'hider_host|hider_film' -j4 --output-on-failure
 ```
 
-Expected: the four hiders are driven by the double with the 23 statics poisoned and finish; the work and commit sequences equal the recorded ones; the
+Expected: the four hiders are driven by the double with the statics of the moved clusters poisoned (all 23 from Phase 6) and finish; the stochastic hider's deep-shadow tile is driven through a double's begin and end; the work and commit sequences equal the recorded ones; the
 socketpair bytes equal the recorded ones; the layout, filter and the integrator's frame layout agree; the deep tile test shows begin, buffer, end.
 
 ## 3. No renderer symbol in a hider

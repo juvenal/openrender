@@ -66,6 +66,8 @@ and the filter setup; holds views of the display setup's arrays (no copies). Des
 
 ### The 23 names (the moved-names list)
 
+The cluster letters (D, E, F, G, H, W) are also the names of the poison sets of the test double: `HiderHost_NoCoreReach` poisons F, G and W in Phase 2, adds D, E and H in Phases 3 to 5 and all 23 from Phase 6 (the set grows with the phases; spec.md, Clarifications 2026-12-30).
+
 | Cluster | Names |
 |---|---|
 | D layout (7) | `numExtraChannels`, `numExtraCompChannels`, `numExtraNonCompChannels`, `sampleOrder`, `compChannelOrder`, `nonCompChannelOrder`, `sampleDefaults` |
