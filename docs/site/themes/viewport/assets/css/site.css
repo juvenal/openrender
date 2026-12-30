@@ -32,6 +32,15 @@ article { flex: 1 1 auto; min-width: 0; max-width: 780px; }
 .toc a:hover { color: var(--ink); }
 .crumbs { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
 .crumbs a { color: var(--muted); }
+.pages-toggle, .crumbs-narrow { display: none; }
+.js .crumbs-narrow { display: none; }
+.pages-toggle {
+  align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--ink);
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; cursor: pointer;
+}
+.pages-toggle::after { content: "▾"; color: var(--muted); font-size: 12px; }
+.pages-toggle[aria-expanded="true"]::after { content: "▴"; }
+.pages-toggle:hover { border-color: var(--border); }
 
 /* ---- article type ---- */
 article h1 {
@@ -195,12 +204,22 @@ p.warn::before, p.tip::before { position: absolute; left: 18px; top: 17px; width
   .home section, .home .wrap, .strip ul { padding-left: 20px; padding-right: 20px; }
   .docs { padding-left: 20px; padding-right: 20px; }
   .side { max-width: none; flex-basis: 100%; padding: 20px 0 0; }
+  /* With the script, the list opens from the button at the end of the crumbs line (site.js), not from its own box */
+  .js .side { padding: 0; }
+  .js .side > summary { display: none; }
+  .js .side[open] { padding: 20px 0 0; }
+  .js .side[open] nav { padding: 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--panel); }
+  .js .side[open] nav ul:last-child { margin-bottom: 0; }
+  .js .crumbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  .js .pages-toggle { display: inline-flex; }
   .side > summary {
     display: flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule);
     border-radius: 8px; background: var(--panel); cursor: pointer; color: var(--ink); font-size: 15px;
   }
   .side[open] > summary { margin-bottom: 20px; }
   .content { padding-top: 24px; }
+  .js .crumbs-narrow { display: flex; justify-content: flex-end; }
+  article h2, article h3 { scroll-margin-top: 120px; }
   .pager { grid-template-columns: 1fr; }
   .pager a.next { grid-column: 1; }
 }
