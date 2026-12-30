@@ -33,19 +33,21 @@ function(render name)
     endif()
 endfunction()
 
+# -t:1: release/1.0 predates spec 039's sampler, so a multithreaded render differs from run to run in a few
+# pixels, and the images are compared byte for byte (as scripts/ci/smoke-test.sh does on this line).
 write_scene(plain)
-render(plain plain.rib)
+render(plain -t:1 plain.rib)
 
 write_scene(gzfile)
 execute_process(COMMAND "${COMPRESS}" compress "${WORK}/gzfile.rib" "${WORK}/gzfile.rib.gz" RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "could not compress the scene")
 endif()
-render(gzfile gzfile.rib.gz)
+render(gzfile -t:1 gzfile.rib.gz)
 
 write_scene(gzstdin)
 execute_process(COMMAND "${COMPRESS}" compress "${WORK}/gzstdin.rib" "${WORK}/gzstdin.rib.gz" RESULT_VARIABLE rc)
-execute_process(COMMAND "${ORENDER}" -
+execute_process(COMMAND "${ORENDER}" -t:1 -
     INPUT_FILE "${WORK}/gzstdin.rib.gz" WORKING_DIRECTORY "${WORK}"
     RESULT_VARIABLE rc ERROR_VARIABLE err OUTPUT_VARIABLE out)
 if(NOT rc EQUAL 0 OR NOT EXISTS "${WORK}/gzstdin.tif")

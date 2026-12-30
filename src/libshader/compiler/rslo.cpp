@@ -1544,7 +1544,9 @@ void CScriptContext::generateCode(const char *o) {
         }
     }
 
-    fprintf(out, "#!version %d.%d.%d\n", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH);
+    // release/1.0: the header is the object's format, fixed at 1.0.0, not openRender's version, so a patch release
+    // leaves every compiled shader's bytes unchanged. The loader (rslo.l) checks the major and minor only.
+    fprintf(out, "#!version 1.0.0\n");
     fprintf(out, "#!name \"%s\"\n", shaderName);
 
     switch (shaderType) {
