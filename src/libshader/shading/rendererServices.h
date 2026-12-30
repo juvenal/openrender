@@ -82,6 +82,14 @@ namespace openrender::shading {
     //   ("Breaking within 2.x"). The rules above apply as written from the release that closes the milestone.
     //
     // History
+    //   2.10.2 GitHub #505. A PATCH step, no member, field or enumerator changed: a numeric destination of more than one item of its kind
+    //          (a float[3], a color[2], a matrix[2]) is asked with expected Float and its exact destBytes, and a stored value of the same
+    //          class and total count matches whatever its tags (a float[3] into a color, a color[2] into a float[6]); an implementer
+    //          that bounded a request by its expected type alone (one triple, one matrix) must let destBytes decide. For the Light
+    //          source destBytes now has a meaning: non-zero is an array destination (lightsource() into a float[n] or a color[n]),
+    //          the exact size and the class decide and the type rule of GitHub #115 does not apply; a scalar lightsource() states 0 and
+    //          keeps that rule. A Light request no longer treats destBytes as an upper bound (op_lightsource_f, which a .slo compiled
+    //          before #115 still calls, now asks with 0: its exact Float rule bounds it).
     //   2.10.1 GitHub #504. A PATCH step, no member, field or enumerator changed: MessageRequest::destBytes, when non-zero, is the
     //          destination's exact size. For the five object sources a stored value of any other size is answered TypeMismatch and nothing is
     //          written; it used to be refused only when larger (2.4.0), so a smaller one (a float asked for through a color) was copied in part
@@ -212,7 +220,7 @@ namespace openrender::shading {
     //          Wording only, no version change (spec 038, made while 2.0.0 was current, before 2.1.0): getDSO also serves
     //          the .slo loader, which binds the DSO operands of a JIT-compiled module with it (the member, its signature
     //          and its result are unchanged).
-    inline constexpr InterfaceVersion kRendererServicesVersion{2, 10, 1};
+    inline constexpr InterfaceVersion kRendererServicesVersion{2, 10, 2};
 
     class ITracer; // tracer.h
 

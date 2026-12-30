@@ -2119,6 +2119,24 @@ void CShadingContext::restoreState(void *state) {
 //							NotFound (including a null object, F2) and Unavailable leave dest untouched. TypeMismatch (decided
 //							before anything is written) is refused the same way, with one warning per builtin kind per process.
 //							A missing or unavailable service warns once per kind.
+// The QueryType to ask the services with for a destination of `destBytes` (GitHub #505). A numeric destination of more than one item of
+// its kind (a float[3], a color[2], a matrix[2]) is asked as Float, so that the services' class bounds for one triple or matrix do not
+// refuse it before destBytes, the exact size, decides: a stored value copies when it is of the same class and the same total count, tags
+// ignored (a float[3] into a color, a color[2] into a float[6]). A string stays a string: its count is the destination's too.
+static openrender::shading::QueryType queryTypeForDestination(openrender::shading::QueryType expected, size_t destBytes) {
+    using openrender::shading::QueryType;
+    switch (expected) {
+        case QueryType::Float:
+            return QueryType::Float;
+        case QueryType::Triple:
+            return destBytes > 3 * sizeof(float) ? QueryType::Float : expected;
+        case QueryType::Matrix:
+            return destBytes > 16 * sizeof(float) ? QueryType::Float : expected;
+        default:
+            return expected;
+    }
+}
+
 int CShadingContext::queryMessage(openrender::shading::MessageSource source, const char *builtin, openrender::shading::ShaderHandle light, bool wantVariable, void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected, size_t destBytes) {
     using namespace openrender::shading;
 
@@ -2131,9 +2149,10 @@ int CShadingContext::queryMessage(openrender::shading::MessageSource source, con
     MessageAnswer answer;
     if (svc != nullptr)
         // The destination's size goes to the services for the five object sources, so that a stored value larger than it is refused
-        // (RISpec 3.2 section 15.8; GitHub #121). lightsource() states none: it applies the same-type rule, which bounds it (GitHub #115).
-        answer = svc->getMessage(MessageRequest{source, objectHandle(), light, name, expected, dest, wantVariable,
-                                                source == MessageSource::Light ? (size_t)0 : destBytes});
+        // (RISpec 3.2 section 15.8; GitHub #121). A scalar lightsource() states none: it applies the same-type rule, which bounds it
+        // (GitHub #115); an array destination states its size, as the others do (GitHub #505).
+        answer = svc->getMessage(MessageRequest{source, objectHandle(), light, name,
+                                                queryTypeForDestination(expected, destBytes), dest, wantVariable, destBytes});
 
     switch (answer.status) {
         case EQueryStatus::Found:
@@ -2207,10 +2226,10 @@ int CShadingContext::oppositeParameter(void *dest, const char *name, CVariable *
 // Comments				:	The source is Light and wantVariable is true: the caller reads the light's saved state through
 //							var and globalIndex. `expected` is the type of the call's destination: a parameter of another type is
 //							refused (TypeMismatch, RISpec 3.2 section 15.8), like for the other sources (GitHub #115).
-int CShadingContext::lightParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected) {
+int CShadingContext::lightParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected, size_t destBytes) {
     if (currentShadingState->currentLight == NULL)
         return FALSE;
-    return queryMessage(openrender::shading::MessageSource::Light, "lightsource", shaderHandle(currentShadingState->currentLight->instance), true, dest, name, var, globalIndex, expected);
+    return queryMessage(openrender::shading::MessageSource::Light, "lightsource", shaderHandle(currentShadingState->currentLight->instance), true, dest, name, var, globalIndex, expected, destBytes);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -2233,7 +2252,7 @@ int CShadingContext::queryServiceAttribute(openrender::shading::AttributeScope s
     CRendererServices *svc = currentShadingState->services;
     AttributeValue answer;
     if (svc != nullptr)
-        svc->getAttribute(AttributeRequest{scope, objectHandle(), name, expected}, answer);
+        svc->getAttribute(AttributeRequest{scope, objectHandle(), name, queryTypeForDestination(expected, destBytes)}, answer);
 
     switch (answer.status) {
         case EQueryStatus::Found:
@@ -5191,11 +5210,13 @@ void CShadingContext::jitBake3d(float *dst, int sd, const char *const *name, con
 // rendererinfo(), and for a backend or service that answers with a value and no
 // variable; not found leaves `dest` untouched (the self-copy default below).
 void CShadingContext::jitParameterFinish(float *dst, int sd, void *dest, int sDest, int n, const int *tags,
-                                         int numFloatsPerItem, float found, CVariable *cVar, int accessor) {
+                                         int numFloatsPerItem, int destBytes, float found, CVariable *cVar, int accessor) {
     if (n <= 0)
         return;
 
     const bool isString = (numFloatsPerItem < 0);
+    // The whole destination is copied, an array's every element too (GitHub #505): found only for a stored value of its own size
+    const int copyCount = isString ? destBytes / (int)sizeof(char *) : destBytes / (int)sizeof(float);
     const float *srcF = (const float *)dest;
     const char *const *srcS = (const char *const *)dest;
     int srcStep = sDest;
@@ -5237,12 +5258,13 @@ void CShadingContext::jitParameterFinish(float *dst, int sd, void *dest, int sDe
         if (isString) {
             char **destOut = (char **)JIT_IDX((float *)dest, sDest, i);
             const char *const *srcIn = (const char *const *)JIT_IDX((const float *)srcS, srcStep, i);
-            destOut[0] = (char *)srcIn[0];
+            for (int k = 0; k < copyCount; ++k)
+                destOut[k] = (char *)srcIn[k];
         }
         else {
             float *destOut = JIT_IDX((float *)dest, sDest, i);
             const float *srcIn = JIT_IDX(srcF, srcStep, i);
-            for (int k = 0; k < numFloatsPerItem; ++k)
+            for (int k = 0; k < copyCount; ++k)
                 destOut[k] = srcIn[k];
         }
     }
@@ -5284,7 +5306,7 @@ void CShadingContext::jitSurfaceParameter(float *dst, int sd, const char *const 
     CVariable *cVar = nullptr;
     int globalIndex = -1;
     float found = (float)this->surfaceParameter(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
-    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, ACCESSOR_SURFACE);
+    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, (int)destBytes, found, cVar, ACCESSOR_SURFACE);
 }
 
 // The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
@@ -5300,7 +5322,7 @@ void CShadingContext::jitDisplacementParameter(float *dst, int sd, const char *c
     CVariable *cVar = nullptr;
     int globalIndex = -1;
     float found = (float)this->displacementParameter(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
-    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, ACCESSOR_DISPLACEMENT);
+    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, (int)destBytes, found, cVar, ACCESSOR_DISPLACEMENT);
 }
 
 // The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
@@ -5316,7 +5338,7 @@ void CShadingContext::jitAtmosphereParameter(float *dst, int sd, const char *con
     CVariable *cVar = nullptr;
     int globalIndex = -1;
     float found = (float)this->atmosphereParameter(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
-    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, ACCESSOR_ATMOSPHERE);
+    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, (int)destBytes, found, cVar, ACCESSOR_ATMOSPHERE);
 }
 
 // The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
@@ -5333,7 +5355,7 @@ void CShadingContext::jitIncidentParameter(float *dst, int sd, const char *const
     // mutable parameters") -- cVar stays null, so jitParameterFinish always
     // takes the self-copy path (matching the interpreter exactly).
     float found = (float)this->incidentParameter(dest, name[0], nullptr, nullptr, queryTypeOfResultKind(resultKind), (size_t)destBytes);
-    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, nullptr, ACCESSOR_INTERIOR);
+    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, (int)destBytes, found, nullptr, ACCESSOR_INTERIOR);
 }
 
 // The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
@@ -5347,7 +5369,7 @@ void CShadingContext::jitOppositeParameter(float *dst, int sd, const char *const
     if (n <= 0)
         return;
     float found = (float)this->oppositeParameter(dest, name[0], nullptr, nullptr, queryTypeOfResultKind(resultKind), (size_t)destBytes);
-    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, nullptr, ACCESSOR_EXTERIOR);
+    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, (int)destBytes, found, nullptr, ACCESSOR_EXTERIOR);
 }
 
 // The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
@@ -5363,7 +5385,7 @@ void CShadingContext::jitAttributeParameter(float *dst, int sd, const char *cons
     CVariable *cVar = nullptr;
     int globalIndex = -1;
     float found = (float)this->attributes(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
-    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, 0);
+    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, (int)destBytes, found, cVar, 0);
 }
 
 // The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
@@ -5379,7 +5401,7 @@ void CShadingContext::jitOptionParameter(float *dst, int sd, const char *const *
     CVariable *cVar = nullptr;
     int globalIndex = -1;
     float found = (float)this->options(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
-    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, 0);
+    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, (int)destBytes, found, cVar, 0);
 }
 
 // The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
@@ -5395,7 +5417,7 @@ void CShadingContext::jitRendererInfoParameter(float *dst, int sd, const char *c
     CVariable *cVar = nullptr;
     int globalIndex = -1;
     float found = (float)this->rendererInfo(dest, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), (size_t)destBytes);
-    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, found, cVar, 0);
+    jitParameterFinish(dst, sd, dest, sDest, n, tags, resultKind, (int)destBytes, found, cVar, 0);
 }
 
 // The destination's size is the one its kind gives: a scalar destination, or a .slo compiled before GitHub #121
@@ -5411,18 +5433,28 @@ void CShadingContext::jitRendererInfoParameter(float *dst, int sd, const char *c
 // parameter); a varying parameter into a uniform destination is refused. The result is the found flag of every active lane.
 void CShadingContext::jitLightsourceParameter(float *dst, int sd, const char *const *name,
                                               void *dest, int sDest, int n, const int *tags, int resultKind) {
+    jitLightsourceParameter(dst, sd, name, dest, sDest, n, tags, resultKind, bytesOfResultKind(resultKind));
+}
+
+// An array destination (GitHub #505) states its size in bytes: the services apply the array rule (same class and total size) and the whole
+// destination is copied. A destination of one item of the kind is the scalar call above.
+void CShadingContext::jitLightsourceParameter(float *dst, int sd, const char *const *name,
+                                              void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
     if (n <= 0)
         return;
     const bool isString = (resultKind < 0);
-    const int items = isString ? 1 : resultKind;
+    const int items = isString ? destBytes / (int)sizeof(char *) : destBytes / (int)sizeof(float);
+    const bool isArray = destBytes > bytesOfResultKind(resultKind);
     CShadedLight *light = currentShadingState->currentLight;
 
-    float scratch[16] = {0.0f}; // the largest value the services answer for a type the call accepts: 16 floats, or one char *
+    // the largest value the services answer for a type the call accepts: 16 floats or one char *, or the array destination's size
+    std::vector<float> scratchStore((size_t)(isArray ? (destBytes + 3) / 4 : 16), 0.0f);
+    float *scratch = scratchStore.data();
     CVariable *cVar = nullptr;
     int globalIndex = -1;
     float found = 0.0f;
     if (light != nullptr)
-        found = (float)lightParameter(scratch, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind));
+        found = (float)lightParameter(scratch, name[0], &cVar, &globalIndex, queryTypeOfResultKind(resultKind), isArray ? (size_t)destBytes : 0);
 
     const float *src = scratch;
     int srcStep = 0;
@@ -5453,7 +5485,8 @@ void CShadingContext::jitLightsourceParameter(float *dst, int sd, const char *co
         const float *srcIn = JIT_IDX(src, srcStep, i);
         if (isString) {
             char **destOut = (char **)JIT_IDX((float *)dest, sDest, i);
-            destOut[0] = (char *)((const char *const *)srcIn)[0];
+            for (int k = 0; k < items; ++k)
+                destOut[k] = (char *)((const char *const *)srcIn)[k];
         }
         else {
             float *destOut = JIT_IDX((float *)dest, sDest, i);

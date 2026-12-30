@@ -560,14 +560,14 @@ openrender::shading::MessageAnswer CRendererServicesImpl::getMessage(const openr
         return answer;
 
     // A destination whose size is not the stored value's (services 2.4.0 for a larger value, 2.10.1 for a smaller one, GitHub #504), refused
-    // before anything is written: the five object sources need the exact size, the Light source only a destination that is large enough
-    // (lightsource() has its exact type rule below, and a .slo compiled before GitHub #115 asks with a 64-byte scratch)
+    // before anything is written: every source needs the exact size. The Light source states a size only for an array destination (2.10.2,
+    // GitHub #505); a scalar lightsource() states none and has its exact type rule below
     if (request.destBytes != 0) {
         EVariableType type = TYPE_FLOAT;
         int numFloats = 0;
         if (instance->getParameterShape(request.name, type, numFloats)) {
             const size_t bytes = (type == TYPE_STRING) ? (size_t)numFloats * sizeof(char *) : (size_t)numFloats * sizeof(float);
-            if (request.source == MessageSource::Light ? bytes > request.destBytes : bytes != request.destBytes) {
+            if (bytes != request.destBytes) {
                 answer.status = EQueryStatus::TypeMismatch;
                 return answer;
             }
@@ -580,9 +580,13 @@ openrender::shading::MessageAnswer CRendererServicesImpl::getMessage(const openr
         if (instance->getParameterShape(request.name, type, numFloats)) {
             const bool storedIsString = (type == TYPE_STRING);
             bool unsafe;
-            if (request.source == MessageSource::Light) {
+            if (request.source == MessageSource::Light && request.destBytes != 0) {
+                // lightsource() into an array (GitHub #505): the size matched above, so the class decides, as for the other sources
+                unsafe = (request.expected == QueryType::String) ? !storedIsString : storedIsString;
+            }
+            else if (request.source == MessageSource::Light) {
                 // lightsource(): RISpec 3.2 section 15.8, the parameter must be of the destination's type (GitHub #115). The
-                // count is exact: a color, point, vector or normal is 3 floats, a matrix 16, a float 1 (an array is none of them)
+                // count is exact: a color, point, vector or normal is 3 floats, a matrix 16, a float 1
                 switch (request.expected) {
                     case QueryType::String:
                         unsafe = !storedIsString;
