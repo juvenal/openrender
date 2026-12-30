@@ -2238,12 +2238,13 @@ int CShadingContext::queryServiceAttribute(openrender::shading::AttributeScope s
     switch (answer.status) {
         case EQueryStatus::Found:
         {
-            // A stored value larger than the destination is refused like a type mismatch, before anything is written (GitHub #121;
-            // RISpec 3.2 section 15.8: the destination is unchanged and the builtin returns 0). destBytes 0 is unbounded.
-            if (destBytes != 0 && (size_t)answer.count * (answer.type == TYPE_STRING ? sizeof(char *) : sizeof(float)) > destBytes) {
+            // A stored value that is not the destination's size, larger (GitHub #121) or smaller (GitHub #504), is refused like a type
+            // mismatch, before anything is written (RISpec 3.2 section 15.8: the destination is unchanged and the builtin returns 0).
+            // destBytes 0 is unbounded.
+            if (destBytes != 0 && (size_t)answer.count * (answer.type == TYPE_STRING ? sizeof(char *) : sizeof(float)) != destBytes) {
                 if (!s_warnedMismatch[kind].exchange(true)) {
                     static const char *const typeNames[4] = {"a float", "a vector", "a matrix", "a string"};
-                    warning(CODE_BADTOKEN, "%s(\"%s\"): the stored value (%s of %d) is larger than the destination (%d bytes, %s); the query is refused and the destination is left untouched\n",
+                    warning(CODE_BADTOKEN, "%s(\"%s\"): the stored value (%s of %d) does not have the size of the destination (%d bytes, %s); the query is refused and the destination is left untouched\n",
                             kindNames[kind], name, answer.type == TYPE_STRING ? "a string" : "floats", answer.count, (int)destBytes, typeNames[(int)expected]);
                 }
                 return FALSE;

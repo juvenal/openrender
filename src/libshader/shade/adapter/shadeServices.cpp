@@ -61,19 +61,19 @@ namespace openrender::rsls::detail {
         thread_local std::map<std::string, SHostMatrix> t_hostMatrices;
 
         // The stored value cannot be copied safely into a destination of the expected type (FR-013, spec 026's rule). A float destination is one float
-        // and a string destination one pointer, so a host value with more of them is refused too (the engine copies `count` of them)
+        // and a string destination one pointer, so a host value with more or fewer of them is refused too (GitHub #504: the size is exact)
         bool copyIsUnsafe(bool storedIsString, int count, openrender::shading::QueryType expected) {
             using openrender::shading::QueryType;
             switch (expected) {
                 case QueryType::String:
-                    return !storedIsString || count > 1;
+                    return !storedIsString || count != 1;
                 case QueryType::Triple:
-                    return storedIsString || count > 3;
+                    return storedIsString || count != 3;
                 case QueryType::Matrix:
-                    return storedIsString || count > 16;
+                    return storedIsString || count != 16;
                 case QueryType::Float:
                 default:
-                    return storedIsString || count > 1;
+                    return storedIsString || count != 1;
             }
         }
 
@@ -442,7 +442,7 @@ namespace openrender::rsls::detail {
         if (shaped) {
             if (request.destBytes != 0) {
                 const size_t bytes = (type == TYPE_STRING) ? (size_t)numFloats * sizeof(char *) : (size_t)numFloats * sizeof(float);
-                if (bytes > request.destBytes) {
+                if (request.source == MessageSource::Light ? bytes > request.destBytes : bytes != request.destBytes) {
                     answer.status = EQueryStatus::TypeMismatch;
                     return answer;
                 }
