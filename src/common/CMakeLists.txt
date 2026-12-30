@@ -6,6 +6,7 @@ add_library(openrendercommon STATIC
     rslConstants.cpp  # RiBSplineBasis, filter functions (moved from ri.cpp for libshader)
     sobolTables.cpp   # Sobol sequence tables (moved from random.cpp for libshader)
     colorSpace.cpp    # convertColorFrom/convertColorTo (moved from ri/init.cpp for libshader)
+    ribString.cpp     # the escapes of a RIB string (GitHub #370)
     ${openrendercommon_headers}
 )
 # Installed as libRIBCommon.a / openRender::RIBCommon, matching the libRIB*
