@@ -103,7 +103,7 @@ packaging and the test lists all come from the line itself.
 
 Before the dry run, check that `ChangeLog.md` on the line has a section for the version. From `release/1.5` on the
 documentation session writes it; on the lines up to `release/1.4` the port pull requests do. Nothing checks this for you. The
-nightly patch job (`vX.Y.N`, from `release/1.5` on, below) publishes without waiting for anyone, so its changelog line may follow the
+nightly patch job (`vX.Y.N`, from `release/1.5` on, below) publishes without the maintainer's confirmation, so its changelog line may follow the
 release: the documentation session adds it once told of the port.
 
 1. **Dry run.** Test and build; publish nothing.
@@ -149,12 +149,15 @@ version is `X.Y.0`, when the prerelease marker is set, when the version's minor 
 - With no dry run of the tip for that version, or one older than 6 days, it starts one.
 - When the dry run passed, it starts the publish run with the dry run's id, from `release/1.5` on. On
   `release/1.4` it stops there: the dry run is a rehearsal, and the maintainer publishes 1.4 patches by hand,
-  confirming as above; the rehearsal's run id can be used for that publish run.
-- While a dry run or publish run is under way, or after one was cancelled, it waits.
-- When a dry run or publish run failed in a job that started, it opens the issue "Patch release failed", or comments
+  confirming as above; the rehearsal's run id can be used for that publish run while it is less
+  than 7 days old.
+- While a dry run or publish run is under way, it waits.
+- After a run was cancelled, it waits until a dry run is started by hand. A run that no runner took counts as
+  cancelled; `rerun-unstarted.yml` starts it again.
+- When a dry run or publish run failed after one of its jobs started, it opens the issue "Patch release failed", or comments
   on it once per run, and starts nothing more until the line's tip moves. The next published version closes the
   issue.
 
 The two limits, `X.Y.N` with `N >= 1` and `release/1.5` and later, are in `scripts/ci/patch-release.sh`, which
-checks its own rules before each run; no input changes them. A line's first version, `X.Y.0`, is always published
+tests its own decision table before each run; no input changes them. A line's first version, `X.Y.0`, is always published
 by hand.

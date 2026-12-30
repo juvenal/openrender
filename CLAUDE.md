@@ -504,7 +504,7 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
   (hider and integrator tables, `classic`), 1.3 spec 054 (one shading rate), 1.4 spec 042 (`direct`); 1.5 comes with spec 047 (RSL 2.0),
   1.6 with 049 (OSL), 1.7 with 050 (`pathtrace`) and 1.8 with 051 (runtime plug-ins). A milestone spec's completion PR sets `project(openRender VERSION ...)` and resets the marker to `dev.0.0`; each version is a tag
   `vX.Y.Z` with its packages published, created only after the maintainer confirms its commit and name; the one exception is a patch `vX.Y.N` (`N >= 1`)
-  of the newest line from `release/1.5` on, which `patch-release.yml` publishes every night from a dry run it started itself (on `release/1.4` it rehearses only).
+  of the newest line from `release/1.5` on, which `patch-release.yml` publishes every night, without the maintainer's confirmation, from a dry run it started itself (on `release/1.4` it rehearses only).
 - `nightly.yml` publishes `vX.Y.Z-nightly.YYYYMMDD` (X.Y.Z from `CMakeLists.txt`) from master when the full suite passes and
   keeps the newest 14.
 - The branch and tag rules are files in `.github/rulesets/`: `master`; `release/**`, PRs only through `release-gate` (the full
