@@ -65,6 +65,7 @@ add_subdirectory(unit/sampling)
 add_subdirectory(unit/raster)
 add_subdirectory(convergence)
 add_subdirectory(architecture)
+add_subdirectory(version)            # GitHub #360: the pre-release marker (label version)
 
 # Print test information
 message(STATUS "Configured tests:")
