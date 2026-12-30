@@ -530,6 +530,8 @@ void CTwoExpressions::getCode(FILE *out, CVariable *dest) {
 // Return Value			:	-
 // Comments				:
 CVectorExpression::CVectorExpression(CExpression *xExpr, CExpression *yExpr, CExpression *zExpr) : CExpression(SLC_VECTOR | (xExpr->type & yExpr->type & zExpr->type & SLC_UNIFORM)) {
+    // GitHub #499: a whole array is not a component
+    refuseWholeArrayValue(xExpr, "(x, y, z)") || refuseWholeArrayValue(yExpr, "(x, y, z)") || refuseWholeArrayValue(zExpr, "(x, y, z)");
     this->x = getConversion(SLC_FLOAT, xExpr);
     this->y = getConversion(SLC_FLOAT, yExpr);
     this->z = getConversion(SLC_FLOAT, zExpr);
@@ -611,6 +613,7 @@ CMatrixExpression::CMatrixExpression(CExpression **e) : CExpression(SLC_MATRIX) 
     int f = SLC_UNIFORM;
 
     for (i = 0; i < 16; i++) {
+        refuseWholeArrayValue(e[i], "(m00, ..., m33)"); // GitHub #499: a whole array is not an element
         this->elements[i] = getConversion(SLC_FLOAT, e[i]);
         f &= this->elements[i]->type & SLC_UNIFORM;
     }
@@ -741,6 +744,7 @@ int CMatrixExpression::value(char *dest) {
 // Comments				:
 CArrayExpression::CArrayExpression(CVariable *v, CExpression *i) : CExpression((v->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK)) | (v->type & i->type & SLC_UNIFORM)) {
     array = v;
+    refuseWholeArrayValue(i, "[]"); // GitHub #499: an index is a float expression (RISpec 3.2 section 11.6)
     item = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), i);
 
     if (v->type & SLC_ARRAY) {
@@ -1286,6 +1290,7 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
                         argumentPost = argumentPost == nullptr ? post : new CTwoExpressions(argumentPost, post);
                 }
                 else {
+                    refuseArgumentShape(parameter, argument, f->symbolName); // GitHub #499
                     CExpression *converted = getConversion(parameter->type & SLC_TYPE_MASK, argument);
                     // Spec 044 (D-e), at every level since GitHub #405/#408: an array of the formal's own element type but not its storage (uniform elements to a varying array) is copied element by element
                     if ((parameter->type & SLC_ARRAY) && !(parameter->type & SLC_UNIFORM) && isWholeArray(converted)) {
@@ -2144,6 +2149,7 @@ CArrayAssignmentExpression::CArrayAssignmentExpression(CVariable *f, CExpression
     }
 
     first = f;
+    refuseWholeArrayValue(i, "[]") || refuseWholeArrayValue(s, "[]="); // GitHub #499
     index = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), i);
     second = getConversion((first->type & SLC_TYPE_MASK) | (type & SLC_UNIFORM), s);
 }
@@ -2241,6 +2247,7 @@ CArrayUpdateExpression::CArrayUpdateExpression(CVariable *f, CExpression *i, CEx
     arrayAssigner = nullptr;
 
     // Ensure index is float
+    refuseWholeArrayValue(i, "[]") || refuseWholeArrayValue(s, "[]="); // GitHub #499
     index = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), i);
 
     // pre-reseve the register (needs 1 register for index for both load and store)
@@ -2303,6 +2310,7 @@ CArrayMove::CArrayMove(CVariable *f, CList<CExpression *> *e) : CExpression(f->t
 
     while ((cExpression = e->pop()) != nullptr) {
 
+        refuseWholeArrayValue(cExpression, "{}"); // GitHub #499: an initialiser item is a value
         items->push(getConversion(f->type & (SLC_TYPE_MASK | SLC_UNIFORM), cExpression));
 
         numItems++;
@@ -2806,6 +2814,7 @@ void CGatherThenElse::getCode(FILE *out, CVariable *dest) {
 // Comments				:
 CForLoop::CForLoop(CExpression *s, CExpression *c, CExpression *u, CExpression *b) : CExpression(0) {
     start = s;
+    refuseWholeArrayValue(c, s == nullptr ? "while" : "for"); // GitHub #499 (a `while` has no start)
     cond = getConversion(SLC_FLOAT, c);
     update = u;
     body = b;

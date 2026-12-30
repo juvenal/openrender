@@ -242,6 +242,7 @@
 %type<code>			rsloForInitStatement
 %type<code>			rsloForInitStatements
 %type<code>			rsloForCheckStatement
+%type<code>			rsloIfCondition
 %type<code>			rsloForIncrementStatement
 %type<code>			rsloForIncrementStatements
 %type<code>			rsloMatchedIfStatement
@@ -1644,6 +1645,7 @@ rsloReturnStatement:
 				} else if (cFun->returnValue->type & SLC_STRUCT) {
 					c	=	makeStructReturn(cFun,$3);				// Spec 044: one assignment per leaf of the return value
 				} else {
+					refuseWholeArrayValue($3,"return");				// GitHub #499: RISpec 3.2 section 14.2, functions do not return arrays
 					// Warn if the actual return type is different from the declared return type. Some type conversions
 					// (like upconvert float to vector) can be done, but may not be intended.
 					if (($3->type & (SLC_FLOAT|SLC_VECTOR|SLC_STRING|SLC_MATRIX)) 
@@ -1839,6 +1841,7 @@ rsloUpdateStatement:
 			if (cVar == nullptr) {
 				$$	=	new CNullExpression;
 			} else {
+				refuseWholeArrayUpdate(cVar,$4,"+=");			// GitHub #499
 				$$	=	new CUpdateExpression(cVar,opcodeAddFloatFloat,opcodeAddVectorVector,FALSE,$4);
 				rslo->undesire();
 			}
@@ -1859,6 +1862,7 @@ rsloUpdateStatement:
 			if (cVar == nullptr) {
 				$$	=	new CNullExpression;
 			} else {
+				refuseWholeArrayUpdate(cVar,$4,"-=");			// GitHub #499
 				$$	=	new CUpdateExpression(cVar,opcodeSubFloatFloat,opcodeSubVectorVector,FALSE,$4);
 				rslo->undesire();
 			}
@@ -1871,6 +1875,7 @@ rsloUpdateStatement:
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
 			else {
+				refuseWholeArrayUpdate(cVar,nullptr,"++");		// GitHub #499
 				$$	=	new CUpdateExpression(cVar,opcodeAddFloatFloat,opcodeAddVectorVector,FALSE,new CConstantTerminalExpression(SLC_FLOAT,strdup("1")));
 			}
 		}
@@ -1882,6 +1887,7 @@ rsloUpdateStatement:
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
 			else {
+				refuseWholeArrayUpdate(cVar,nullptr,"--");		// GitHub #499
 				$$	=	new CUpdateExpression(cVar,opcodeAddFloatFloat,opcodeAddVectorVector,FALSE,new CConstantTerminalExpression(SLC_FLOAT,strdup("-1")));
 			}
 		}
@@ -1901,6 +1907,7 @@ rsloUpdateStatement:
 			if (cVar == nullptr) {
 				$$	=	new CNullExpression;
 			} else {
+				refuseWholeArrayUpdate(cVar,$4,"*=");			// GitHub #499
 				$$	=	new CUpdateExpression(cVar,opcodeMulFloatFloat,opcodeMulVectorVector,FALSE,$4);
 				rslo->undesire();
 			}
@@ -1921,6 +1928,7 @@ rsloUpdateStatement:
 			if (cVar == nullptr) {
 				$$	=	new CNullExpression;
 			} else {
+				refuseWholeArrayUpdate(cVar,$4,"/=");			// GitHub #499
 				$$	=	new CUpdateExpression(cVar,opcodeDivFloatFloat,opcodeDivVectorVector,FALSE,$4);
 				rslo->undesire();
 			}
@@ -1948,6 +1956,12 @@ rsloUpdateStatement:
 				delete $5;
 				delete $8;
 				$$	=	new CNullExpression;
+			} else if (refuseWholeArrayValue($8,"+=")) {		// GitHub #499
+				delete $3;
+				delete $5;
+				delete $8;
+				$$	=	new CNullExpression;
+				rslo->undesire();
 			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
 				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"+=",opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
 				rslo->undesire();
@@ -1979,6 +1993,12 @@ rsloUpdateStatement:
 				delete $5;
 				delete $8;
 				$$	=	new CNullExpression;
+			} else if (refuseWholeArrayValue($8,"-=")) {		// GitHub #499
+				delete $3;
+				delete $5;
+				delete $8;
+				$$	=	new CNullExpression;
+				rslo->undesire();
 			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
 				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"-=",opcodeSubFloatFloat,opcodeSubVectorVector,opcodeSubMatrixMatrix);
 				rslo->undesire();
@@ -2052,6 +2072,12 @@ rsloUpdateStatement:
 				delete $5;
 				delete $8;
 				$$	=	new CNullExpression;
+			} else if (refuseWholeArrayValue($8,"*=")) {		// GitHub #499
+				delete $3;
+				delete $5;
+				delete $8;
+				$$	=	new CNullExpression;
+				rslo->undesire();
 			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
 				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"*=",opcodeMulFloatFloat,opcodeMulVectorVector,opcodeMulMatrixMatrix);
 				rslo->undesire();
@@ -2083,6 +2109,12 @@ rsloUpdateStatement:
 				delete $5;
 				delete $8;
 				$$	=	new CNullExpression;
+			} else if (refuseWholeArrayValue($8,"/=")) {		// GitHub #499
+				delete $3;
+				delete $5;
+				delete $8;
+				$$	=	new CNullExpression;
+				rslo->undesire();
 			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
 				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"/=",opcodeDivFloatFloat,opcodeDivVectorVector,opcodeDivMatrixMatrix);
 				rslo->undesire();
@@ -2223,41 +2255,45 @@ rsloForIncrementStatements:
 		;
 
 		////////////////////////////////////////////////
-		// Matched if statement
-rsloMatchedIfStatement:
+		// The parenthesised condition of an if statement (GitHub #499: checked here, where the line is the if's)
+rsloIfCondition:
 		SL_IF
 		SL_OPEN_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_PARANTHESIS
+		{
+			refuseWholeArrayValue($3,"if");				// RISpec 3.2 section 13.2: a condition is a relation
+			$$	=	$3;
+		}
+		;
+
+		////////////////////////////////////////////////
+		// Matched if statement
+rsloMatchedIfStatement:
+		rsloIfCondition
 		rsloMatchedStatement
 		SL_ELSE
 		rsloMatchedStatement
 		{
-			$$	=	new CIfThenElse($3,$5,$7);
+			$$	=	new CIfThenElse($1,$2,$4);
 		}
 		;
 
 		////////////////////////////////////////////////
 		// Unmatched if statement
 rsloUnmatchedIfStatement:
-		SL_IF
-		SL_OPEN_PARANTHESIS
-		rsloAritmeticExpression
-		SL_CLOSE_PARANTHESIS
+		rsloIfCondition
 		rsloStatement
 		{
-			$$	=	new CIfThenElse($3,$5,nullptr);
+			$$	=	new CIfThenElse($1,$2,nullptr);
 		}
 	|
-		SL_IF
-		SL_OPEN_PARANTHESIS
-		rsloAritmeticExpression
-		SL_CLOSE_PARANTHESIS
+		rsloIfCondition
 		rsloMatchedStatement
 		SL_ELSE
 		rsloUnmatchedStatement
 		{
-			$$	=	new CIfThenElse($3,$5,$7);
+			$$	=	new CIfThenElse($1,$2,$4);
 		}
 		;
 
@@ -2508,7 +2544,9 @@ rsloAritmeticExpression:
 		{
 			$$	=	nullptr;
 
-			if ($1->type & SLC_MATRIX) {
+			$$	=	refusedWholeArrayOperands($1,$3,"*");	// GitHub #499: before the matrix forms below
+
+			if ($$ == nullptr && ($1->type & SLC_MATRIX)) {
 				if ($3->type & SLC_VVECTOR) {
 					$$	=	new CBinaryExpression(SLC_VECTOR | SLC_VVECTOR,opcodeMulMatrixVector,$1,getConversion(SLC_VECTOR,$3));
 				} else if ($3->type & SLC_VPOINT) {
@@ -2550,6 +2588,7 @@ rsloAritmeticExpression:
 		rsloAritmeticExpression
 		{
 			rslo->undesire();
+			refuseWholeArrayOperand($1,$4,".");				// GitHub #499: RISpec 3.2 section 13.1
 			$$	=	new CBinaryExpression(SLC_FLOAT,opcodeDotProduct,getConversion(SLC_VECTOR,$1),getConversion(SLC_VECTOR,$4));
 		}
 	|
@@ -2561,6 +2600,7 @@ rsloAritmeticExpression:
 		rsloAritmeticExpression
 		{
 			rslo->undesire();
+			refuseWholeArrayOperand($1,$4,"^");				// GitHub #499
 			$$	=	new CBinaryExpression(SLC_VECTOR,opcodeCrossProduct,getConversion(SLC_VECTOR,$1),getConversion(SLC_VECTOR,$4));
 		}
 	|
@@ -2763,6 +2803,7 @@ rsloAritmeticTerminalValue:
 		rsloTypeDecl
 		rsloFunctionCall
 		{
+			refuseWholeArrayValue($2,arrayElementTypeName($1));	// GitHub #499
 			$$	=	getConversion($1,$2);
 			rslo->undesire();
 		}
@@ -2813,7 +2854,10 @@ rsloAritmeticTerminalValue:
 				rslo->error("Identifier \"%s\" is not found\n",$2);
 				$$	=	new CNullExpression;
 			} else { 
-				$$	=	getConversion($1,new CTerminalExpression(cVar));
+				CExpression	*operand	=	new CTerminalExpression(cVar);
+
+				refuseWholeArrayValue(operand,arrayElementTypeName($1));	// GitHub #499: `float a` of an array
+				$$	=	getConversion($1,operand);
 			}
 			
 			rslo->undesire();
@@ -2895,6 +2939,7 @@ rsloAritmeticTypeCast:
 		}
 		rsloVectorMatrixExpression
 		{
+			refuseWholeArrayValue($4,arrayElementTypeName($1));	// GitHub #499
 			$$	=	getConversion($1,$2,$4);
 
 			rslo->undesire();
@@ -2908,6 +2953,7 @@ rsloAritmeticTypeCast:
 		}
 		rsloVectorMatrixExpression
 		{
+			refuseWholeArrayValue($3,arrayElementTypeName($1));	// GitHub #499
 			$$	=	getConversion($1,$3);
 
 			rslo->undesire();
