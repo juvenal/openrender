@@ -2327,6 +2327,7 @@ rsloGatherHeader:
 		SL_CLOSE_PARANTHESIS
 		{
 			$$	=	$4;
+			checkGatherOutputs($4);
 		}
 		;
 
