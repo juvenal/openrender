@@ -112,8 +112,11 @@ Each minor version has a release line, `release/X.Y`. Cutting a line and publish
 **To publish a version:**
 
 1. Changes go into `release/X.Y` through pull requests that pass `release-gate`, the full suite on macOS and Linux.
-2. A dry run tests the tip of the line and builds and tries the packages, publishing nothing.
-3. The maintainer confirms the commit and the version, and a publish run, started within 7 days of the dry run, tags the commit `vX.Y.Z` and publishes the dry run's packages. A version tag is made only by that run, never by hand.
+2. `ChangeLog.md` on the line has the version's section. From `release/1.5` on the documentation session adds it, through a pull request into the line, once a port merges; up to `release/1.4` the port pull request writes it. Nothing is published without it: no dry run and no publish run starts until the section is on the line.
+3. A dry run tests the tip of the line and builds and tries the packages, publishing nothing.
+4. The maintainer confirms the commit and the version, and a publish run, started within 7 days of the dry run, tags the commit `vX.Y.Z` and publishes the dry run's packages. A version tag is made only by that run, never by hand.
+
+From `release/1.5` on, the patch versions `X.Y.N` (`N >= 1`) of the newest line are published by `patch-release.yml`, which, after the line's `ChangeLog.md` has the version's section, starts the dry run and then the publish run every night, without the maintainer's confirmation; on `release/1.4` it starts the dry run only, as a rehearsal. A line's first version, `X.Y.0`, is always confirmed and published by hand (`docs/RELEASING.md`, "Patch versions, every night").
 
 ## Version marker
 
