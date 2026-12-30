@@ -82,6 +82,12 @@ namespace openrender::shading {
     //   ("Breaking within 2.x"). The rules above apply as written from the release that closes the milestone.
     //
     // History
+    //   2.10.1 GitHub #504. A PATCH step, no member, field or enumerator changed: MessageRequest::destBytes, when non-zero, is the
+    //          destination's exact size. For the five object sources a stored value of any other size is answered TypeMismatch and nothing is
+    //          written; it used to be refused only when larger (2.4.0), so a smaller one (a float asked for through a color) was copied in part
+    //          and found. Light is unchanged (its rule is the exact type of GitHub #115). Shading's attribute(), option() and rendererinfo()
+    //          apply the same size rule to the answer's count. An implementer that wrote a smaller value into a destination of the request's
+    //          expected type must now answer TypeMismatch for it.
     //   2.10.0 spec 042. A MINOR step, additive with a default body: IAreaLightSampler::intersectEmitters, the nearest point of a bound light's
     //          emitter tables along a ray (areaLightSampler.h). No implementer or double changes to compile.
     //   2.9.0  spec 058 (GitHub #267). Breaking within 2.x (allowed before spec 055, see the rule above); no member, field or enumerator
@@ -206,7 +212,7 @@ namespace openrender::shading {
     //          Wording only, no version change (spec 038, made while 2.0.0 was current, before 2.1.0): getDSO also serves
     //          the .slo loader, which binds the DSO operands of a JIT-compiled module with it (the member, its signature
     //          and its result are unchanged).
-    inline constexpr InterfaceVersion kRendererServicesVersion{2, 10, 0};
+    inline constexpr InterfaceVersion kRendererServicesVersion{2, 10, 1};
 
     class ITracer; // tracer.h
 

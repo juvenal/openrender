@@ -322,9 +322,9 @@ namespace {
             case QueryType::String:
                 return !storedIsString;
             case QueryType::Triple:
-                return storedIsString || a.count > 3;
+                return storedIsString || a.count != 3;
             case QueryType::Matrix:
-                return storedIsString || a.count > 16;
+                return storedIsString || a.count != 16;
             case QueryType::Float:
             default:
                 return storedIsString;
@@ -559,13 +559,15 @@ openrender::shading::MessageAnswer CRendererServicesImpl::getMessage(const openr
     if (instance == nullptr)
         return answer;
 
-    // A destination that is too small for the stored value (services 2.4.0), for every source: refused before anything is written
+    // A destination whose size is not the stored value's (services 2.4.0 for a larger value, 2.10.1 for a smaller one, GitHub #504), refused
+    // before anything is written: the five object sources need the exact size, the Light source only a destination that is large enough
+    // (lightsource() has its exact type rule below, and a .slo compiled before GitHub #115 asks with a 64-byte scratch)
     if (request.destBytes != 0) {
         EVariableType type = TYPE_FLOAT;
         int numFloats = 0;
         if (instance->getParameterShape(request.name, type, numFloats)) {
             const size_t bytes = (type == TYPE_STRING) ? (size_t)numFloats * sizeof(char *) : (size_t)numFloats * sizeof(float);
-            if (bytes > request.destBytes) {
+            if (request.source == MessageSource::Light ? bytes > request.destBytes : bytes != request.destBytes) {
                 answer.status = EQueryStatus::TypeMismatch;
                 return answer;
             }

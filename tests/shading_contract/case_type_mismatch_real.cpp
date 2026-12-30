@@ -13,7 +13,8 @@
  * exactly for the expected type):
  *   user attributes (inserted into the object's CAttributes): a matrix asked for as a vector, a string asked
  *     for as a float, a float asked for as a string are refused (0 returned, canary and destination intact);
- *     a three-float vector asked for as a matrix is smaller than the destination and is copied;
+ *     a three-float vector asked for as a matrix is smaller than the destination and is refused too
+ *     (GitHub #504; it was copied in part and returned 1);
  *   attribute("ShadingRate") and attribute("identifier:name") answer as before;
  *   option("Format") into three floats (the scene_state_probe.sl form) is copied and returns 1;
  *     option("Format") asked for as a string and option("sampling:sampler") asked for as a float are refused;
@@ -103,11 +104,11 @@ namespace {
         }
         {
             SCanary c(16);
-            CT_EXPECT(ctx->queryAttribute(c.data, "user:cmvec", QueryType::Matrix) == 1); // smaller than the destination: copied
+            CT_EXPECT(ctx->queryAttribute(c.data, "user:cmvec", QueryType::Matrix) == 0); // smaller than the destination: refused (GitHub #504)
             CT_EXPECT(c.guardsIntact());
-            CT_EXPECT_NEAR(c.data[0], 0.25f);
-            CT_EXPECT_NEAR(c.data[2], 0.75f);
-            CT_EXPECT(c.data[3] == -9.0f); // the tail kept
+            CT_EXPECT_NEAR(c.data[0], -9.0f);
+            CT_EXPECT_NEAR(c.data[2], -9.0f);
+            CT_EXPECT(c.data[3] == -9.0f); // nothing written
         }
         {
             SCanary c(1);
@@ -171,9 +172,9 @@ namespace {
         }
         {
             SCanary c(4);
-            CT_EXPECT(ctx->queryRendererInfo(c.data, "version", QueryType::Matrix) == 1); // four floats fit a matrix
+            CT_EXPECT(ctx->queryRendererInfo(c.data, "version", QueryType::Matrix) == 0); // four floats are not a matrix (GitHub #504)
             CT_EXPECT(c.guardsIntact());
-            CT_EXPECT(c.data[3] == 0.0f);
+            CT_EXPECT(c.data[3] == -9.0f);
         }
     }
 

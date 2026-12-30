@@ -16,13 +16,13 @@
 
 using openrender::shading::kRendererServicesVersion;
 
-static_assert(kRendererServicesVersion.major == 2 && kRendererServicesVersion.minor == 10 && kRendererServicesVersion.patch == 0,
-              "spec 041 steps no services version (FR-023); spec 042 steps it to 2.10.0 by decision M2, 2026-12-15 (IAreaLightSampler::intersectEmitters)");
+static_assert(kRendererServicesVersion.major == 2 && kRendererServicesVersion.minor == 10 && kRendererServicesVersion.patch == 1,
+              "spec 041 steps no services version (FR-023); spec 042 steps it to 2.10.0 by decision M2, 2026-12-15 (IAreaLightSampler::intersectEmitters), and GitHub #504 to 2.10.1 (a PATCH step: destBytes is the destination's exact size)");
 
 int main() {
     std::printf("kRendererServicesVersion = %d.%d.%d\n", kRendererServicesVersion.major, kRendererServicesVersion.minor, kRendererServicesVersion.patch);
     LT_CHECK_INT(kRendererServicesVersion.major, 2);
     LT_CHECK_INT(kRendererServicesVersion.minor, 10);
-    LT_CHECK_INT(kRendererServicesVersion.patch, 0);
+    LT_CHECK_INT(kRendererServicesVersion.patch, 1);
     return LT_RESULT("LightService_NoServicesStep");
 }

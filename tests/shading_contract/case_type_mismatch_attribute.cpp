@@ -13,8 +13,8 @@
  *   - exactly one warning of the kind (CODE_BADTOKEN, a warning) per builtin kind per process, however
  *     many times it is called (each shader runs twice, four points each): three in all, and the text
  *     names the builtin;
- *   - a Found answer smaller than the destination (one float stored, a vector asked for) is copied as
- *     on master, a partial write, and returns 1;
+ *   - a Found answer smaller than the destination (one float stored, a vector asked for) is refused by Shading
+ *     (GitHub #504; it was a partial write and returned 1): it returns 0 and writes nothing;
  *   - the requests carry the expected QueryType of each call (Triple, Float, String, Triple).
  * Red on the Phase 4 tree: attribute() dereferences the null current object of the standalone program;
  * with an object, the unsafe copy overwrites the guards.
@@ -54,14 +54,14 @@ namespace {
         for (int pass = 0; pass < runs; pass++) {
             const SHarnessResult r = h.runSurface(s);
             for (int i = 0; i < h.numPoints; i++) {
-                // The three refused calls return 0 (r1 + 2 r2 + 4 r3 = 0); the smaller value is copied and returns 1
+                // The three refused calls return 0 (r1 + 2 r2 + 4 r3 = 0); the smaller value is refused too (GitHub #504)
                 CT_EXPECT_NEAR(r.ciAt(i, 0), 0.0f);
-                CT_EXPECT_NEAR(r.ciAt(i, 1), 1.0f);
+                CT_EXPECT_NEAR(r.ciAt(i, 1), 0.0f);
                 // The guard values on both sides of the destinations: all eight intact
                 CT_EXPECT_NEAR(r.ciAt(i, 2), 8.0f);
-                // The three destinations untouched (1 + 2 + 4); the partial copy wrote the first float only
+                // The three destinations untouched (1 + 2 + 4); the refused short value left its first float as it was
                 CT_EXPECT_NEAR(r.oiAt(i, 0), 7.0f);
-                CT_EXPECT_NEAR(r.oiAt(i, 1), 0.5f);
+                CT_EXPECT_NEAR(r.oiAt(i, 1), -1.0f);
                 CT_EXPECT_NEAR(r.oiAt(i, 2), 1.0f);
             }
         }
@@ -82,7 +82,7 @@ namespace {
 } // namespace
 
 // FR-026, SC-013, US3 AS4: a TypeMismatch answer is refused (the destination untouched, 0 returned) with one warning per
-// builtin kind per process however many times it is called; a Found answer smaller than the destination is still copied
+// builtin kind per process however many times it is called; a Found answer smaller than the destination is refused too (GitHub #504)
 int caseTypeMismatchAttribute(bool jit) {
     CContractServices svc;
     CRecordingSink sink;
@@ -97,7 +97,7 @@ int caseTypeMismatchAttribute(bool jit) {
             entry(svc, scope, "cm:mat", EQueryStatus::TypeMismatch, TYPE_MATRIX, std::vector<float>(matrix, matrix + 16));
             entry(svc, scope, "cm:str", EQueryStatus::TypeMismatch, TYPE_STRING, {}, {"stored"});
             entry(svc, scope, "cm:num", EQueryStatus::TypeMismatch, TYPE_FLOAT, {2.5f});
-            // smaller than the destination: not refused
+            // smaller than the destination: refused by Shading, which knows the destination's size (GitHub #504)
             entry(svc, scope, "cm:short", EQueryStatus::Found, TYPE_FLOAT, {0.5f});
         }
 
