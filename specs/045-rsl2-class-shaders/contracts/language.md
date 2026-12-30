@@ -86,3 +86,11 @@ names, qualified names and a whole base. Assignment, `==` and `!=` act on every 
 
 A class with only user methods, optional (defaulted) method parameters, `this` as a value in a class, `caller`, `shader` values and `->` on them, `getshader` and the other co-shader builtins
 (046); `diffuselighting`, `specularlighting` (047); a struct as a parameter (#415); `reference` parameters and `Pattern` for a class (046 or later).
+
+## Whole arrays (GitHub #499, merged on master after the plan)
+
+Spec 044's contract (section 6) and `DEVNOTES_DETAILS/RSL2_LAYER1.md` say, since #499, that a whole array is never a single value at either level: allowed are `b = a`, `float b[2] = a;`, `a == b`,
+`a != b`, an array given to an array formal and a uniform array given to a varying array formal, and the builtins that take arrays; every other use is a compile error (`a whole array cannot be used with "<what>"`).
+This layer follows it unchanged: a class member array and a member array of a struct are arrays like any other; a struct member function takes and returns arrays only through array formals (a function
+that returns a value cannot `return a` for an array `a`); `this->arr` is the array; a message-passing builtin reads a `public` fixed-array member as it reads an array parameter. The probes and
+twins of this spec are written to those rules, and a probe that needs a refused form is a malformed-corpus entry, not a runtime probe.

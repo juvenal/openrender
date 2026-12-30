@@ -248,13 +248,111 @@ The engine changes the library needs are listed in [contracts/tools.md](contract
 Co-shaders, `this` as a value in a class, `caller`, shader values, optional method parameters (046); `diffuselighting` and `specularlighting` (047); references and `Pattern` for classes (046 or
 later); a struct as a shader parameter (#415). A resizable member in a snapshot is empty.
 
+## R21. `construct()`, shutter time and the #285 refresh (the background of Q18)
+
+Written at the maintainer's request (2026-12-30), in my own words. **Decided 2026-12-30: (a) with (d)** (Q18). The text of the warning is row D34 of [contracts/diagnostics.md](contracts/diagnostics.md); the requirement is FR-041.
+
+### 1. The theory
+
+- **What a moving space is.** A coordinate system ("shader", "current", "world", a named one) that moves is a function of time: its matrix differs at shutter open and close and is blended in
+  between (RISpec 3.2 section 6, the intro: moving coordinate systems are given as a sequence of transformations at different times). A value computed from it, such as
+  `transform("shader", P)` or the matrix `matrix "shader" 1`, is therefore itself a function of time. Motion blur is right only when that value is evaluated at the time of each sample
+  (each point's shutter fraction), not once.
+- **When the pieces run, in openRender.** `construct()` runs once per instance, with no points and so no time: the bind-time init asks every lookup at the shutter-open key (the init
+  is run with a bind-time scope of time 0). `begin()` runs once per shading call, that is per batch of points: a REYES or z-buffer grid, a cell at one of the 17 time strata, a batch of
+  ray hits, a light run over receiver points. Each method runs after it, in the same call. Every point of a call has its own `time` (`ss->shutterFraction`); in a cell stratum
+  all points share one; in a raytrace batch of per-hit shading they differ.
+- **Once per instance against once per call.** A value kept from `construct()` is one sample of the function at shutter open, used by every call and every point of the frame. A
+  value computed in `begin()` or a method is evaluated in each call, with that call's times available.
+- **How #285 does it today, for parameter defaults only.** The bind-time init writes each default at shutter open. If any lookup in that init answered a second key (a moving
+  system), bind marks the instance `movingDefaults`. In each shading call `refreshMovingDefaults` looks at the batch's fractions: if every point is at 0 nothing happens (a static frame
+  costs nothing); otherwise it runs the init again, on the render thread, into scratch storage, once for each run of consecutive points whose fraction differs from the previous point's. A
+  `varying` parameter takes the result at its own point's time; a `uniform` one takes the value at the **first** point's time (the rule of an all-uniform instruction, #278); a parameter
+  the RIB statement gave and a string keep what they had. That is a per-call rule and works because a default is, by definition, an expression that may be re-evaluated.
+
+### 2. The practice: which case gives motion-blur-correct results
+
+| Case | What happens (option a) | Correct blur? | What the writer does |
+|---|---|---|---|
+| `constant`/`uniform` member set in `construct()` from a moving space (`from = transform("shader", ...)`) | One value, at shutter open, for the whole frame | No: the part of the shader that depends on the moving space does not blur | Compute it in `begin()` or in the method, or use a parameter default (which #285 does refresh) |
+| `uniform` member set in `begin()` from a moving space | One value per call, at the **first** point's time (#278's rule) | Yes when the call's points share one time (REYES or z-buffer grids, and the cells' strata, where each call is one stratum); approximate when they do not (raytrace `camerahits` `hits` and secondary-hit batches, where each ray has its own time) | Use a `varying` member for an exact result, or accept the first-point time |
+| `varying` member set in `begin()` or in a method | One value per point, at that point's time | Yes, in every hider | The recommended form for anything that depends on a moving space |
+| A class light's member set in `construct()` | The light stays at its shutter-open pose for every receiver | No (a moving light would not blur) | Compute the pose in `begin()` or `light()`; a light's `begin()` runs per light run over the receivers' times (#294 does the same for a classic light's defaults), so a `varying` or even a `uniform` member is right per receiver batch |
+| A `uniform` member set in a method | As `begin()` | As `begin()` | As `begin()` |
+| A parameter default written in a moving space | Refreshed by #285 (unchanged) | Yes | Nothing to do |
+
+A frame is "static for shading" (spec 054) when nothing in it moves or reads `time`; then every fraction is 0 and all of this is moot: all four cases are identical.
+
+### 3. The cost and the feasibility of re-running `construct()` per shutter fraction (option b)
+
+- **How many times.** #285's loop runs the init once for every change of fraction between consecutive points of a call. In the cell strata (a REYES grid or a camera hit under `cells` in a
+  frame that is not static) that is one re-run per call: every call of every (leaf, stratum), 17 strata per surface, so about 17 extra `construct()` runs per surface per frame on top of its
+  batches. In raytrace per-hit batches it is up to one per point (more, if fractions alternate). Each run allocates scratch for every parameter and member, executes the whole init
+  section and copies the results. The cost per call is `distinct fractions x (cost of construct + copy)`; with a `construct()` that loads a texture, parses a string or calls a DSO this is
+  not small, and it is spent in every call of the frame.
+- **Is it possible at all?** Mechanically yes: the re-run writes into per-call scratch and the results land in the call's locals, which is exactly the privacy FR-009 wants; the snapshot
+  stays the shutter-open one. It needs `SInitRerun`'s storage list and the copy loop widened from parameters to members (they skip any variable whose storage is not `STORAGE_PARAMETER`
+  today, so a member would be skipped until changed). But three things stand against it:
+  1. A `constant` member is, by its name and by Pixar's description, one value for the lifetime of the instance. Giving it a different value per time contradicts the keyword.
+  2. `construct()` is documented to run once; a re-run repeats its side effects (`printf`, a warning, a `random()` draw is keyed so it repeats the same value, but an `error` or a print is
+     visible). A uniform result is also only the first point's time, so even a perfect re-run cannot make a uniform member right for a call with mixed times; only a `varying` member can,
+     and Pixar's rule is that `construct()` may not touch varying members.
+  3. It makes the cost of every class shader with a `construct()` depend on whether the frame has motion.
+
+### 4. The sources (paraphrased; none of it is quoted)
+
+- **RISpec 3.2.** Section 6 (motion): coordinate systems and primitives may move, and "shader variables" may be given at different times with linear interpolation between knots; the
+  shutter is set by `RiShutter`. Section 11: the "shader" space is the object space in effect where the shader was defined. Neither says anything about when a value computed once per shader
+  is taken in time: the specification has no `construct()`, no `begin()` and no per-instance computation at all.
+- **RISpec 3.3 drafts.** `rispec-33/section-14` and `rispec-33/appnotes/shader-objects`: `construct` runs when the instance is first constructed; `begin` each time the shader is prepared
+  for a new batch of points. No mention of time, shutter or motion. Section 15's option table lists `Shutter`, `shutter:offset` and the motion options without relating them to shader methods.
+  Appendix G only lists the keywords.
+- **Pixar's RSL 2.0 notes** (`rsl-2-pixar/shader-objects-and-co-shaders`, sections "User construct() Method", "User begin() Method", "More on the Order of Method Calls", "Uniform Members";
+  `rsl-2-shading-guidelines`, "Attribute Access in construct()"; `prman-14-release-notes`, `prman-15-release-notes`): `construct()` runs once and only once for a given shader instance
+  (the frequency relative to a RIB declaration is not to be relied on), independently of any batch of points, so primitive variables are not bound and varying members and globals are
+  inaccessible; `begin()` runs lazily before the first method call, once per grid or batch, and may run many times per instance; uniform members with an initialiser are reset before each
+  `begin()`; constants are writable only in initialisation and `construct()`. The PRMan 14 notes say shader constructors run once per frame, and that opacity used to run before a surface
+  object's `begin()` when the displacement was a separate object (a bug, fixed). **None of these documents says anything about motion blur, the shutter, `time` or a moving coordinate system
+  in relation to `construct()`, `begin()` or member variables.** On this question the sources are silent, and nothing in them contradicts either answer.
+- **openRender's own rule** is the one #285 and #278 set for defaults and uniform instructions (a bind-time value is the shutter-open one; a per-call uniform is the first point's time).
+
+### 5. The options
+
+| Option | What it is | Implications |
+|---|---|---|
+| **(a) No re-run** | `construct()` runs once, at shutter open; members hold that value | Simple; matches "once and only once"; no cost; a moving-space value kept from `construct()` is silently the shutter-open one (a trap for a writer who does not know) |
+| **(b) Re-run per fraction** | Run `construct()` again as #285 does for defaults, into the call's locals | Per-call cost as above; repeats side effects; contradicts `constant`; a uniform member is still only the first point's time; widens the refresh from parameters to members and into every backend's init; large test surface (both formats, three hiders, lights) for a result a writer can already get with `begin()` |
+| **(c) Forbid** | An error or warning for a moving-space value in `construct()` | A compile-time check can see only a literal space name (`"shader"`, `"current"`, `"world"`, a named one) in a `transform`, `matrix` or point-like constructor, not a space held in a variable, and cannot know which named systems move in a scene. An **error** would refuse correct shaders in a static scene and reject Pixar-style code that reads `"world"` once. A compile-time **warning** (per call site, like spec 060's `shadow()` warning) is possible but noisy for a shader used in static scenes |
+| **(d) Run-time notice** | Option (a) plus one warning per shader at construct time when the init's own lookups answer a moving system: the detection that sets `movingDefaults` for parameters already exists (`BindTimeScope::sawMovingSystem`) | Exact (it fires only for a scene whose space moves), costs one flag test, no re-run, and tells the writer to move the computation to `begin()` or a method. Reported once per shader (`CODE_CONSISTENCY`, as spec 034's connection warning is), as a record in `libRSLShade` |
+
+**Recommendation: (a) with (d).** `construct()` runs once at shutter open; when one of its lookups answers a moving system the engine issues one warning per shader that says the value is the
+shutter-open one and to compute it in `begin()` or a method (in a `varying` member for an exact result). The guide gives the table of section 2. Reason: the sources are silent and one
+says "once and only once"; option (b) costs per call, repeats side effects, contradicts `constant`, and cannot make a uniform member exact; the writer who needs blur already has a correct and
+cheaper place for it. If the maintainer prefers a different answer, (b) is the only one that changes code in more than the constructor step, and I would then ask for the cost to be
+measured on a non-static scene before deciding.
+
+## Decisions of the maintainer on the plan stage's questions (2026-12-30)
+
+- **Q17, both parts:** the loader fixtures run first against the unchanged loaders (phase 1) and stay as the standing rule (phase 5). R11.
+- **Q18, (a) with (d):** `construct()` runs once at shutter open, never re-run by the #285 refresh; one `CODE_CONSISTENCY` warning per shader when its own lookups answer a moving system
+  (`BindTimeScope::sawMovingSystem`), a record in `libRSLShade`; the guide carries the table of R21 section 2. FR-011, FR-041, diagnostics row D34.
+- **Q19, accepted:** `construct()` runs after `setParameters` (R8, F1). **Q20, accepted:** the State hook member and the derived flag (R6).
+- **Q21, accepted:** `begin()` immediately before the class's own first stage that runs, after a bound `Displacement`, seeing its displaced `P` (R5, FR-013).
+- **F1 to F5** (the corrections of the source to the spec) were approved with the plan.
+
+The questions as asked, kept as the record:
+
 ## New questions for the maintainer (each with a recommendation)
 
-- **Q17. The lifetime of FR-026's loader pin.** Part a (phase 1) on the unchanged loaders, then part b (phase 5) as the general rule that protects the next minor step. Recommended: both parts (R11).
-- **Q18. `construct()` and the #285 refresh.** The refresh runs the parameter-default init only; a member computed in `construct()` from a moving-space default keeps its shutter-open value.
-  Recommended: accept, state it in the guide (R8).
-- **Q19. When `construct()` runs.** After the statement's parameters are set, as a new step of `ShaderGroupBuilder`, not inside bind step 7; in `libRSLShade` at the first evaluation after the last
+- **Q17. The lifetime of FR-026's loader pin.** Answered: both parts. Part a (phase 1) on the unchanged loaders, then part b (phase 5) as the general rule that protects the next minor step. Recommended: both parts (R11).
+- **Q18. `construct()` and the #285 refresh.** Answered (a) with (d). Recommended: (a) no re-run, with (d) a one-time run-time warning per shader when `construct()`'s lookups answer a
+  moving system, and the guide's table of which place is right for a moving-space value. Rejected for cost and meaning: (b) re-run per fraction. Not recommended: (c) an error.
+- **Q19. (accepted by the maintainer, 2026-12-30) When `construct()` runs.** After the statement's parameters are set, as a new step of `ShaderGroupBuilder`, not inside bind step 7; in `libRSLShade` at the first evaluation after the last
   `setParameters`. Recommended: accept (R8, F1).
-- **Q20. The "has a displacement stage" answer.** One new member of `SShaderParameterHooks` and a derived `CAttributes` flag read by `shade()`, the dicer and the displacement estimate, not a
+- **Q20. (accepted by the maintainer, 2026-12-30) The "has a displacement stage" answer.** One new member of `SShaderParameterHooks` and a derived `CAttributes` flag read by `shade()`, the dicer and the displacement estimate, not a
   rebinding of the instance. A Graphics State interface addition, no allowlist line. Recommended: accept (R6).
-- **Q21. Where `begin()` runs relative to a bound `Displacement`.** Immediately before the class's own first stage, so after the bound `Displacement` and seeing its displaced `P`. Recommended: accept (R5).
+- **Q21. Where `begin()` runs relative to a bound `Displacement`.** Answered: accepted. Recommended, unchanged: immediately before the class's own first stage, so after the bound `Displacement` and seeing its
+  displaced `P`. Support from the sources: Pixar's notes say `begin()` is called lazily, before any method call of that object and once per grid, and that opacity once ran before a surface object's
+  `begin()` when the displacement was a separate object, which they list as a bug (`rsl-2-shading-guidelines`, "Recall that the shading pipeline looks like this"; `prman-14-release-notes`,
+  the opacity fix). Both agree with "a class's `begin()` precedes its own first method and nothing of another object's pipeline is a method of this object". The alternative, `begin()` before the
+  bound `Displacement`, would let `begin()` read the undisplaced `P`.

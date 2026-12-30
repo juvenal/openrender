@@ -10,7 +10,7 @@ Per shading call of a class instance, in one locals buffer prepared once by `gro
 | Step | Runs | When |
 |---|---|---|
 | 0 | the bound `Displacement`, if any | as today, before the class (Q10: both run, the `Displacement` first) |
-| 1 | `begin` | once, immediately before the first class entry that runs in this call (Q21) |
+| 1 | `begin` | once, immediately before the first class entry that runs in this call (Q21, answered) |
 | 2 | `displacement` entry | when the class defines it and the call displaces (not for a shadow-ray shortcut that skips displacement) |
 | 3 | `opacity` | when defined |
 | 4 | `surface`, or `prelighting`, `lighting`, `postlighting` in this order | when defined |
@@ -35,8 +35,8 @@ lanes. Everything the call writes to a member is in that buffer and is discarded
 
 Run by `CShaderInstance::construct()` (NEW virtual, a no-op for a classic shader), called by `ShaderGroupBuilder::bindLayer` after `setParameters` and before the light's `createCategories()`
 (both binding paths), inside `arenaBegin`/`arenaEnd` under the arena lock. It reads the parameter values of the statement, `option()` and `rendererinfo()`; it may write `constant` and `uniform`
-members; it may not read a `varying` member or a varying global and may not call `attribute()` (compile errors). After it the members are snapshotted into instance storage. It runs once per instance; the
-#285 refresh does not re-run it (Q18). `libRSLShade` runs it lazily at the first evaluation after the last `setParameters` (Q19).
+members; it may not read a `varying` member or a varying global and may not call `attribute()` (compile errors). After it the members are snapshotted into instance storage. It runs once per instance, at shutter open (the bind-time scope of time 0); the
+#285 refresh does not re-run it (Q18, answered). If a lookup it makes answers a moving coordinate system (`BindTimeScope::sawMovingSystem`), the construct step issues the warning of row D34 of [diagnostics.md](diagnostics.md), once per shader, and changes nothing else. `libRSLShade` runs it lazily at the first evaluation after the last `setParameters` (Q19).
 
 ## 4. Members are not parameters
 

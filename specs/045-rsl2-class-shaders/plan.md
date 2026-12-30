@@ -11,6 +11,10 @@ depend on the coordinator's later merge of master into the branch, and no task w
 is missing: `#!format 1.0|2.0` is written, every new object is `.rslo` 2.1.0 / `.slo` 2.3.0, the compiler API is 1.2.0, and the #444 and #439 behaviour of `break` and `continue`
 is in place.
 
+**Update, 2026-12-30.** The maintainer approved the plan and answered Q17 to Q21 (the plan records them in `research.md` and in spec Clarifications). Master has moved since the plan was
+read: #499 (PR #514, a whole array is never a single value, at both levels; it changes 044's `contracts/language.md` section 6) and #121 are merged, #503 (PR #519) is open. Nothing in the
+plan depends on them; phase 1 re-measures the starting facts on the tree the maintainer merges into the branch, and `contracts/language.md` carries the #499 rules.
+
 ## Summary
 
 A class shader is one object with one variable table and several named code entries. Everything else follows from that.

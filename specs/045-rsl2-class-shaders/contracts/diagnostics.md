@@ -1,6 +1,6 @@
 # Contract: diagnostics of layer 2
 
-Every row is one record (category, file, line, text) in the compile result and on `oshader`'s stderr; a refusal that names a later spec has the status `OR_STATUS_UNSUPPORTED`, the rest
+Every row is one record (category, file, line, text) in the compile result and on `oshader`'s stderr (rows D28 to D34 are raised by the engine or the loaders, not the compiler, and reach the log as the engine's other messages do, and as records in `libRSLShade`); a refusal that names a later spec has the status `OR_STATUS_UNSUPPORTED`, the rest
 `OR_STATUS_ERROR`. No malformed source ends the process (`Compiler_NoExitCorpus`). The texts below are the intent; the exact wording is fixed in phase 4 and pinned by the corpus. Each row has a
 file in `tests/rsl2class/malformed/`.
 
@@ -39,6 +39,8 @@ file in `tests/rsl2class/malformed/`.
 | D31 | `member` word without a class record | loader | member variable in an object that has no class record | 5 |
 | D32 | class `.slo` missing an entry function | loader | class shader `<name>`: entry function `<name>.<entry>` is missing | 7 |
 | D33 | resizable member left non-empty by `construct()` | runtime (once per shader) | `construct()` cannot leave data in a resizable member; it is emptied | 5 |
+| D34 | a lookup made while `construct()` runs answers a moving coordinate system (FR-041) | `CODE_CONSISTENCY` warning, once per shader; a record in `libRSLShade` | construct() of shader `<name>` read a coordinate system that moves during the shutter; the value it stores is the one at shutter open and is not updated. Compute it in begin() or a method (in a varying member where it must be exact) | 5 |
+| D35 | `public` or `private` before a function outside any class or struct body (the `method.sl` shape of spec 044's detection) | language | `public` and `private` are accepted only inside a class or a struct; this function is not a method | 4 |
 
 Rows D1 and D13 to D15 stay after this spec as permanent kinds; the seven that named spec 045 (class shader, method, struct member function, inheritance, `this`, `::`, `private`) are removed and
 the scan of FR-027 enforces it.
