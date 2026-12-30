@@ -560,23 +560,40 @@ void op_bake3d(float *dst, int sd, const char *const *name, const char *const *c
 // surface()/displacement()/atmosphere()/incident()/opposite()/attribute()/
 // option()/rendererinfo() (spec 017-jit-builtin-function-coverage, US5):
 // named-parameter query trampolines. `resultKind`: 1=float, 3=vector,
-// 16=matrix, -1=string.
+// 16=matrix, -1=string. The _v2 entries (GitHub #121) are emitted for an array destination only and add its size in
+// bytes; the others bound the destination by its kind (a scalar's size).
 void op_surface_param(float *dst, int sd, const char *const *name,
                       void *dest, int sDest, int n, const int *tags, int resultKind);
+void op_surface_param_v2(float *dst, int sd, const char *const *name,
+                         void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 void op_displacement_param(float *dst, int sd, const char *const *name,
                            void *dest, int sDest, int n, const int *tags, int resultKind);
+void op_displacement_param_v2(float *dst, int sd, const char *const *name,
+                              void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 void op_atmosphere_param(float *dst, int sd, const char *const *name,
                          void *dest, int sDest, int n, const int *tags, int resultKind);
+void op_atmosphere_param_v2(float *dst, int sd, const char *const *name,
+                            void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 void op_incident_param(float *dst, int sd, const char *const *name,
                        void *dest, int sDest, int n, const int *tags, int resultKind);
+void op_incident_param_v2(float *dst, int sd, const char *const *name,
+                          void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 void op_opposite_param(float *dst, int sd, const char *const *name,
                        void *dest, int sDest, int n, const int *tags, int resultKind);
+void op_opposite_param_v2(float *dst, int sd, const char *const *name,
+                          void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 void op_attribute_param(float *dst, int sd, const char *const *name,
                         void *dest, int sDest, int n, const int *tags, int resultKind);
+void op_attribute_param_v2(float *dst, int sd, const char *const *name,
+                           void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 void op_option_param(float *dst, int sd, const char *const *name,
                      void *dest, int sDest, int n, const int *tags, int resultKind);
+void op_option_param_v2(float *dst, int sd, const char *const *name,
+                        void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 void op_rendererinfo_param(float *dst, int sd, const char *const *name,
                            void *dest, int sDest, int n, const int *tags, int resultKind);
+void op_rendererinfo_param_v2(float *dst, int sd, const char *const *name,
+                              void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 
 // textureinfo() (spec 017-jit-builtin-function-coverage, US5). resultKind:
 // 1=float (sDest-wide), 3=vector, 16=matrix, -1=string.

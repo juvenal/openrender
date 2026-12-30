@@ -20,6 +20,7 @@ int caseLightsourceRispec(bool jit, const char *family); // case_lightsource_ris
 int caseNullObjectMessages(bool jit);                    // case_null_object_messages.cpp          US3 AS5, FR-027, SC-014
 int caseNullObjectGi(bool jit);                          // case_null_object_gi.cpp               GitHub #146: no object for the lighting and GI builtins
 int caseStringMessageFar();                              // case_string_message_far.cpp           GitHub #176: a producer string at a far address arrives whole
+int caseFloatDestination(bool jit);                      // case_float_destination.cpp             GitHub #121: a value wider than the destination is refused, nothing is written
 int caseDoubleGlobalsMatchRenderer();                    // case_double_globals.cpp   R10
 
 #endif

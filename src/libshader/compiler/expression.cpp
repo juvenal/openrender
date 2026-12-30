@@ -1188,14 +1188,16 @@ int CSysConversionExpression::value(char *dest) {
 
 // Spec 044 (Phase 7, D-d): an element of an array as the actual of an `output` formal, or as the output operand of a builtin (`fresnel(..., k[1], ...)`,
 // `setcomp(c[2], ...)`). In an RSL 2.0 source the element is copied into a register, the callee works on that, and the new value is stored back into the element
-// with the same index, which is evaluated ONCE (before, the write was lost: the callee wrote a temporary nobody read). An RSL 1 source keeps its code.
+// with the same index, which is evaluated ONCE (before, the write was lost: the callee wrote a temporary nobody read). For the actual of a function of the shader
+// this holds at every level (GitHub #407; RISpec 3.2 passes parameters by reference, so the write is the caller's); an output operand of a builtin is RSL 2.0 only
+// (at RSL 1 it is still refused).
 namespace {
 
     class CElementActual {
         public:
-            // True when `actual` is such an element of the RSL 2.0 compile and the register `temp` now holds it
-            bool begin(FILE *out, CExpression *actual) {
-                element = rslo->languageLevel == SLC_LEVEL_RSL2 ? dynamic_cast<CArrayExpression *>(actual) : nullptr;
+            // True when `actual` is such an element (of any compile for a function of the shader, of an RSL 2.0 compile for a builtin) and the register `temp` now holds it
+            bool begin(FILE *out, CExpression *actual, bool anyLevel = false) {
+                element = (anyLevel || rslo->languageLevel == SLC_LEVEL_RSL2) ? dynamic_cast<CArrayExpression *>(actual) : nullptr;
                 if (element == nullptr)
                     return false;
                 // the index register has the element's own uniformity: the read and the write of the element then take it as it is (a mismatch would make
@@ -1472,7 +1474,7 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
             // Spec 044 (D-d): an element given to an `output` formal is copied in and, after the call, back
             if (cVar == nullptr && (cP->type & SLC_OUTPUT) && !(cP->type & SLC_RDONLY) && !((cParameter->type ^ cP->type) & SLC_UNIFORM)) {
                 CElementActual element;
-                if (element.begin(out, cParameter)) {
+                if (element.begin(out, cParameter, true)) {
                     cP->mapping = element.temp;
                     elements.push_back(element);
                     continue;
