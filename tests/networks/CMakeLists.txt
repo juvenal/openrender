@@ -167,7 +167,8 @@ foreach(_nw_name
         nw_surface_f nw_surface_c nw_surface_m nw_surface_uniform nw_surface_point nw_surface_deriv nw_surface_array # consumers
         nw_surface_local nw_displace nw_displace_local nw_surface_time
         nw_space_default nw_space_default_surface
-        nw_writeall nw_readall nw_add nw_surface_lit nw_surface_msg nw_disp_msg)                                                                  # the named-space defaults (F7, #285)
+        nw_writeall nw_readall nw_add nw_surface_lit nw_surface_msg nw_disp_msg                                   # the named-space defaults (F7, #285)
+        nw_ambient_node nw_ambient_plain_node nw_ambient_term nw_ambient_disp)                                    # ambient() in a node (GitHub #490)
     nw_shader(${_nw_name})
 endforeach()
 # the mixed-format scenes: the same bodies under distinct names (GitHub #167)
@@ -175,6 +176,8 @@ nw_shader_copy(nw_s nw_s_slo)
 nw_shader_copy(nw_scale nw_scale_slo)
 nw_shader_copy(nw_two nw_two_slo)
 nw_shader_copy(nw_surface_f nw_surface_f_slo)
+nw_shader_copy(nw_ambient_node nw_ambient_node_slo)
+nw_shader_copy(nw_ambient_term nw_ambient_term_slo)
 
 get_property(_nw_shader_outputs GLOBAL PROPERTY NW_SHADER_OUTPUTS)
 add_custom_target(networks_shaders ALL DEPENDS ${_nw_shader_outputs})
@@ -465,6 +468,38 @@ if(OPENRENDER_HAVE_LLVM)
     foreach(mode reyes-cells raytrace-hits)
         nw_space_test(NetworkShutterSpace_mixed_camera_${mode}_rslo-node-slo-terminal space-mixed-camera-${mode}-rslo-node-slo-terminal 10 9 9)
         nw_space_test(NetworkShutterSpace_mixed_camera_${mode}_slo-node-rslo-terminal space-mixed-camera-${mode}-slo-node-rslo-terminal 10 9 9)
+    endforeach()
+endif()
+
+# GitHub #490: a node's ambient() (behind the closed lighting gate) must not mark the ambient lights as run for the terminal's ambient() of the same
+# shading call. The ambient light is (0, 0.5, 0); the node's c = (0.25, 0, 0) (its own ambient() is black). `node`: the Surface reads the node and its
+# ambient() adds (0, 0.5, 0); `disp`: a Displacement reads the node, the Surface's ambient() is (0, 0.5, 0); `none`, `plain` and `unref` are the
+# controls that passed before the fix (no node, a node with no ambient() call, a bound node nothing references).
+function(nw_ambient_test name scene)
+    set(work ${CMAKE_CURRENT_BINARY_DIR}/work/${name})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME ${name} COMMAND test_pixel_probe $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${scene}.rib ${scene}.tif 0 0 0.01 ${ARGN}
+        WORKING_DIRECTORY ${work})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 120 LABELS "networks" ENVIRONMENT "${NW_ENV}")
+endfunction()
+set(NW_AMBIENT_KINDS node none plain unref disp)
+foreach(kind ${NW_AMBIENT_KINDS})
+    if(kind STREQUAL "node" OR kind STREQUAL "plain")
+        set(want 0.25 0.5 0)
+    else()
+        set(want 0 0.5 0)
+    endif()
+    foreach(hider reyes raytrace)
+        foreach(format ${NW_SPACE_FORMATS})
+            nw_ambient_test(NetworkAmbient490_${kind}_${hider}_${format} ambient-${kind}-${hider}-${format} ${want})
+        endforeach()
+    endforeach()
+endforeach()
+if(OPENRENDER_HAVE_LLVM)
+    foreach(hider reyes raytrace)
+        foreach(pair rslo-node-slo-terminal slo-node-rslo-terminal)
+            nw_ambient_test(NetworkAmbient490_node_${hider}_mixed_${pair} ambient-node-${hider}-mixed-${pair} 0.25 0.5 0)
+        endforeach()
     endforeach()
 endif()
 

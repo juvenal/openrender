@@ -27,9 +27,9 @@ int caseNullObjectGi(bool jit) {
         if (shader != nullptr) {
             printf("  cm_nullobject_gi (%s)\n", jit ? "slo" : "rslo");
             const int n = 4;
-            // One pass: a second runSurface() of an ambient() shader on the same context crashed the interpreter in the
-            // harness (the ambient light state of the first run is not reset); not examined further, outside #146
-            for (int pass = 0; pass < 1; pass++) {
+            // Two passes on one context: the second runs on the state the first left (GitHub #489: the harness did not
+            // reset the ambient light flag, so the interpreter read a null ambient light list)
+            for (int pass = 0; pass < 2; pass++) {
                 const SHarnessResult r = CRenderedSession::runSurface(ctx, shader, n, nullptr); // no object
                 for (int i = 0; i < n; i++) {
                     CT_EXPECT_NEAR(r.ciAt(i, 0), 0.0f); // the lighting builtins: black

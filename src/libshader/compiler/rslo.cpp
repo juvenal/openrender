@@ -1696,11 +1696,11 @@ void CScriptContext::writeCode(FILE *out) {
         out = discard.stream;
     }
 
-    // Spec 044: an object records the lowest minor that reads it (RSL 1: the base, so its bytes do not change) and, only when it uses a layer-1
-    // construct of RSL 2.0, the language marker after the version line
-    fprintf(out, "#!version %d.%d.%d\n", RSLO_FORMAT_MAJOR, layer1Used ? RSLO_FORMAT_MINOR_LAYER1 : RSLO_FORMAT_MINOR_BASE, RSLO_FORMAT_PATCH);
-    if (layer1Used)
-        fprintf(out, "#!format 2.0\n");
+    // GitHub #405: every object records the same format (the minor says only that an oshader of that format compiled it) and the language marker
+    // after the version line: 2.0 when it uses anything beyond RISpec 3.2 (spec 044's layer-1 constructs, whole-array assignment and comparison),
+    // 1.0 otherwise
+    fprintf(out, "#!version %d.%d.%d\n", RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR_LAYER1, RSLO_FORMAT_PATCH);
+    fprintf(out, "#!format %s\n", layer1Used ? "2.0" : "1.0");
     fprintf(out, "#!name \"%s\"\n", shaderName);
 
     switch (shaderType) {

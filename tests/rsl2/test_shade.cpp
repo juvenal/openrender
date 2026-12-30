@@ -2,7 +2,7 @@
 // as Shade_CompileAndRun does; the session is destroyed before the program ends and no RiBegin is ever made (O-11).
 //
 //   compile    consumer_sum.sl2 (a pushed resizable array) compiles to memory in each format the build has, with the language stamp "2.0" (compile-time metadata); the
-//              .rslo begins `#!version 2.1.0` and `#!format 2.0`, and an RSL 1 control (a fixed array, no layer-1 construct) `#!version 2.0.0` with no `#!format` line and no
+//              .rslo begins `#!version 2.1.0` and `#!format 2.0`, and an RSL 1 control (a fixed array, no layer-1 construct) `#!version 2.1.0` and `#!format 1.0` (GitHub #405) and no
 //              stamp (the .slo's version node, 2.3.0, is Rsl2_Stamp's: this program links no LLVM); the compiled bytes equal the object the build made with oshader
 //   evaluate   the object loads from the buffer, the instance evaluates the batch of the parity tests, and Ci is the hand-computed (2.5, 0.5, 0.5) at every point of a grid and
 //              of a point set, Oi = Os (n = 4: s = 0.25 + 0.5 + 0.75 + 1 = 2.5, arraylength 4 / 8 = 0.5, a[3] * 0.5 = 0.5); n = 2 gives (0.75, 0.25, 0.25)
@@ -175,10 +175,10 @@ int main(int argc, char **argv) {
             SCompiledFile cf = compileFileWithMetadata(sources + "/consumer_control.sl2", {includes}, f.compile);
             EXPECT_MSG(cf.compiled.status == OR_STATUS_OK && cf.metadata.has_value(), "consumer_control" << at << ": " << cf.compiled.diagnostics);
             if (cf.metadata) {
-                EXPECT_MSG(cf.metadata->languageVersion.empty(), "the RSL 1 control" << at << " carries the language stamp '" << cf.metadata->languageVersion << "'");
+                EXPECT_MSG(cf.metadata->languageVersion == "1.0", "the RSL 1 control" << at << " does not say 1.0, it says '" << cf.metadata->languageVersion << "'");
                 if (f.oracle == 1) {
                     const std::string text(cf.compiled.bytes.begin(), cf.compiled.bytes.end());
-                    EXPECT_MSG(text.compare(0, 16, "#!version 2.0.0\n") == 0 && text.find("#!format") == std::string::npos, "the RSL 1 control" << at << " begins: " << text.substr(0, 40));
+                    EXPECT_MSG(text.compare(0, 29, "#!version 2.1.0\n#!format 1.0\n") == 0, "the RSL 1 control" << at << " begins: " << text.substr(0, 40));
                 }
             }
         }

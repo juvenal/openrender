@@ -1,0 +1,12 @@
+/* GitHub #499: a whole array used as a single value is an error at both levels (line 11) */
+surface value_cross()
+{
+    float a[2] = {1, 2};
+    float b[2] = {3, 4};
+    float c = 1;
+    float x = 0;
+    vector va[2];
+    Ci = 0;
+    Oi = 1;
+    vector v = va ^ va;
+}

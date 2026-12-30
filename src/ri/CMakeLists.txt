@@ -406,9 +406,9 @@ endif()
 # needed at the time (Geometry's blobbyRepeller.cpp called locateFile()
 # directly until GitHub #27, which routed it through the Geometry host; the
 # RIB lexer's archive search goes through riLocateFile() since spec 038). Moved to
-# render/rendererFileSearch.cpp, compiled identically for both ribRender and
-# ribVector -- no real/stub split needed, since there's nothing
-# shading-specific to swap out.
+# render/rendererFileSearch.cpp. Since GitHub #27 no ribVector file asks for it, so it is excluded, with
+# render/rendererNetwork.cpp and render/rendererMutexes.cpp (only the file search needed them): libRIBVector
+# no longer exports CRenderer::locateFile, the mutex statics or the network functions (GitHub #289, item 1).
 #
 # render/rendererClipping.cpp and render/resource.cpp are excluded as well
 # (spec 038, decision Q7): the sweep found nothing in ribVector or the preview
@@ -481,6 +481,9 @@ list(REMOVE_ITEM ribVector_sources
     render/rendererShadingServices.cpp
     render/rendererClipping.cpp
     render/resource.cpp
+    render/rendererFileSearch.cpp
+    render/rendererMutexes.cpp
+    render/rendererNetwork.cpp
 )
 add_library(ribVector_obj OBJECT ${ribVector_sources} ${ri_headers})
 set_target_properties(ribVector_obj PROPERTIES POSITION_INDEPENDENT_CODE ON)

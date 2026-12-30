@@ -7,7 +7,7 @@
  *   The RSL 2.0 whole-array expressions of layer 1 (spec 044, contracts/language.md section 6): `b = a` (acopy), `a == b` and `a != b`
  *   (acmp), the six array builtins on a fixed array (arraylength and capacity fold to the length; resize, reserve, push and pop are
  *   refused), and the checks that keep a whole array out of every other operator, out of `?:` and out of a builtin that takes none.
- *   At the RSL 1 level a whole-array assignment or comparison keeps its bytes (the first element only) and the compiler warns.
+ *   The same at the RSL 1 level (GitHub #405): the whole array is copied or compared, and the object says language 2.0, as RISpec 3.2 defines no such operation.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -55,12 +55,17 @@ std::string arrayDisplayName(const CVariable *v);
 // The name a diagnostic gives the element type of an array of that type: float, color, point, vector, normal, matrix, string
 const char *arrayElementTypeName(int type);
 
-// `b = a` where b is an array. Returns nullptr when the ordinary path applies (the right side is not a whole array, or the level is
-// RSL 1, where a warning is given and the bytes stay what they were); otherwise the copy, or a null expression after an error.
+// `b = a` where b is an array. Returns nullptr when the ordinary path applies (the right side is not a whole array); otherwise the copy, or a
+// null expression after an error. The same at the RSL 1 and the RSL 2.0 level (GitHub #405): the statement makes the object say 2.0.
 CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs, bool quiet = false);
 
+// `a = 2` (a whole array on the left, a value that is not a whole array on the right) and `x = a` (a whole array assigned to a variable that is not an array):
+// an error at the RSL 1 and the RSL 2.0 level (GitHub #405; RISpec 3.3 section 11 defines assignment between arrays only, and PRMan 14 rejects an array assigned to a
+// non-array). Returns true after the error, with `rhs` deleted by the caller.
+bool refuseArrayScalarAssignment(CVariable *dst, CExpression *rhs);
+
 // `a == b` and `a != b` where either side is a whole array. Returns nullptr when the ordinary path applies (neither side is a
-// whole array, or the level is RSL 1, where a warning is given). Takes the operands when it returns an expression.
+// whole array). Takes the operands when it returns an expression. The same at both levels (GitHub #405).
 CExpression *makeArrayComparison(CExpression *a, CExpression *b, bool notEqual);
 
 // A whole array as an operand of an operator other than `=`, `==` and `!=`, or of `?:`: at the RSL 2.0 level the error
@@ -70,6 +75,18 @@ bool refuseWholeArrayOperand(CExpression *a, CExpression *b, CExpression *c, con
 
 // The spelling of the operator a getOperation() call was made for, from its float opcode
 const char *operatorSpelling(const char *opcodeFloat);
+
+// A whole array where one value is wanted (the operand of a cast or a condition, an index, an initialiser item, a returned value, the right side of a compound
+// assignment), and the target of `+=`, `-=`, `*=`, `/=`, `++` and `--` (GitHub #499): at both levels the error `a whole array cannot be used with "<what>": "<a>"`,
+// RISpec 3.2 section 11.6 (arrays are not atomic) and section 13.1. True after the error; the expression is not deleted, the compile fails at the end.
+bool refuseWholeArrayValue(CExpression *e, const char *what);
+bool refuseWholeArrayUpdate(CVariable *dst, CExpression *rhs, const char *op);
+// GitHub #499: the operands of a binary rule that the rule is about to consume. When either is a whole array both are deleted and a null expression is
+// returned (the error is reported); otherwise nullptr and the operands are untouched.
+CExpression *refusedWholeArrayOperands(CExpression *a, CExpression *b, const char *op);
+// GitHub #499: one argument of a call of the user function `name` against its formal (RISpec 3.2 section 14.2): a value goes to a value formal and an
+// array to an array formal. One error, the argument is kept.
+void refuseArgumentShape(const CVariable *parameter, CExpression *argument, const char *name);
 
 // At the RSL 2.0 level, a whole array among the arguments of a builtin that takes none in that place is an error naming the builtin.
 // `prototype` is the builtin's (uppercase letters are output variables or arrays and take one).

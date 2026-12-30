@@ -97,7 +97,7 @@ static int displayRslo(const char *arg) {
     if (!m.typeName.empty())
         fprintf(stdout, "%s ", m.typeName.c_str());
     fprintf(stdout, "\"%s\"\n", m.name.c_str());
-    if (!m.languageVersion.empty()) // only a stamped shader has one: the records of the shipped shaders do not change
+    if (!m.languageVersion.empty()) // every shader has one: "1.0" when its object has no marker or says 1.0 (GitHub #405)
         fprintf(stdout, "\tlanguage \"%s\"\n", m.languageVersion.c_str());
 
     for (const ShaderParameterMetadata &p : m.parameters) {

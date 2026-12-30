@@ -2,7 +2,7 @@
 //
 // `oshader --jit` writes the optional named metadata `openrender.shader.timeglobals` (one string operand: the decimal bitmask of PARAMETER_TIME, PARAMETER_DTIME and
 // PARAMETER_DPDTIME the shader names) only when the IR names `time`, `dtime` or `dPdtime` as an operand or a result, and then records the .slo format 2.2.0; every
-// other module records what it records today (2.0.0) and has no node. The emitter's own load of `time` for transmission(), visibility() and the others, which is not an
+// other module records 2.3.0 like every module (GitHub #405) and has no node. The emitter's own load of `time` for transmission(), visibility() and the others, which is not an
 // IR operand, never sets it: the cases below that only call shadow(), environment(), transmission() or visibility() have no node.
 // The pinned shaders are checked here too: none of the compiled shipped and probe shaders of SHADER_DIRS carries the node.
 // Environment: OSHADER_BIN, FIXTURE_DIR (fixtures/time_globals), SHADER_INCLUDES, SHADER_DIRS (directories of compiled .slo files, separated by ':').
@@ -105,14 +105,14 @@ int main() {
         CHECK(f.read, std::string(r.name) + ": the module must read back");
         CHECK(f.hasNode, std::string(r.name) + ": a shader that names a time global carries openrender.shader.timeglobals");
         CHECK(f.node == std::to_string(r.mask), std::string(r.name) + ": the node is the decimal bitmask " + std::to_string(r.mask) + ", it is '" + f.node + "'");
-        CHECK(f.format[0] == 2 && f.format[1] == 2 && f.format[2] == 0, std::string(r.name) + ": a module with the node records 2.2.0, it records " + std::to_string(f.format[0]) + "." + std::to_string(f.format[1]) + "." + std::to_string(f.format[2]));
+        CHECK(f.format[0] == 2 && f.format[1] == 3 && f.format[2] == 0, std::string(r.name) + ": a module with the node records 2.3.0, it records " + std::to_string(f.format[0]) + "." + std::to_string(f.format[1]) + "." + std::to_string(f.format[2]));
     }
     for (const char *name : {"shadow_only", "environment_only", "transmission_only", "visibility_only", "plain"}) {
         CHECK(compile(name), std::string(name) + ": oshader --jit must compile it");
         const Facts f = read(g_work + "/" + name + ".slo");
         CHECK(f.read, std::string(name) + ": the module must read back");
         CHECK(!f.hasNode, std::string(name) + ": no explicit read of a time global: no openrender.shader.timeglobals node (its time bit comes from the builtin's row)");
-        CHECK(f.format[0] == 2 && f.format[1] == 0 && f.format[2] == 0, std::string(name) + ": a module without the node records 2.0.0, it records " + std::to_string(f.format[0]) + "." + std::to_string(f.format[1]) + "." + std::to_string(f.format[2]));
+        CHECK(f.format[0] == 2 && f.format[1] == 3 && f.format[2] == 0, std::string(name) + ": a module without the node records 2.3.0, it records " + std::to_string(f.format[0]) + "." + std::to_string(f.format[1]) + "." + std::to_string(f.format[2]));
     }
 
     // the pinned shaders: none gains the node (the shipped library and the probes)

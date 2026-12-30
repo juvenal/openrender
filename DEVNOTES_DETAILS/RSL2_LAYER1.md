@@ -14,8 +14,10 @@ RISpec 3.3 draft) are cited by title only. Everything here is openRender's own w
 
 ## The language: what is accepted and what is refused
 
-A source is compiled at one of two levels. At the RSL 1 level nothing on this page applies and every source gives the bytes it gave
-before the spec (the 138 shaders of the tree are the proof: `Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`).
+A source is compiled at one of two levels. At the RSL 1 level nothing on this page applies, apart from what GitHub #405 changed: a whole-array
+assignment or comparison and a whole array given to a varying array formal mean the same at both levels, and every object records the format and the
+language marker below. The code of the 138 shaders is what it was before the spec; only their format lines moved (`Compiler_Bytes137`, `Shaders_BytesUnchanged`,
+`ShaderCompilerImmutability`).
 `oshader -std=auto` (the default) compiles at the RSL 2.0 level when the preprocessed source holds a struct definition or a resizable
 local, and `-std=rsl2` forces the level; `-std=rsl1` forces the RSL 1 front end, where a layer-1 construct is an ordinary parse error.
 `struct` is a keyword and `->` a token at the RSL 2.0 level only. `.` stays the dot product everywhere.
@@ -191,34 +193,48 @@ are in the contract; the malformed sources are in `tests/rsl2/malformed/` and th
 
 ## RISpec 3.2 section 11.6 and unchecked RSL 1 arrays
 
-RISpec 3.2 section 11.6 forbids assigning one whole array to another, and allows no comparison of arrays. Spec 044 **extends** it at the RSL 2.0 level: `b = a`,
-`a == b` and `a != b` are accepted, as the RISpec 3.3 draft ("What's New in RSL") allows comparison. At the RSL 1 level the same statements compile as they always did, to
-the bytes they always gave, which copy or compare the first element only (GitHub #405: the compiler now warns, `assigning the array "<a>" copies only its first element in RSL 1; compile with -std=rsl2 or copy each element`, and its
-sibling for a comparison; no byte changes). A source that needs the whole copy compiles with `-std=rsl2`.
+RISpec 3.2 section 11.6 forbids assigning one whole array to another, and allows no comparison of arrays. Spec 044 **extends** it: `b = a`,
+`a == b` and `a != b` are accepted, as the RISpec 3.3 draft ("What's New in RSL") allows comparison, and so is the initialiser `float b[2] = a;`. Since GitHub #405
+they mean the same at the RSL 1 level (they copy or compare every element, with no warning), and an object that uses one says language `2.0`, because RISpec 3.2 has
+no such operation. A whole array against a non-array is an error at both levels, in `==` and `!=` (`a == 3`) and in assignment (`a = 2`, `x = a`, `float x = a;`, `float b[2] = 2;`): "a whole array cannot be assigned a non-array" and "a whole array cannot be assigned to the non-array". Spec 044 accepted `a = 2` at RSL 2.0 and stored it into element 0; GitHub #405 makes it an error there too, following RISpec 3.2 section 11.6 (no whole-array assignment at all), the RISpec 3.3 section 11 draft (arrays assign to arrays of the same type and length) and the PRMan 14 release notes ("an array can no longer be assigned to a non-array variable"). The other places where a whole array becomes a single value are errors too (GitHub #499, next paragraph). A fixed-array length mismatch is refused as at the RSL 2.0 level
+(`cannot assign array "a" of length <n> to "b" of length <m>`, at compile time, for two fixed arrays).
+
+**A whole array is never a single value (GitHub #499), at both levels.** RISpec 3.2 section 11.6 says arrays are not atomic and section 13.1 defines the operators on scalar types, so a whole array
+used where one value is expected is a compile error (`a whole array cannot be used with "<what>": "<name>"`, one error per use, no object), not element 0 as RSL 1 did and as RSL 2.0 did for
+most of them. The forms: a scalar argument of a builtin (`sin(a)`), arithmetic, comparison and logical operators, unary `-` and `!`, `?:`, `+=`, `-=`, `*=`, `/=`, `++` and `--` (the array on either
+side), `return a` in a function that returns a value, an array given to a value formal of a user function (output formals included) and a value given to an array formal
+(`a non-array cannot be used with "<function>"`), casts and constructors (`color(a)`, `point(a, 0, 0)`, `matrix(a)`), the condition of `if`, `while` and `for`, an array as an index (`b[a]`), an
+array as an item of an initialiser (`{a, 1}`), and `.` and `^`. Still allowed: `b = a`, `float b[2] = a;`, `a == b`, `a != b` between arrays, an array (or an unsized formal) given to an array formal, a uniform
+array given to a varying array formal (#408), and the builtins that take arrays (`spline` and the six array builtins). No shader of the tree uses any of the refused forms (every object is byte for byte what it was).
+The checks live in `arrays.cpp` (`refuseWholeArrayOperand`, `refuseWholeArrayValue`, `refuseWholeArrayUpdate`, `refusedWholeArrayOperands`, `refuseArgumentShape`), one call at each site;
+`tests/rsl2/malformed/value_*.sl2` and the `Rsl2_Mixed_*` tests run every form at both levels and in both formats.
 
 RSL 1 arrays are still unchecked: an index outside the array reads or writes neighbouring memory without a message (GitHub #406). The checks of the section above exist only for an object that
-uses a layer-1 construct, and `-std=rsl2` on an RSL 1 source that has none gives the object `auto` gives, with no stamp. The other RSL 1 defects found on the way are filed and
-unchanged at the RSL 1 level: an output write through an array element is lost (#407), a uniform array given to a varying array formal is read past its first element (#408), and a
-shader parameter of unspecified array length does not parse (#409). At the RSL 2.0 level the first two are right.
+uses a layer-1 construct, and `-std=rsl2` on an RSL 1 source that has none gives the object `auto` gives, with the marker `1.0`. A uniform array given to a varying array formal is copied into a
+varying array first, at both levels (GitHub #408; it is within RISpec 3.2, so the object says `1.0`). The other RSL 1 defects found on the way are filed and
+unchanged at the RSL 1 level: a shader parameter of unspecified array length does not parse (#409). An array element given to an `output` formal of a function of the shader is copied in and, after the call, back, at both levels (GitHub #407; RISpec 3.2 passes parameters by reference), with the index evaluated once and no layer-1 construct, so the object says `1.0`; a uniform element given to a varying `output` formal keeps the write lost (a varying result cannot go back into uniform storage), and an element as the output operand of a builtin (`fresnel()`, `setcomp()`) is still refused at the RSL 1 level.
 
 ## Formats and the stamp
 
-An object that uses a layer-1 construct records `.rslo format 2.1.0` or `.slo format 2.3.0` (`RSLO_FORMAT_MINOR_LAYER1` and `SLO_FORMAT_MINOR_LAYER1`; the history comments of
-`src/common/rsloFormat.h` and `src/common/sloFormat.h` are the source of the numbers). Every other object keeps the minor it had: `.rslo` format 2.0.0, `.slo` format 2.0.0, 2.1.0 or 2.2.0
-by the rules of the DSO and time-globals features. The minor says only that the file may use a newer file feature (the `resizable` storage word, the `#!format` line, the `.slo`
-nodes); a newer minor of the same major loads with one warning, as the plug-in interfaces do (`src/common/formatVersion.h`, `formatVersionVerdict`), and another major is refused.
+Every object records `.rslo format 2.1.0` or `.slo format 2.3.0` (`RSLO_FORMAT_MINOR_LAYER1` and `SLO_FORMAT_MINOR_LAYER1`; the history comments of
+`src/common/rsloFormat.h` and `src/common/sloFormat.h` are the source of the numbers). Until GitHub #405 only an object that used a layer-1 construct did; every other
+object kept the minor it had (`.rslo` 2.0.0, `.slo` 2.0.0, 2.1.0 or 2.2.0). The minor now says only that an oshader of that format or a later one compiled the object; the language level
+is in the marker, and the DSO and time-globals features are read by their nodes. A newer minor of the same major loads with one warning, as the plug-in interfaces do
+(`src/common/formatVersion.h`, `formatVersionVerdict`), and another major is refused. A pre-044 renderer cannot load these objects cleanly (it does not know the `#!format` line, and it
+warns on the minor); a release line recompiles with its own oshader.
 
-What refuses an object is the **language marker**, a separate mark with its own value, the language level `2.0`: `#!format 2.0` after `#!version` in a `.rslo`, the named metadata
-`openrender.shader.format` in a `.slo`. It is written only into an object that uses a feature exclusive to RSL 2.0 (a layer-1 construct, or `-std=rsl2` with `b = a`, `a == b` or `a != b`
-on arrays or a call of a layer-1 builtin), so an RSL 1 object never carries it and keeps its bytes. A reader that runs a language level other than `2.0` refuses the object; the five
+What refuses an object is the **language marker**, a separate mark with its own value, the language level, `1.0` or `2.0`: `#!format 1.0` or `#!format 2.0` after `#!version` in a `.rslo`, the named metadata
+`openrender.shader.format` in a `.slo`. Every object carries one. It is `2.0` when the object uses anything beyond RISpec 3.2 (a layer-1 construct, `b = a`, `a == b` or `a != b`
+on arrays, `float b[2] = a;`, a call of a layer-1 builtin) and `1.0` otherwise; it depends on what the source uses, never on `-std`. A loader treats `1.0` as an object with no marker (written before: RSL 1), with no
+warning. A reader that runs a language level other than `1.0` and `2.0` refuses the object; the five
 refusals of a format that does not fit its contents (a marker or a `resizable` variable in too old a minor, a different level) have one text each in `specs/044-rsl2-structs-arrays/contracts/diagnostics.md`
 section 5, the same in the `.rslo` loader, the inspection parser, the `.slo` loader and `libRSLShade`. A resizable variable is a variable line with the storage word `resizable` (`.rslo`) or a storage
-kind of its own (`.slo`); the loader gives it a header-sized slot. `ShaderMetadata::languageVersion` carries the marker's value (`sloinfo` and `sloinfo --json` print it when it is set) and
+kind of its own (`.slo`); the loader gives it a header-sized slot. `ShaderMetadata::languageVersion` carries the marker's value (`"1.0"` when an object has no marker or says 1.0; `sloinfo` prints it in every record and `sloinfo --json` always has it, schema 1.1.0) and
 locals are not published.
 
-## Compiler API 1.1.0
+## Compiler API 1.2.0
 
-This layer is compiler API 1.1.0 (the table is in `src/libshader/compiler/public/RSLCompile.h` and quoted by `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`). `OrRslcCapabilities` gains the member `rsl2Layers`, appended
+This layer is compiler API 1.2.0 (the table is in `src/libshader/compiler/public/RSLCompile.h` and quoted by `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`): spec 044 took it to 1.1.0 and GitHub #405 to 1.2.0, which makes `languageVersion` of the compile-time metadata "1.0" or "2.0" and never "". `OrRslcCapabilities` gains the member `rsl2Layers`, appended
 at the end so a caller built against the older header is unaffected: bit 0 says that layer 1 compiles, and it is set together with the RSL2 bit of `compilableLanguages`, because every layer-1 construct now runs in both
 formats. The refusal text names the construct and the spec that adds it; the compile lock stays (the front end was reworked area by area and is still not re-entrant; removing the lock is a spec of its own).
 `oshader --help` describes `-std=rsl2` as RSL 2.0 with structs and resizable arrays.
@@ -250,10 +266,7 @@ Filed and open, not part of spec 044:
 
 | Issue | What |
 |---|---|
-| #405 | RSL 1: a whole array copies only its first element, with no message at run time (044 warns at compile time) |
 | #406 | RSL 1 arrays: an index outside the array is not detected |
-| #407 | an `output` write through an array element is lost at the RSL 1 level |
-| #408 | a uniform array given to a varying array parameter is read past its first element at the RSL 1 level |
 | #409 | a shader parameter of unspecified array length (`name[]`) does not parse; the 3.3 draft allows it |
 | #410 | accept resizable arrays in `spline`, message passing, DSO operands and `getlights` |
 | #411 | the whole-array initialisers `{v}` and `{a, b, ...}` for arrays of basic types |

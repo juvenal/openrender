@@ -1,0 +1,23 @@
+/*
+ * GitHub #407 at the RSL 2.0 level (a source with a struct is RSL 2.0 under `auto`): a struct member and an element of a member array as the actual of an
+ * `output` formal. s->x = 2, s->arr = {1, 2, 3}; put(s->x) and put(s->arr[1]) write 5.
+ * Ci = (s->x, s->arr[1], s->arr[2]) = (5, 5, 3).
+ */
+struct Hold {
+    varying float x = 2;
+    varying float arr[3] = {1, 2, 3};
+};
+
+void put(output float x)
+{
+    x = 5;
+}
+
+surface out_elem_struct_member ()
+{
+    Hold s;
+    put(s->x);
+    put(s->arr[1]);
+    Ci = color(s->x, s->arr[1], s->arr[2]);
+    Oi = Os;
+}

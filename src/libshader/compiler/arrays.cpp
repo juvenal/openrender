@@ -561,12 +561,7 @@ CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs, bool quiet) {
 
     CVariable *src = rhs->getVariable();
 
-    if (!atRsl2()) {
-        rslo->warning("assigning the array \"%s\" copies only its first element in RSL 1; compile with -std=rsl2 or copy each element\n", src->symbolName);
-        return nullptr;
-    }
-
-    // From here the statement is a layer-1 use, whether or not it is accepted
+    // From here the statement is a use beyond RISpec 3.2 (the object says 2.0), whether or not it is accepted. It is the same at every level (GitHub #405)
     rslo->layer1Used = true;
 
     if (dst->type & SLC_RDONLY) {
@@ -595,6 +590,22 @@ CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs, bool quiet) {
     return copy;
 }
 
+bool refuseArrayScalarAssignment(CVariable *dst, CExpression *rhs) {
+    if (dst == nullptr || rhs == nullptr || dynamic_cast<CNullExpression *>(rhs) != nullptr)
+        return false;
+    const bool dstArray = (dst->type & SLC_ARRAY) != 0 && (dst->type & SLC_STRUCT) == 0;
+    const bool rhsArray = isWholeArray(rhs);
+    if (dstArray && !rhsArray) {
+        rslo->error("a whole array cannot be assigned a non-array: \"%s\"\n", dst->symbolName);
+        return true;
+    }
+    if (!(dst->type & SLC_ARRAY) && (dst->type & SLC_STRUCT) == 0 && rhsArray) {
+        rslo->error("a whole array cannot be assigned to the non-array \"%s\": \"%s\"\n", dst->symbolName, rhs->getVariable()->symbolName);
+        return true;
+    }
+    return false;
+}
+
 CExpression *makeArrayComparison(CExpression *a, CExpression *b, bool notEqual) {
     const bool wa = isWholeArray(a);
     const bool wb = isWholeArray(b);
@@ -603,11 +614,6 @@ CExpression *makeArrayComparison(CExpression *a, CExpression *b, bool notEqual) 
 
     CVariable *va = wa ? a->getVariable() : nullptr;
     CVariable *vb = wb ? b->getVariable() : nullptr;
-
-    if (!atRsl2()) {
-        rslo->warning("comparing the array \"%s\" compares only its first element in RSL 1; compile with -std=rsl2 or compare each element\n", (wa ? va : vb)->symbolName);
-        return nullptr;
-    }
 
     rslo->layer1Used = true;
 
@@ -638,8 +644,6 @@ CExpression *makeArrayComparison(CExpression *a, CExpression *b, bool notEqual) 
 }
 
 bool refuseWholeArrayOperand(CExpression *a, CExpression *b, const char *op) {
-    if (!atRsl2())
-        return false;
     if (refuseStructOperand(a, b, op))
         return true;
     CVariable *v = (a != nullptr && isWholeArray(a)) ? a->getVariable() : ((b != nullptr && isWholeArray(b)) ? b->getVariable() : nullptr);
@@ -651,6 +655,39 @@ bool refuseWholeArrayOperand(CExpression *a, CExpression *b, const char *op) {
 
 bool refuseWholeArrayOperand(CExpression *a, CExpression *b, CExpression *c, const char *op) {
     return refuseWholeArrayOperand(a, b, op) || refuseWholeArrayOperand(c, nullptr, op);
+}
+
+bool refuseWholeArrayValue(CExpression *e, const char *what) {
+    return e != nullptr && refuseWholeArrayOperand(e, nullptr, what);
+}
+
+CExpression *refusedWholeArrayOperands(CExpression *a, CExpression *b, const char *op) {
+    if (!refuseWholeArrayOperand(a, b, op))
+        return nullptr;
+    delete a;
+    delete b;
+    return new CNullExpression;
+}
+
+void refuseArgumentShape(const CVariable *parameter, CExpression *argument, const char *name) {
+    if (!(parameter->type & SLC_ARRAY)) {
+        refuseWholeArrayValue(argument, name);
+        return;
+    }
+    if (isWholeArray(argument) || dynamic_cast<CNullExpression *>(argument) != nullptr)
+        return;
+    if (CVariable *named = argument->getVariable())
+        rslo->error("a non-array cannot be used with \"%s\": \"%s\"\n", name, named->symbolName);
+    else
+        rslo->error("a non-array cannot be used with \"%s\"\n", name);
+}
+
+bool refuseWholeArrayUpdate(CVariable *dst, CExpression *rhs, const char *op) {
+    if (dst != nullptr && (dst->type & SLC_ARRAY) && !(dst->type & SLC_STRUCT)) {
+        rslo->error("a whole array cannot be used with \"%s\": \"%s\"\n", op, dst->symbolName);
+        return true;
+    }
+    return refuseWholeArrayValue(rhs, op);
 }
 
 const char *operatorSpelling(const char *opcodeFloat) {
@@ -694,7 +731,7 @@ bool refuseResizableArguments(const char *name, CList<CExpression *> *arguments,
 }
 
 void checkBuiltinArrayArguments(const char *name, const char *prototype, CList<CExpression *> *arguments) {
-    if (!atRsl2() || arguments == nullptr)
+    if (arguments == nullptr)
         return;
     for (CExpression *e = arguments->first(); e != nullptr; e = arguments->next()) {
         CVariable *v = arrayArgument(e);
