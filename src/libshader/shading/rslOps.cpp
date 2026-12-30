@@ -2521,11 +2521,27 @@ void op_surface_param(float *dst, int sd, const char *const *name,
         ctx->jitSurfaceParameter(dst, sd, name, dest, sDest, n, tags, resultKind);
 }
 
+// GitHub #121: an array destination states its size in bytes
+void op_surface_param_v2(float *dst, int sd, const char *const *name,
+                         void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->jitSurfaceParameter(dst, sd, name, dest, sDest, n, tags, resultKind, destBytes);
+}
+
 void op_displacement_param(float *dst, int sd, const char *const *name,
                            void *dest, int sDest, int n, const int *tags, int resultKind) {
     CShadingContext *ctx = libshader::activeContext();
     if (ctx)
         ctx->jitDisplacementParameter(dst, sd, name, dest, sDest, n, tags, resultKind);
+}
+
+// GitHub #121: an array destination states its size in bytes
+void op_displacement_param_v2(float *dst, int sd, const char *const *name,
+                              void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->jitDisplacementParameter(dst, sd, name, dest, sDest, n, tags, resultKind, destBytes);
 }
 
 void op_atmosphere_param(float *dst, int sd, const char *const *name,
@@ -2535,11 +2551,27 @@ void op_atmosphere_param(float *dst, int sd, const char *const *name,
         ctx->jitAtmosphereParameter(dst, sd, name, dest, sDest, n, tags, resultKind);
 }
 
+// GitHub #121: an array destination states its size in bytes
+void op_atmosphere_param_v2(float *dst, int sd, const char *const *name,
+                            void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->jitAtmosphereParameter(dst, sd, name, dest, sDest, n, tags, resultKind, destBytes);
+}
+
 void op_incident_param(float *dst, int sd, const char *const *name,
                        void *dest, int sDest, int n, const int *tags, int resultKind) {
     CShadingContext *ctx = libshader::activeContext();
     if (ctx)
         ctx->jitIncidentParameter(dst, sd, name, dest, sDest, n, tags, resultKind);
+}
+
+// GitHub #121: an array destination states its size in bytes
+void op_incident_param_v2(float *dst, int sd, const char *const *name,
+                          void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->jitIncidentParameter(dst, sd, name, dest, sDest, n, tags, resultKind, destBytes);
 }
 
 void op_opposite_param(float *dst, int sd, const char *const *name,
@@ -2549,11 +2581,27 @@ void op_opposite_param(float *dst, int sd, const char *const *name,
         ctx->jitOppositeParameter(dst, sd, name, dest, sDest, n, tags, resultKind);
 }
 
+// GitHub #121: an array destination states its size in bytes
+void op_opposite_param_v2(float *dst, int sd, const char *const *name,
+                          void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->jitOppositeParameter(dst, sd, name, dest, sDest, n, tags, resultKind, destBytes);
+}
+
 void op_attribute_param(float *dst, int sd, const char *const *name,
                         void *dest, int sDest, int n, const int *tags, int resultKind) {
     CShadingContext *ctx = libshader::activeContext();
     if (ctx)
         ctx->jitAttributeParameter(dst, sd, name, dest, sDest, n, tags, resultKind);
+}
+
+// GitHub #121: an array destination states its size in bytes
+void op_attribute_param_v2(float *dst, int sd, const char *const *name,
+                           void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->jitAttributeParameter(dst, sd, name, dest, sDest, n, tags, resultKind, destBytes);
 }
 
 void op_option_param(float *dst, int sd, const char *const *name,
@@ -2563,11 +2611,27 @@ void op_option_param(float *dst, int sd, const char *const *name,
         ctx->jitOptionParameter(dst, sd, name, dest, sDest, n, tags, resultKind);
 }
 
+// GitHub #121: an array destination states its size in bytes
+void op_option_param_v2(float *dst, int sd, const char *const *name,
+                        void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->jitOptionParameter(dst, sd, name, dest, sDest, n, tags, resultKind, destBytes);
+}
+
 void op_rendererinfo_param(float *dst, int sd, const char *const *name,
                            void *dest, int sDest, int n, const int *tags, int resultKind) {
     CShadingContext *ctx = libshader::activeContext();
     if (ctx)
         ctx->jitRendererInfoParameter(dst, sd, name, dest, sDest, n, tags, resultKind);
+}
+
+// GitHub #121: an array destination states its size in bytes
+void op_rendererinfo_param_v2(float *dst, int sd, const char *const *name,
+                              void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->jitRendererInfoParameter(dst, sd, name, dest, sDest, n, tags, resultKind, destBytes);
 }
 
 void op_textureinfo(float *dst, int sd, const char *const *name,
