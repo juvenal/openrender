@@ -103,8 +103,8 @@ packaging and the test lists all come from the line itself.
 
 Before the dry run, check that `ChangeLog.md` on the line has a section for the version. From `release/1.5` on the
 documentation session writes it; on the lines up to `release/1.4` the port pull requests do. Nothing checks this for you. The
-nightly patch job (`vX.Y.N`, from `release/1.5` on, below) publishes without the maintainer's confirmation, so its changelog line may follow the
-release: the documentation session adds it once told of the port.
+nightly patch job (`vX.Y.N`, from `release/1.5` on, below) waits for that section: the documentation session's pull
+request into the line adds it once told of the port, and nothing is tested or published before it merges.
 
 1. **Dry run.** Test and build; publish nothing.
 

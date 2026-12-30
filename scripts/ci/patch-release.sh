@@ -56,6 +56,7 @@ decide() {
     case "${pub}" in
     running) echo "wait the publish run of ${version} is under way"; return ;;
     failed) echo "report the publish run of ${version} failed"; return ;;
+    cancelled) echo "wait the publish run of ${version} was cancelled less than ${cancel_hours} hours ago"; return ;;
     esac
     case "${dry}" in
     none) echo "dry-run no dry run of the tip for ${version}" ;;
@@ -96,6 +97,7 @@ selftest() {
     check report   1.5 1.5.1  "" absent yes failed none
     check wait     1.5 1.5.1  "" absent yes success running
     check report   1.5 1.5.1  "" absent yes success failed
+    check wait     1.5 1.5.1  "" absent yes success cancelled
     check stop     1.4 1.4.0  "" absent yes none none
     check wait     1.5 1.5.1  "" absent no none none
     check wait     1.4 1.4.16 "" absent no success none
@@ -178,7 +180,7 @@ run() {
     ! gh api "repos/${GH_REPO}/git/ref/tags/v${version}" > /dev/null 2>&1 || tag=exists
     changelog=no
     gh api -H "Accept: application/vnd.github.raw" "repos/${GH_REPO}/contents/ChangeLog.md?ref=${sha}" > line-ChangeLog.md
-    ! grep -qF "## [${version}]" line-ChangeLog.md || changelog=yes
+    ! grep -qE "^## \[${version//./\\.}\]" line-ChangeLog.md || changelog=yes
     rm -f line-ChangeLog.md
     read -r dry dry_id <<< "$(run_state "dry run" "${sha}" "${version}" "${line}")"
     read -r pub pub_id <<< "$(run_state publish "${sha}" "${version}" "${line}")"
