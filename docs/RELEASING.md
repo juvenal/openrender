@@ -144,7 +144,8 @@ architectures, the desktop archives and `.deb` packages, and the macOS arm64 ins
 `patch-release.yml` takes these steps for the patch versions of the newest line. It runs every night at 05:47 UTC
 and can be started by hand. It looks at the tip of the highest `release/X.Y` only. It does nothing when the tip's
 version is `X.Y.0`, when the prerelease marker is set, when the version's minor is not the branch's, or when the tag
-`vX.Y.Z` exists. Otherwise:
+`vX.Y.Z` exists. It waits while the tip's `ChangeLog.md` has no section `## [X.Y.Z]`: the documentation session's
+pull request adds it, and that moves the tip, so no dry run is started before it. Otherwise:
 
 - With no dry run of the tip for that version, or one older than 6 days, it starts one.
 - When the dry run passed, it starts the publish run with the dry run's id, from `release/1.5` on. On
@@ -152,8 +153,9 @@ version is `X.Y.0`, when the prerelease marker is set, when the version's minor 
   confirming as above; the rehearsal's run id can be used for that publish run while it is less
   than 7 days old.
 - While a dry run or publish run is under way, it waits.
-- After a run was cancelled, it waits until a dry run is started by hand. A run that no runner took counts as
-  cancelled; `rerun-unstarted.yml` starts it again.
+- After a run was cancelled, it waits 12 hours; a run that no runner took counts as cancelled, and
+  `rerun-unstarted.yml` starts it again in that time. After that the run is ignored and the next night starts a
+  new dry run.
 - When a dry run or publish run failed after one of its jobs started, it opens the issue "Patch release failed", or comments
   on it once per run, and starts nothing more until the line's tip moves. The next published version closes the
   issue.

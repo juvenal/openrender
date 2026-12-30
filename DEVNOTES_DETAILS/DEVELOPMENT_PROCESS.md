@@ -115,7 +115,7 @@ Each minor version has a release line, `release/X.Y`. Cutting a line and publish
 2. A dry run tests the tip of the line and builds and tries the packages, publishing nothing.
 3. The maintainer confirms the commit and the version, and a publish run, started within 7 days of the dry run, tags the commit `vX.Y.Z` and publishes the dry run's packages. A version tag is made only by that run, never by hand.
 
-From `release/1.5` on, the patch versions `X.Y.N` (`N >= 1`) of the newest line are published by `patch-release.yml`, which starts the dry run and then the publish run every night, without the maintainer's confirmation; on `release/1.4` it starts the dry run only, as a rehearsal. A line's first version, `X.Y.0`, is always confirmed and published by hand (`docs/RELEASING.md`, "Patch versions, every night").
+From `release/1.5` on, the patch versions `X.Y.N` (`N >= 1`) of the newest line are published by `patch-release.yml`, which, after the line's `ChangeLog.md` has the version's section, starts the dry run and then the publish run every night, without the maintainer's confirmation; on `release/1.4` it starts the dry run only, as a rehearsal. A line's first version, `X.Y.0`, is always confirmed and published by hand (`docs/RELEASING.md`, "Patch versions, every night").
 
 ## Version marker
 
