@@ -1,0 +1,18 @@
+/*
+ * GitHub #407 at the RSL 2.0 level: an element of a resizable array as the actual of an `output` formal, also an element added by push().
+ * r = {1, 2, 3}, push(r, 4): r = {1, 2, 3, 4}. put(r[1]) and put(r[3]) write 5: Ci = (r[1], r[2], r[3]) = (5, 3, 5).
+ */
+void put(output float x)
+{
+    x = 5;
+}
+
+surface out_elem_resizable ()
+{
+    float r[] = {1, 2, 3};
+    push(r, 4);
+    put(r[1]);
+    put(r[3]);
+    Ci = color(r[1], r[2], r[3]);
+    Oi = Os;
+}

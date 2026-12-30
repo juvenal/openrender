@@ -202,7 +202,7 @@ no such operation. A whole array against a non-array is an error at both levels,
 RSL 1 arrays are still unchecked: an index outside the array reads or writes neighbouring memory without a message (GitHub #406). The checks of the section above exist only for an object that
 uses a layer-1 construct, and `-std=rsl2` on an RSL 1 source that has none gives the object `auto` gives, with the marker `1.0`. A uniform array given to a varying array formal is copied into a
 varying array first, at both levels (GitHub #408; it is within RISpec 3.2, so the object says `1.0`). The other RSL 1 defects found on the way are filed and
-unchanged at the RSL 1 level: an output write through an array element is lost (#407) and a shader parameter of unspecified array length does not parse (#409).
+unchanged at the RSL 1 level: a shader parameter of unspecified array length does not parse (#409). An array element given to an `output` formal of a function of the shader is copied in and, after the call, back, at both levels (GitHub #407; RISpec 3.2 passes parameters by reference), with the index evaluated once and no layer-1 construct, so the object says `1.0`; a uniform element given to a varying `output` formal keeps the write lost (a varying result cannot go back into uniform storage), and an element as the output operand of a builtin (`fresnel()`, `setcomp()`) is still refused at the RSL 1 level.
 
 ## Formats and the stamp
 
@@ -257,7 +257,6 @@ Filed and open, not part of spec 044:
 | Issue | What |
 |---|---|
 | #406 | RSL 1 arrays: an index outside the array is not detected |
-| #407 | an `output` write through an array element is lost at the RSL 1 level |
 | #409 | a shader parameter of unspecified array length (`name[]`) does not parse; the 3.3 draft allows it |
 | #410 | accept resizable arrays in `spline`, message passing, DSO operands and `getlights` |
 | #411 | the whole-array initialisers `{v}` and `{a, b, ...}` for arrays of basic types |
