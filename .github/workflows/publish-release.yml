@@ -1,6 +1,8 @@
-# Publish a release vX.Y.Z from the tip of its line release/X.Y, in two runs started by hand on that branch
+# Publish a release vX.Y.Z from the tip of its line release/X.Y, in two runs started on that branch
 # (docs/RELEASING.md). The dry run tests and builds the commit and publishes nothing. The publish run, started only
-# after the maintainer confirms the commit and the name, tags the commit and publishes the dry run's packages.
+# after the maintainer confirms the commit and the name, tags the commit and publishes the dry run's packages. Both
+# are started by hand, except for a patch version X.Y.N (N >= 1) on the newest line from release/1.5 on, which
+# patch-release.yml starts every night; it starts a dry run on release/1.4 as a rehearsal and publishes nothing there.
 name: Release
 run-name: Release ${{ inputs.version }} (${{ inputs.publish && 'publish' || 'dry run' }}) of ${{ inputs.sha }}
 

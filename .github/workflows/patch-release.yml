@@ -1,0 +1,39 @@
+# Take the next step of a patch release on the newest release line, every night (docs/RELEASING.md, "Patch versions").
+# The job looks at the tip of the highest release/X.Y: if its version X.Y.N (N >= 1, no prerelease marker) has no tag,
+# it starts a dry run of publish-release.yml on the line, and once that dry run has passed it starts the publish run
+# with the dry run's id. It publishes from release/1.5 on; on release/1.4 it rehearses: it starts the dry run and stops.
+# X.Y.0 is never published by this job. A dry run or publish run that fails opens the issue "Patch release failed", or
+# comments on it; nothing more is started until the line moves. scripts/ci/patch-release.sh holds the rules.
+name: Patch release
+
+on:
+  schedule:
+    - cron: '47 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: patch-release
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    name: patch
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the rules
+        run: bash scripts/ci/patch-release.sh selftest
+      - name: Take the next step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash scripts/ci/patch-release.sh run

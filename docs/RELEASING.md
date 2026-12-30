@@ -103,7 +103,7 @@ packaging and the test lists all come from the line itself.
 
 Before the dry run, check that `ChangeLog.md` on the line has a section for the version. From `release/1.5` on the
 documentation session writes it; on the lines up to `release/1.4` the port pull requests do. Nothing checks this for you. The
-nightly patch job (`vX.Y.N`, from `release/1.5` on) publishes without a dry run, so its changelog line may follow the
+nightly patch job (`vX.Y.N`, from `release/1.5` on, below) publishes without waiting for anyone, so its changelog line may follow the
 release: the documentation session adds it once told of the port.
 
 1. **Dry run.** Test and build; publish nothing.
@@ -138,3 +138,23 @@ release: the documentation session adds it once told of the port.
 
 The packages are the nightly's: the self-contained Linux archives (x86_64, arm64), the `.deb` packages for both
 architectures, the desktop archives and `.deb` packages, and the macOS arm64 installer and archive.
+
+### Patch versions, every night
+
+`patch-release.yml` takes these steps for the patch versions of the newest line. It runs every night at 05:47 UTC
+and can be started by hand. It looks at the tip of the highest `release/X.Y` only. It does nothing when the tip's
+version is `X.Y.0`, when the prerelease marker is set, when the version's minor is not the branch's, or when the tag
+`vX.Y.Z` exists. Otherwise:
+
+- With no dry run of the tip for that version, or one older than 6 days, it starts one.
+- When the dry run passed, it starts the publish run with the dry run's id, from `release/1.5` on. On
+  `release/1.4` it stops there: the dry run is a rehearsal, and the maintainer publishes 1.4 patches by hand,
+  confirming as above; the rehearsal's run id can be used for that publish run.
+- While a dry run or publish run is under way, or after one was cancelled, it waits.
+- When a dry run or publish run failed in a job that started, it opens the issue "Patch release failed", or comments
+  on it once per run, and starts nothing more until the line's tip moves. The next published version closes the
+  issue.
+
+The two limits, `X.Y.N` with `N >= 1` and `release/1.5` and later, are in `scripts/ci/patch-release.sh`, which
+checks its own rules before each run; no input changes them. A line's first version, `X.Y.0`, is always published
+by hand.
