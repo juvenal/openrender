@@ -5,7 +5,9 @@ All notable changes to openRender are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.4] - unreleased
+## [1.3.5] - Unreleased
+
+1.3.0 with five fixes ported from master, each raising the patch version by one; only 1.3.5 is published.
 
 ### Changed
 
@@ -16,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `orender` reads gzip-compressed RIB files, and the RIB writer writes them (#368).
 - A syntax error in a RIB file is reported as an error, and `orender` exits with status 255; the frame is still rendered (#369).
 - The RIB writer writes every `Option` the renderer accepts; seven kinds of option were dropped, so a scene written back, or sent to a network render server, could render differently (#298).
+- RIB strings follow the escape sequences of RISpec 3.2 when read and written, so a string can hold a quote; a backslash before any other character is dropped, so a Windows path is written `"C:\\dir"` (#370).
 
 ## [Unreleased]
 
