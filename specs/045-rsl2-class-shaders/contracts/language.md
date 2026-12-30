@@ -54,8 +54,11 @@ initialiser at the declaration. A `constant` member is written by its initialise
 
 ## State of a member (FR-009)
 
-Each shading call starts from the snapshot after `construct()`, resets every `uniform` and `varying` member that has an initialiser to it, runs the stages, and discards what it wrote. A `varying`
-member with no initialiser is 0, a string `""`, a struct its defaults, a resizable array empty.
+Each shading call starts from the snapshot after `construct()`, except that every non-`constant` `uniform` and `varying` member that has an initialiser starts at that initialiser (Q23: `uniform float k = 1;`
+assigned 5 by `construct()` reads 1 in every call). That reset is the prologue of the call's first entry, the head of `begin()`; the compiler synthesises a `begin` entry that holds only the prologue when a class has
+initialised members and defines no `begin()`. The call then runs the stages and discards what it wrote. `construct()` therefore matters for `constant` members and for members that have no initialiser. A
+`varying` member with no initialiser is 0, a string `""`, a struct its defaults, a resizable array empty (a resizable array keeps no data from `construct()`, Q24, D33; one with an initialiser starts as its items).
+A member's initialiser is a constant (D36).
 
 ## Struct member functions, `this`, `private` (FR-018 to FR-021, tier P2)
 

@@ -44,7 +44,7 @@ declares them shadows that again.
 ## R3. A member is a hidden parameter
 
 The instance clones the shader's parameter list (`CProgrammableShaderInstance` constructor, `shader.cpp:244`) and `prepare()` copies each parameter's `defaultValue` into the call's locals
-(`rsloBackend`/`sloBackend` `prepare`). That is exactly the rule FR-009 wants for a member: every call starts from the instance's state after `construct()`, and writes are private to the call.
+(`rsloBackend`/`sloBackend` `prepare`). That is the rule FR-009 wants for a member with no initialiser and for a `constant` one: every call starts from the instance's state after `construct()`, and writes are private to the call. A member with an initialiser starts at it (Q23, analyze): the compiler puts the assignments of those initialisers at the head of the class's first entry, `begin` (synthesised when the class defines none), so `construct()`'s writes to such a member are not seen.
 Decision: a member is a `CVariable` of that list with `storage` `STORAGE_MEMBER` (a new value; `STORAGE_PARAMETER` is the existing one for a parameter), `public` kept in a flag. Consequences, each
 a test:
 
@@ -55,8 +55,8 @@ a test:
   does for a string default). The `.slo` init function does the same through the same list.
 - A `varying` member's slot is one lane in the snapshot and is broadcast to the lanes by `prepare()`, as a varying parameter's default is.
 - A resizable member (spec 044's header, at most 32 bytes) cannot take its data from the execution arena, because a member now outlives one method: the header is in the locals, the data is
-  from the call's `threadMemory` and released at the end of the call, not of the method; `construct()` may not leave data in a resizable member (the snapshot of one is the empty array),
-  and the guide says so. 044's note that the array functions "take the arena from one place" is where this changes.
+  from the call's `threadMemory` and released at the end of the call, not of the method; `construct()` may not leave data in a resizable member (the snapshot of one is the empty array; D33 empties it with one warning, Q24),
+  and the guide says so; a resizable member with an initialiser is filled by the same prologue. 044's note that the array functions "take the arena from one place" is where this changes.
 
 Alternatives: a separate member buffer and a copy step (rejected: a second path through `prepare()`, the JIT's slot table and `sloinfo`); making each call copy the whole instance state by
 value (the same thing, with new code).

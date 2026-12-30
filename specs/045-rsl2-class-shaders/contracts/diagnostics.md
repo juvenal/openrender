@@ -38,9 +38,10 @@ file in `tests/rsl2class/malformed/`.
 | D30 | entry with no section, or section with no entry | loader | class entry `<name>` has no code | 5 |
 | D31 | `member` word without a class record | loader | member variable in an object that has no class record | 5 |
 | D32 | class `.slo` missing an entry function | loader | class shader `<name>`: entry function `<name>.<entry>` is missing | 7 |
-| D33 | resizable member left non-empty by `construct()` | runtime (once per shader) | `construct()` cannot leave data in a resizable member; it is emptied | 5 |
+| D33 | resizable member left non-empty by `construct()` (Q24: kept, the data is per-call memory) | runtime (once per shader), `CODE_CONSISTENCY` warning, a record in `libRSLShade` | `construct()` cannot leave data in a resizable member; it is emptied | 5 |
 | D34 | a lookup made while `construct()` runs answers a moving coordinate system (FR-041) | `CODE_CONSISTENCY` warning, once per shader; a record in `libRSLShade` | construct() of shader `<name>` read a coordinate system that moves during the shutter; the value it stores is the one at shutter open and is not updated. Compute it in begin() or a method (in a varying member where it must be exact) | 5 |
 | D35 | `public` or `private` before a function outside any class or struct body (the `method.sl` shape of spec 044's detection) | language | `public` and `private` are accepted only inside a class or a struct; this function is not a method | 4 |
+| D36 | a class member's initialiser is not a constant (FR-010) | language | the initialiser of member `m` must be a constant (proposed wording, Q28: the member form of 044's struct text "the default of struct member `m` must be a constant"; the maintainer approves it before it is written) | 4 |
 
 Rows D1 and D13 to D15 stay after this spec as permanent kinds; the seven that named spec 045 (class shader, method, struct member function, inheritance, `this`, `::`, `private`) are removed and
 the scan of FR-027 enforces it.

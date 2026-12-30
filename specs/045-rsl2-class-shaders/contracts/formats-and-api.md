@@ -1,14 +1,14 @@
 # Contract: formats, loaders and the compiler API
 
 Option C of Q16. Version rule: the minor of a format only says which `oshader` wrote the object (and makes an older loader warn); the language marker says whether a renderer can run it; the
-class record is the refusal for a renderer that predates this spec. The marker is "1.0" or "2.0" and is never a version number.
+class record is the refusal for a renderer that predates this spec. The marker is "1.0" or "2.0" and is never a version number. It is "2.0" for a class object, for any object that uses a construct of layer 1 or 2, and for an object that uses a plain `break` or `continue` inside `illuminance`, `illuminate` or `solar` (Q26; such an object has no class record and stays `.rslo` 2.1.0 / `.slo` 2.3.0); every other object keeps "1.0".
 
 ## History rows (one row each, in `rsloFormat.h`, `formatVersion.h`, `llvmJit.cpp` comments and the compiler's table)
 
 | Format | Version | Meaning | Written by |
 |---|---|---|---|
 | `.rslo` | 2.1.0 | #497's: every new object, `#!format 1.0` or `2.0` | every object with no class entry point |
-| `.rslo` | **2.2.0** | an object with class entry points: a `#!class` record and per-entry code sections, marker `2.0` | an object that defines `construct`, `begin` or a pipeline method |
+| `.rslo` | **2.2.0** | an object with class entry points: a `#!class` record and per-entry code sections, marker `2.0` | every class object (a class defines at least one pipeline method, D1; `begin` is synthesised when the class has initialised members and no `begin()`) |
 | `.slo` | 2.3.0 | #497's: `openrender.slo.format` {2,3,0}, `openrender.shader.version` "2.3.0", `openrender.shader.format` | every object with no class entry point |
 | `.slo` | **2.4.0** | a class object: the node `openrender.shader.class` and per-entry functions, no plain `<name>` | as above |
 | Compiler API | **1.3.0** | `rsl2Layers` bit 1 (layer 2) set; capabilities name 2.2 / 2.4 for class objects | the library |
@@ -86,4 +86,4 @@ a class record below 2.2 is refused, a non-class module with no `<name>` fails t
 
 `OrRslcCapabilities::rsl2Layers` bit 1 (layer 2) is set; `compilableLanguages` unchanged; the seven records that say `planned for spec 045` are gone (`Rsl2_NoInterimRefusals`); the records for 046
 and 047 stay. `orRslcResult` gains no field; the class record of the object is read by the metadata API, as 044's marker is. History row and `RSLCompile.hpp` comment move together
-(`Compiler_ApiVersionTable`).
+(`Compiler_ApiVersion`).

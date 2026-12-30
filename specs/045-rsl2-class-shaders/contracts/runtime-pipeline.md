@@ -28,14 +28,14 @@ of a group (a class is never a node, so a class instance is always its own termi
 
 ## 2. The locals of a call
 
-`prepare()` allocates the buffer (parameters, members, variables) and copies each parameter's default **and each member's snapshot** into it. A `varying` member is broadcast over the
+`prepare()` allocates the buffer (parameters, members, variables) and copies each parameter's default **and each member's snapshot** into it (the snapshot of a member that has an initialiser is not read: the prologue at the head of `begin` sets that member to its initialiser, Q23). A `varying` member is broadcast over the
 lanes. Everything the call writes to a member is in that buffer and is discarded with it. Two calls, on any threads, never share a buffer (FR-009, SC-007's memory rule).
 
 ## 3. `construct()`
 
 Run by `CShaderInstance::construct()` (NEW virtual, a no-op for a classic shader), called by `ShaderGroupBuilder::bindLayer` after `setParameters` and before the light's `createCategories()`
 (both binding paths), inside `arenaBegin`/`arenaEnd` under the arena lock. It reads the parameter values of the statement, `option()` and `rendererinfo()`; it may write `constant` and `uniform`
-members; it may not read a `varying` member or a varying global and may not call `attribute()` (compile errors). After it the members are snapshotted into instance storage. It runs once per instance, at shutter open (the bind-time scope of time 0); the
+members; it may not read a `varying` member or a varying global and may not call `attribute()` (compile errors). After it the `constant` members and the members that have no initialiser are snapshotted into instance storage (a resizable member's snapshot is the empty array: data left in one is emptied with the D33 warning, Q24). It runs once per instance, at shutter open (the bind-time scope of time 0); the
 #285 refresh does not re-run it (Q18, answered). If a lookup it makes answers a moving coordinate system (`BindTimeScope::sawMovingSystem`), the construct step issues the warning of row D34 of [diagnostics.md](diagnostics.md), once per shader, and changes nothing else. `libRSLShade` runs it lazily at the first evaluation after the last `setParameters` (Q19).
 
 ## 4. Members are not parameters

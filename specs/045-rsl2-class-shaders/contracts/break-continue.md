@@ -24,6 +24,12 @@ Category `language`. `gather` does not appear in this error (it is not a constru
 loops" error. The compiler's loop frame for `illuminance` and the count `leavesLoopUnderVarying` makes (`rslo.y` ~1685, ~2089, ~2326; `expression.cpp`) are the places that change; a
 "light construct" frame replaces the loop frame and counts as no level.
 
+## The language marker (Q26)
+
+A plain `break` or `continue` inside `illuminance`, `illuminate` or `solar` is openRender's extension, so an object that uses one carries the marker "2.0" (`#!format 2.0` in a `.rslo`, the
+`openrender.shader.format` node in a `.slo`) and keeps its format minor (`.rslo` 2.1.0, `.slo` 2.3.0): a renderer that cannot run RSL 2 refuses it with the marker's text. An object that has no such
+statement keeps "1.0" and its bytes. `Rsl2Class_BreakContinueMarker` pins both (a probe with the statement is "2.0" in both formats; the 138 shaders and a probe with a plain `break` in a `for` stay "1.0").
+
 ## What the runtime must do
 
 - **Interpreter**: a plain statement in `illuminance` jumps to the loop's own continue or break label, with the lane-mask update of a varying condition; in `illuminate` and `solar` it jumps to
