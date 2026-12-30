@@ -5,7 +5,24 @@ All notable changes to openRender are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.5] - 2026-12-30
+
+1.2.0 with five fixes ported from `master`, each raising the patch version by one. Only 1.2.0 and 1.2.5 are published.
+
+### Changed
+
+- `orender -v` and `oshader -v` print a version that can carry a pre-release marker, so builds can be told apart and ordered (#360).
+
+### Fixed
+
+- `orender` reads gzip-compressed RIB files, and the RIB writer writes them (#368).
+- A syntax error in a RIB file is reported as an error, and `orender` exits with status 255; the frame is still rendered (#369).
+- The RIB writer writes every `Option` the renderer accepts; six kinds of option were dropped, so a scene written back, or sent to a network render server, could render differently (#298).
+- RIB strings follow the escape sequences of RISpec 3.2 when read and written, so a string can hold a quote; a backslash before any other character is dropped, so a Windows path is written `"C:\\dir"` (#370).
+
+## [1.2.0] - 2026-12-25
+
+Everything up to and including 1.2.0, as this line recorded it; master's ChangeLog.md splits it into 1.0.0, 1.1.0 and 1.2.0.
 
 ### Added
 
@@ -94,8 +111,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (2025-12-16) Updated Hugo configuration for the openRender documentation site (dbb592b).
 - (2025-12-08) Updated migration guide for Phase 2 completion (15cb212).
 
-## [1.0.0] - 2025-02-10
+## Before version numbers (February 2025)
 
 ### Added
 
-- openRender 1.0.0: rebrand from Pixie; CMake-based build and install; documentation converted to Markdown; semantic versioning (MAJOR.MINOR.PATCH).
+- openRender 1.0.0: Incorporates Pixie code to fill in its gaps; CMake-based build and install; documentation converted to Markdown; semantic versioning (MAJOR.MINOR.PATCH).
