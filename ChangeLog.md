@@ -88,6 +88,12 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   after `put(a[1])`, `a[1]` holds what `put` wrote, where it used to keep its old value. This works in `.rslo` and
   `.slo`, and no shipped shader is affected. The write is still lost when the element is uniform and the parameter
   varying (#407).
+- In an RSL 1 shader, an array element can be the output of a builtin, such as `fresnel(I, N, eta, fa[0], fa[1])`,
+  `setcomp(ca[1], 0, x)`, `setxcomp()`, `textureinfo()`, `rendererinfo()`, `option()`, `attribute()` or
+  `lightsource()`. These calls used to fail with `Varying to uniform assignment` unless the shader was compiled as
+  RSL 2.0, and with a uniform element, or a string element filled by `rendererinfo()`, the call compiled but the
+  element kept its old value. The element now takes the value the builtin writes, in `.rslo` and `.slo`, and the
+  shader is still an RSL 1 shader. No shipped shader is affected (#503).
 - `attribute()`, `option()`, `rendererinfo()`, `surface()`, `displacement()`, `atmosphere()`, `incident()` and
   `opposite()` no longer write past the end of the variable they fill. A value too big for the variable, such as a
   color read into a float, used to overwrite the shader's other variables; it is now refused, as RISpec 3.2 says: the
