@@ -20,7 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The RIB writer writes every `Option` the renderer accepts; seven kinds of option were dropped, so a scene written back, or sent to a network render server, could render differently (#298).
 - RIB strings follow the escape sequences of RISpec 3.2 when read and written, so a string can hold a quote; a backslash before any other character is dropped, so a Windows path is written `"C:\\dir"` (#370).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-25
+
+Everything up to and including 1.3.0, as this line recorded it; master's ChangeLog.md splits it into 1.0.0, 1.1.0, 1.2.0 and 1.3.0.
 
 ### Added
 
@@ -115,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (2025-12-16) Updated Hugo configuration for the openRender documentation site (dbb592b).
 - (2025-12-08) Updated migration guide for Phase 2 completion (15cb212).
 
-## [1.0.0] - 2025-02-10
+## Before version numbers (February 2025)
 
 ### Added
 
