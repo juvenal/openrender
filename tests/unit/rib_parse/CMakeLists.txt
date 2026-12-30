@@ -79,3 +79,13 @@ add_test(NAME RibParse_SyntaxErrorExit
             -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/syntax_error_exit
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_syntax_error_exit.cmake)
 set_tests_properties(RibParse_SyntaxErrorExit PROPERTIES TIMEOUT 120 LABELS "rib_parse;unit")
+
+# GitHub #298: the RIB writer writes every Option class and token the renderer accepts (shaderformat,
+# texturecache, shutter, user, blobby, pixelfilter, and the tokens the older classes lacked), and the file reads back.
+add_executable(test_ribout_option_classes test_ribout_option_classes.cpp)
+target_compile_features(test_ribout_option_classes PRIVATE cxx_std_20)
+target_include_directories(test_ribout_option_classes PRIVATE ${SAMPLING_OPTION_INCLUDES})
+target_link_libraries(test_ribout_option_classes PRIVATE ribRender openrendercommon)
+add_test(NAME RibOut_OptionClasses COMMAND test_ribout_option_classes)
+set_tests_properties(RibOut_OptionClasses PROPERTIES TIMEOUT 60
+    LABELS "rib_parse;unit" ENVIRONMENT "${SAMPLING_OPTION_ENV}")
