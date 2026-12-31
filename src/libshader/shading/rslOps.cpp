@@ -971,14 +971,15 @@ void op_lightsource_f(float *result, int sr, const char *attrName, float *outPar
         CShadingState *ss = ctx->currentShadingState;
         if (ss && ss->currentLightInstance) {
             // The last light that ran, floats only, no variable (spec 026, Q2): asked through the services, which write the
-            // parameter's default into the scratch. A parameter that does not fit the 64 bytes is refused by the services before
-            // anything is written (D10, services 2.4.0 destBytes): the result stays 0, with one warning
+            // parameter's default into the scratch. The Light source's exact type rule (Float: one float, GitHub #115) refuses any
+            // other parameter before anything is written, so the scratch is never overrun; no size is stated, because since services
+            // 2.10.2 (GitHub #505) a Light request with a size is an array destination: the result stays 0, with one warning
             CRendererServices *svc = ctx->getServices();
             if (svc != nullptr) {
                 const openrender::shading::MessageAnswer answer =
                     svc->getMessage(openrender::shading::MessageRequest{openrender::shading::MessageSource::Light, ctx->objectHandle(),
                                                                          CShadingContext::shaderHandle(ss->currentLightInstance), attrName,
-                                                                         openrender::shading::QueryType::Float, scratch, false, sizeof(scratch)});
+                                                                         openrender::shading::QueryType::Float, scratch, false, 0});
                 if (answer.status == openrender::shading::EQueryStatus::TypeMismatch) {
                     static std::atomic<bool> s_warnedOversized{false};
                     if (!s_warnedOversized.exchange(true))
@@ -2512,6 +2513,14 @@ void op_lightsource_param(float *dst, int sd, const char *const *name,
     CShadingContext *ctx = libshader::activeContext();
     if (ctx)
         ctx->jitLightsourceParameter(dst, sd, name, dest, sDest, n, tags, resultKind);
+}
+
+// GitHub #505: an array destination states its size in bytes
+void op_lightsource_param_v2(float *dst, int sd, const char *const *name,
+                             void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->jitLightsourceParameter(dst, sd, name, dest, sDest, n, tags, resultKind, destBytes);
 }
 
 void op_surface_param(float *dst, int sd, const char *const *name,

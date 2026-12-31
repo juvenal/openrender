@@ -248,7 +248,7 @@ process, so a once-only warning reaches the first session of a process only.
 ## Changes to the engine
 
 The library needed these changes to the engine (`specs/052-shading-runtime-library/contracts/engine-changes.md` is the list). None changes an image, a file or a
-hash of the renderer: the byte oracle (every file of 1144 scenes) is identical to the starting tree on macOS and Linux. The engine's interface version, `kRendererServicesVersion`, is unchanged by the library (the library was written against 2.9.0; spec 042 steps it to 2.10.0, a MINOR additive step: the new sampler member has a default body returning 0, so the library's host services need no change; GitHub #504 steps it to 2.10.1, a PATCH step: the adapter refuses a host value whose size is not the destination's).
+hash of the renderer: the byte oracle (every file of 1144 scenes) is identical to the starting tree on macOS and Linux. The engine's interface version, `kRendererServicesVersion`, is unchanged by the library (the library was written against 2.9.0; spec 042 steps it to 2.10.0, a MINOR additive step: the new sampler member has a default body returning 0, so the library's host services need no change; GitHub #504 steps it to 2.10.1, a PATCH step: the adapter refuses a host value whose size is not the destination's; GitHub #505 steps it to 2.10.2, a PATCH step: a destination of more than one item of its kind is asked as a float with its exact size, and the adapter's Light source takes a stated size as an array destination).
 
 | Id | Change |
 |---|---|

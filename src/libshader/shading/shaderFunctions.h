@@ -1177,9 +1177,11 @@ DEFFUNC(SpecularBRDF, "specularbrdf", "c=vnvf", SPECULARBRDFEXPR_PRE, SPECULARBR
     operand(2, op2, float *);                                                                        \
     op2Step = operandVaryingStep(2);                                                                 \
                                                                                                      \
+    /* the destination's size in bytes: one item of its kind, or an array's (GitHub #505) */                \
+    const size_t paramDestBytes = (size_t)operandNumItems(2) * (size_t)operandBytesPerItem(2);           \
     int globalIndex = -1;                                                                            \
     CVariable *cVar = NULL;                                                                          \
-    float found = (float)FUNCTION(op2, *op1, &cVar, &globalIndex, openrender::shading::QueryType::expected, (size_t)operandNumItems(2) * (size_t)operandBytesPerItem(2)); \
+    float found = (float)FUNCTION(op2, *op1, &cVar, &globalIndex, openrender::shading::QueryType::expected, paramDestBytes); \
     const float *src = op2;                                                                          \
     int srcStep = op2Step;                                                                           \
                                                                                                      \
@@ -1217,7 +1219,12 @@ DEFFUNC(SpecularBRDF, "specularbrdf", "c=vnvf", SPECULARBRDFEXPR_PRE, SPECULARBR
                                                                                                      \
     int globalIndex = -1;                                                                            \
     CVariable *cVar = NULL;                                                                          \
-    float found = (float)lightParameter(op2, *op1, &cVar, &globalIndex, openrender::shading::QueryType::expected); \
+    /* a scalar destination states no size (the exact type rule of GitHub #115 applies); an array's is stated (GitHub #505) */ \
+    const size_t paramDestBytes = (size_t)operandNumItems(2) * (size_t)operandBytesPerItem(2);           \
+    const size_t kindBytes = (openrender::shading::QueryType::expected == openrender::shading::QueryType::Float) ? sizeof(float) : \
+                             (openrender::shading::QueryType::expected == openrender::shading::QueryType::Triple) ? 3 * sizeof(float) : \
+                             (openrender::shading::QueryType::expected == openrender::shading::QueryType::Matrix) ? 16 * sizeof(float) : sizeof(char *); \
+    float found = (float)lightParameter(op2, *op1, &cVar, &globalIndex, openrender::shading::QueryType::expected, paramDestBytes > kindBytes ? paramDestBytes : 0); \
     const float *src = op2;                                                                          \
     int srcStep = op2Step;                                                                           \
                                                                                                      \
@@ -1238,43 +1245,26 @@ DEFFUNC(SpecularBRDF, "specularbrdf", "c=vnvf", SPECULARBRDFEXPR_PRE, SPECULARBR
         }                                                                                            \
     }
 
-#define PARAMETEREXPRF \
-    *res = found;      \
-    *op2 = *src;
+// The whole destination is copied, every float of it (an array's too) at every point (GitHub #505): the services have answered found only
+// for a stored value of the destination's own size
+#define PARAMETEREXPRF                                           \
+    *res = found;                                                \
+    for (size_t pk = 0; pk < paramDestBytes / sizeof(float); ++pk) \
+        op2[pk] = src[pk];
 
-// A string is a char *, not a float: copying one float kept the destination's high 32 bits (GitHub #176)
-#define PARAMETEREXPRS \
-    *res = found;      \
-    *(const char **)op2 = *(const char *const *)src;
+#define PARAMETEREXPRS                                               \
+    *res = found;                                                    \
+    for (size_t pk = 0; pk < paramDestBytes / sizeof(char *); ++pk) \
+        ((const char **)op2)[pk] = ((const char *const *)src)[pk];
 
-#define PARAMETEREXPRV \
-    *res = found;      \
-    op2[0] = src[0];   \
-    op2[1] = src[1];   \
-    op2[2] = src[2];
+#define PARAMETEREXPRV PARAMETEREXPRF
 
-#define PARAMETEREXPRM \
-    *res = found;      \
-    op2[0] = src[0];   \
-    op2[1] = src[1];   \
-    op2[2] = src[2];   \
-    op2[3] = src[3];   \
-    op2[4] = src[4];   \
-    op2[5] = src[5];   \
-    op2[6] = src[6];   \
-    op2[7] = src[7];   \
-    op2[8] = src[8];   \
-    op2[9] = src[9];   \
-    op2[10] = src[10]; \
-    op2[11] = src[11]; \
-    op2[12] = src[12]; \
-    op2[13] = src[13]; \
-    op2[14] = src[14]; \
-    op2[15] = src[15];
+#define PARAMETEREXPRM PARAMETEREXPRF
 
+// The destination steps by its own step (0 for a uniform one, an array's length for a varying one); the constants only held for a scalar
 #define PARAMETEREXPR_UPDATE(__r, __o2) \
     res += __r;                         \
-    op2 += __o2;                        \
+    op2 += op2Step;                     \
     src += srcStep;
 
 #else

@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-30, master `9b0ebcf5`.
+Updated 2026-12-31, master `73c8126b`.
 
 ## How the order is set
 
@@ -26,8 +26,8 @@ Updated 2026-12-30, master `9b0ebcf5`.
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
 | 1 | [#512](https://github.com/juvenal/openrender/issues/512) | A `texture3d()`/`bake3d()` channel output into an array element fails to compile. | Before 045 implements: found with #503, filed 2026-12-29. |
-| 2 | [#505](https://github.com/juvenal/openrender/issues/505) | `surface()` and `displacement()` copy only element 0 of a `float[n]` parameter. | Before 045 implements: message passing, left by #121, filed 2026-12-29. |
-| 3 | [#312](https://github.com/juvenal/openrender/issues/312) | `Registry_TestDoubleHider` sometimes counts the wrong number of bucket jobs (Linux and macOS). | An intermittent gate failure, possibly a bucket-dispatch race; placed 2026-12-29. |
+| 2 | [#312](https://github.com/juvenal/openrender/issues/312) | `Registry_TestDoubleHider` sometimes counts the wrong number of bucket jobs (Linux and macOS). | An intermittent gate failure, possibly a bucket-dispatch race; placed 2026-12-29. |
+| 3 | [#536](https://github.com/juvenal/openrender/issues/536) | A `gather()` nested in another `gather()`'s hit block crashes under `.rslo` and gives wrong values under `.slo`. | Before 045's JIT phase: a crash and format parity, found with #511, filed 2026-12-31. |
 | 4 | [#261](https://github.com/juvenal/openrender/issues/261) | Under `.slo` an output parameter does not reach the AOV of the same name. | Before 045's JIT phase: class shaders deliver outputs. |
 | 5 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
 | 6 | [#325](https://github.com/juvenal/openrender/issues/325) | JIT `smoothstep()` with equal edges answers 0 everywhere (`uberlight` black under `.slo`). | Before 045's JIT phase: format parity. |
@@ -113,4 +113,5 @@ Not yet placed; the maintainer decides where they go:
 - [#499](https://github.com/juvenal/openrender/issues/499), fixed by the change that removes it from this queue.
 - [#503](https://github.com/juvenal/openrender/issues/503), fixed by the change that removes it from this queue.
 - [#504](https://github.com/juvenal/openrender/issues/504), fixed by the change that removes it from this queue.
+- [#505](https://github.com/juvenal/openrender/issues/505), fixed by the change that removes it from this queue.
 - [#511](https://github.com/juvenal/openrender/issues/511), fixed by the change that removes it from this queue.

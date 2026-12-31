@@ -8,6 +8,6 @@
 library: libRSLShade
 issue: #92
 engine-changes: 14
-renderer-services-version: 2.10.1
+renderer-services-version: 2.10.2
 session-rule: destroy every session before RiBegin
 guide: DEVNOTES_DETAILS/SHADING_LIBRARY.md

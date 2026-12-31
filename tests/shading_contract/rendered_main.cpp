@@ -57,6 +57,10 @@ int main(int argc, char **argv) {
         return caseTypeMismatchRealMessage(true);
     if (strcmp(which, "LightsourceNoLoopRealJit") == 0)
         return caseLightsourceNoLoopReal(true);
+    if (strcmp(which, "ArrayDestinationInterp") == 0)
+        return caseArrayDestination(false);
+    if (strcmp(which, "ArrayDestinationJit") == 0)
+        return caseArrayDestination(true);
     if (strcmp(which, "SmallerDestinationInterp") == 0)
         return caseSmallerDestination(false);
     if (strcmp(which, "SmallerDestinationJit") == 0)
@@ -80,7 +84,7 @@ int main(int argc, char **argv) {
 
     fprintf(stderr,
             "usage: %s RealAnswers{Interp,Jit}_{Matrices,Attributes,Messages}|GatherRequests{Interp,Jit}|"
-            "CannedTrace{Interp,Jit}|NullObject_Attributes{Interp,Jit}|TypeMismatchReal_Message{Interp,Jit}|LightsourceNoLoopReal{Interp,Jit}|NullObject_Messages{Interp,Jit}|NullObject_GI{Interp,Jit}|FloatDestination{Interp,Jit}|SmallerDestination{Interp,Jit}|LightsourceOversizedJit|LightsourceRispec{Interp,Jit}_{Types,MismatchFloat,MismatchVector,MismatchString,MismatchMatrix,Output}|StringMessageFarInterp|NoTracer|DoubleGlobalsMatchRenderer\n",
+            "CannedTrace{Interp,Jit}|NullObject_Attributes{Interp,Jit}|TypeMismatchReal_Message{Interp,Jit}|LightsourceNoLoopReal{Interp,Jit}|NullObject_Messages{Interp,Jit}|NullObject_GI{Interp,Jit}|FloatDestination{Interp,Jit}|SmallerDestination{Interp,Jit}|ArrayDestination{Interp,Jit}|LightsourceOversizedJit|LightsourceRispec{Interp,Jit}_{Types,MismatchFloat,MismatchVector,MismatchString,MismatchMatrix,Output}|StringMessageFarInterp|NoTracer|DoubleGlobalsMatchRenderer\n",
             argv[0]);
     return 2;
 }

@@ -48,6 +48,9 @@ set(_contract_shader_names
     cm_sd_producer_surface cm_sd_producer_displacement cm_sd_producer_volume
     cm_sd_attribute_0 cm_sd_attribute_1 cm_sd_surface_0 cm_sd_surface_1 cm_sd_displacement_0 cm_sd_displacement_1 cm_sd_atmosphere_0 cm_sd_atmosphere_1
     cm_sd_incident_0 cm_sd_incident_1 cm_sd_opposite_0 cm_sd_opposite_1 cm_sd_option_0 cm_sd_option_1 cm_sd_rendererinfo_0 cm_sd_rendererinfo_1
+    # GitHub #505: an array destination is copied in full
+    cm_ad_producer_surface cm_ad_producer_displacement cm_ad_producer_volume
+    cm_ad_surface cm_ad_displacement cm_ad_atmosphere cm_ad_incident cm_ad_opposite cm_ad_attribute cm_ad_lightsource cm_ad_light cm_ad_overrun
     cm_matrices cm_trace cm_transmission cm_visibility cm_gather cm_occlusion cm_indirect cm_env cm_shadow
     sit_marker sit_mirror sit_transmit sit_displace sit_photon_light
     # spec 060 (GitHub #148): the twin of sit_transmit for a traced shadow()
@@ -189,7 +192,7 @@ if(OPENRENDER_SHADING_CONTRACT_TESTS)
     add_dependencies(test_shading_contract_standalone shading_contract_replay_shaders)
 
     add_executable(test_shading_contract_rendered
-        rendered_main.cpp case_real_answers.cpp case_gather_requests.cpp case_canned_trace.cpp case_no_tracer.cpp case_double_globals.cpp case_null_object.cpp case_type_mismatch_real_message.cpp case_lightsource_no_loop_real.cpp case_null_object_messages.cpp case_null_object_gi.cpp case_lightsource_oversized.cpp case_lightsource_rispec.cpp case_string_message_far.cpp case_float_destination.cpp case_smaller_destination.cpp)
+        rendered_main.cpp case_real_answers.cpp case_gather_requests.cpp case_canned_trace.cpp case_no_tracer.cpp case_double_globals.cpp case_null_object.cpp case_type_mismatch_real_message.cpp case_lightsource_no_loop_real.cpp case_null_object_messages.cpp case_null_object_gi.cpp case_lightsource_oversized.cpp case_lightsource_rispec.cpp case_string_message_far.cpp case_float_destination.cpp case_smaller_destination.cpp case_array_destination.cpp)
     target_compile_features(test_shading_contract_rendered PRIVATE cxx_std_20)
     target_compile_definitions(test_shading_contract_rendered PRIVATE ${SHADING_CONTRACT_PROGRAM_DEFS})
     target_include_directories(test_shading_contract_rendered PRIVATE ${SHADING_CONTRACT_INCLUDES})
@@ -328,6 +331,10 @@ add_contract_test(ShadingContract_FloatDestination_Jit test_shading_contract_ren
 # GitHub #504: a value smaller than the destination is refused too, nothing is written
 add_contract_test(ShadingContract_SmallerDestination_Interp test_shading_contract_rendered SmallerDestinationInterp ENABLED)
 add_contract_test(ShadingContract_SmallerDestination_Jit test_shading_contract_rendered SmallerDestinationJit JIT ENABLED)
+
+# GitHub #505: an array destination (or a color asked for through a float[3]) is copied in full, every element, at every point
+add_contract_test(ShadingContract_ArrayDestination_Interp test_shading_contract_rendered ArrayDestinationInterp ENABLED)
+add_contract_test(ShadingContract_ArrayDestination_Jit test_shading_contract_rendered ArrayDestinationJit JIT ENABLED)
 add_contract_test(ShadingContract_LightsourceOversizedJit test_shading_contract_rendered LightsourceOversizedJit JIT ENABLED)
 # GitHub #115: lightsource() follows RISpec 3.2 15.8 in both backends
 foreach(_fam Types MismatchFloat MismatchVector MismatchString MismatchMatrix Output)
