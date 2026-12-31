@@ -23,6 +23,9 @@
 #include "renderer.h"
 #include "transport/capability.h"
 
+#include <chrono>
+#include <thread>
+
 SHiderDoubleCounts &hiderDoubleCounts() {
     static SHiderDoubleCounts counts;
     return counts;
@@ -37,15 +40,43 @@ namespace {
             explicit CDoubleHider(int thread) : CHider(thread) {}
             ~CDoubleHider() override { ++hiderDoubleCounts().destroyed; }
 
+        private:
+            // Wait (bounded, so a broken run fails instead of hanging) until the other thread allows this request.
+            static void waitFor(const std::atomic<int> &value, int atLeast) {
+                for (int i = 0; i < 20000 && value.load() < atLeast; ++i)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+
+            void gateInterleaving(int taken) {
+                SHiderDoubleCounts &c = hiderDoubleCounts();
+                if (context.thread == 1 && taken == 0)
+                    waitFor(c.buckets, 3);
+                else if (context.thread == 0 && taken == 3)
+                    waitFor(c.thread1Asked, 1);
+            }
+
+        public:
+
             void renderingLoop() override {
                 CRenderer::CJob job;
+                int taken = 0;
                 while (true) {
+                    // A gated run fixes the interleaving that a free run reaches by chance: thread 1 asks for its first job only
+                    // after thread 0 took three buckets (the thread stride), and thread 0 asks for its fourth only after that.
+                    if (hiderDoubleCounts().gated == 1)
+                        gateInterleaving(taken);
                     CRenderer::dispatchJob(context.thread, job);
+                    if (context.thread == 1 && taken == 0)
+                        hiderDoubleCounts().thread1Asked = 1;
                     if (job.type == CRenderer::CJob::TERMINATE)
                         break;
                     if (job.type == CRenderer::CJob::BUCKET) {
                         ++hiderDoubleCounts().buckets;
-                        // the bucket bookkeeping of the real hiders: the next call asks for the following bucket
+                        ++taken;
+                        // the bucket bookkeeping of the real hiders: the cursor follows the job (they skip to it), then the next
+                        // call asks for the following bucket (GitHub #312)
+                        context.currentXBucket = job.xBucket;
+                        context.currentYBucket = job.yBucket;
                         context.currentXBucket++;
                         if (context.currentXBucket == CRenderer::xBuckets) {
                             context.currentXBucket = 0;
