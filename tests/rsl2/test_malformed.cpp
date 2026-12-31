@@ -137,6 +137,8 @@ namespace {
         {"struct_resizable_compare_struct", 8, "cannot compare an array of struct \"S\" with struct \"S\"", kError, nullptr},
         {"struct_resizable_member_arrow", 6, "\"->\" needs a struct: \"a\" is an array of structs", kError, nullptr},
         {"struct_resizable_whole_arg", 7, "a whole array cannot be used with \"f\": \"a\"", kError, nullptr},
+        // GitHub #511: a whole array as the output of a gather() (the header's closing parenthesis is on line 7)
+        {"gather_whole_array", 7, "a whole array cannot be used with \"gather\": \"ca\"", kError, nullptr},
         {"struct_resizable_list_notctor", 6, "the initialiser of \"a\" needs calls of \"S(...)\"", kError, nullptr},
         {"twin_struct_resizable", 0, "", kCompiles, nullptr},
     };

@@ -963,7 +963,7 @@ if(TRUE)
     # the new compile-error rows and the twin that compiles
     foreach(_f array_compare_type default_struct struct_resizable_varying_push struct_resizable_varying_resize struct_resizable_varying_assign struct_resizable_computed_varying
             struct_resizable_resize_fixed struct_resizable_resize_negative struct_resizable_assign_to_array struct_resizable_assign_to_struct struct_resizable_compare_struct
-            struct_resizable_member_arrow struct_resizable_whole_arg struct_resizable_list_notctor twin_struct_resizable)
+            struct_resizable_member_arrow struct_resizable_whole_arg struct_resizable_list_notctor twin_struct_resizable gather_whole_array)
         add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
         set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
     endforeach()
