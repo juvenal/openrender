@@ -100,3 +100,6 @@ rb_cases(test_rib_binary_errors test_errors.cpp Errors 300
 rb_cases(test_rib_binary_limits test_limits.cpp Limits 1800 CASES String Array Order PeakAllocation FullSize)
 rb_cases(test_rib_binary_tables test_tables.cpp Tables 300 CASES PerFile SameCodeTwoFiles SecondParseEmpty Redefinition RequestCap TokenNamespaces)
 rb_cases(test_rib_binary_readarchive_name test_readarchive_name.cpp ReadArchiveName 300 CASES 255 256 257 4096)
+
+# GitHub #538: a text string that starts with a NUL byte writes nothing before its block
+rb_cases(test_rib_binary_nul_string test_nul_string.cpp NulString 300 CASES First AfterText Ordinary)

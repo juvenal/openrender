@@ -21,6 +21,11 @@
  */
 #include <atomic>
 #include <new>
+#if defined(__APPLE__)
+#include <malloc/malloc.h>
+#else
+#include <malloc.h>
+#endif
 
 #include "rb_harness.h"
 #include "ribInputFilter.h"
@@ -31,23 +36,32 @@ namespace {
     std::atomic<size_t> g_live{0};
     std::atomic<size_t> g_peak{0};
 
+    // The size of a block as the allocator holds it. A block carries no header of this file's: under AddressSanitizer a library's
+    // operator delete may free a block this operator new made (and the other way round), so a block must be a plain malloc block.
+    size_t blockSize(void *block) {
+#if defined(__APPLE__)
+        return malloc_size(block);
+#else
+        return malloc_usable_size(block);
+#endif
+    }
+
     void *counted(size_t size) {
-        void *block = std::malloc(size + 16);
+        void *block = std::malloc(size == 0 ? 1 : size);
         if (block == nullptr)
             throw std::bad_alloc();
-        *static_cast<size_t *>(block) = size;
-        const size_t live = g_live.fetch_add(size) + size;
+        const size_t held = blockSize(block);
+        const size_t live = g_live.fetch_add(held) + held;
         size_t peak = g_peak.load();
         while (live > peak && !g_peak.compare_exchange_weak(peak, live)) {
         }
-        return static_cast<char *>(block) + 16;
+        return block;
     }
     void release(void *pointer) {
         if (pointer == nullptr)
             return;
-        void *block = static_cast<char *>(pointer) - 16;
-        g_live.fetch_sub(*static_cast<size_t *>(block));
-        std::free(block);
+        g_live.fetch_sub(blockSize(pointer));
+        std::free(pointer);
     }
 } // namespace
 

@@ -293,7 +293,7 @@ version												return RIB_VERSION;
 \[													return RIB_ARRAY_BEGIN;
 \]													return RIB_ARRAY_END;
 
-\"([^\"\\]|\\(.|\n))*\"								{   ribCountLines(ribtext,ribLineno); yylval->string	=	rstrdup(ribtext+1,globalArena);	yylval->string[strlen(yylval->string)-1] = '\0'; ribDecodeString(yylval->string); return RIB_TEXT;}
+\"([^\"\\]|\\(.|\n))*\"								{   ribCountLines(ribtext,ribLineno); yylval->string	=	rstrdup(ribtext+1,globalArena);	if (yylval->string[0] != '\0') yylval->string[strlen(yylval->string)-1] = '\0'; /* a string that starts with a NUL copies as empty: nothing to cut (GitHub #538) */ ribDecodeString(yylval->string); return RIB_TEXT;}
 [+-]?([0-9]+|([0-9]*(\.[0-9]+)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 [+-]?([0-9]+|([0-9]+(\.[0-9]*)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 
