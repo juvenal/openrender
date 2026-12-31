@@ -114,5 +114,21 @@ int main() {
         REG_CHECK(counts.created == 2 && counts.buckets == 4 && counts.destroyed == 2);
     }
 
+    // 4. Two threads that interleave the way the thread stride makes likely: thread 0 takes three buckets, then thread 1 asks
+    // for its first job and gets the fourth. Each bucket is handed out once, whichever thread takes it (GitHub #312).
+    {
+        counts.reset();
+        counts.gated = 1;
+        SFrame f;
+        f.threads = 2;
+        f.statements = std::string("  Hider \"") + HIDER_DOUBLE_NAME + "\"\n  Option \"limits\" \"threadstride\" [3]\n";
+        f.image = "hider_double_gated.tif";
+        removeFile(f.image);
+        const SSession s = renderRib(frameText(f), "hider_double_gated.rib");
+        REG_CHECK_MSG(s.frames.errors() == 0, "got:\n%s", s.frames.text().c_str());
+        REG_CHECK_MSG(counts.buckets == 4, "interleaved threads: 4 bucket jobs expected, got %d", counts.buckets.load());
+        REG_CHECK(counts.created == 2 && counts.destroyed == 2);
+    }
+
     return finish("Registry_TestDoubleHider");
 }
