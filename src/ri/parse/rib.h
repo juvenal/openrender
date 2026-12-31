@@ -27,6 +27,8 @@
 #ifndef RIB_H
 #define RIB_H
 
+#include <cstddef>
+
 void ribParse(const char *, void (*callback)(const char *, ...));
 void parserCleanup();
 
@@ -37,6 +39,12 @@ int ribColorSamples();
 // a solid, an object, a resource, an archive), innermost first, until the block is RiBegin's. Does nothing when none is open. Called by
 // orender after a parse that a cancel request cut short, before RiEnd, so that every display the frame started is finished.
 void riEndOpenBlocks();
+
+// Test seams of the binary reader (spec 073, FR-009, FR-014): never set in production.
+// ribSetInputChunkLimit: the filter reads its input, and hands the scanner its text, at most this many bytes at a time (0: no limit).
+// ribSetLimitsForTest: the limits on a binary string (bytes) and a binary array (elements); 0 restores the defaults of 2^26.
+void ribSetInputChunkLimit(size_t limit);
+void ribSetLimitsForTest(size_t maxString, size_t maxArray);
 
 class CRiInterface;
 

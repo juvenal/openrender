@@ -3198,6 +3198,8 @@ static void ribAbandonArchives() {
 #endif
 		free((char *) ribFile);
 		rib_switch_to_buffer(ribStack->ribState);
+		delete ribFilter;
+		ribFilter	=	ribStack->filter;
 		ribLineno	=	ribStack->ribLineno;
 		ribFile		=	ribStack->ribFile;
 		ribin		=	ribStack->ribIn;
@@ -3213,6 +3215,7 @@ static void ribAbandonArchives() {
 // Comments				:
 void	riberror(const char * /*s*/,...) {
 	if (cancelRequested())	return;	// a parse that was cut short by a request reports nothing more (spec 067)
+	if (ribErrorReported)	return;	// the error is the filter's, already reported with its name and offset (spec 073)
 	error(CODE_SYNTAX,"RIB Parse error\n");
 }
 
@@ -3242,6 +3245,8 @@ void	ribParse(const char *fileName,void (*c)(const char *,...)) {
 		TRibFile			*savedRibStack						=	ribStack;
 		const char			*savedRibFile						=	ribFile;
 		FILE				*savedRibIn							=	ribin;
+		CRibInputFilter		*savedRibFilter						=	ribFilter;
+		long long			plainSize							=	-1;
 
 		// Guard against the depreciated fdopen on windoze
 #ifdef _WINDOWS
@@ -3270,7 +3275,11 @@ void	ribParse(const char *fileName,void (*c)(const char *,...)) {
 #else
 			ribin			=	fopen(fileName,"r");
 #endif
+			plainSize		=	ribPlainFileSize(fileName);
 		}
+
+		// The filter of this file, with tables of its own (spec 073): what the scanner reads is what it makes of the file
+		ribFilter			=	new CRibInputFilter(ribFilterSource,ribin,ribFilterNameFor(fileName),plainSize);
 
 		lights				=	NULL;
 		objects				=	NULL;
@@ -3306,6 +3315,9 @@ void	ribParse(const char *fileName,void (*c)(const char *,...)) {
 
 		// Restore the memory to the latest checkpoint
 		arenaRestore(memoryCheckpoint, globalArena);
+
+		delete ribFilter;
+		ribFilter			=	savedRibFilter;
 
 		if (ribin != NULL) {
 #ifdef HAVE_ZLIB

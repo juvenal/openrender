@@ -20,3 +20,4 @@ CellShade_ReyesByteIdentical | 18 s
 Convergence_glossy-mirror-raytrace | 18 s
 AreaLight_ThreadIdentity | 17 s
 Compiler_PackageConsumer | 17 s
+RibBinary_Limits_FullSize | 17 s

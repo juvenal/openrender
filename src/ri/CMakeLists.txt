@@ -172,6 +172,7 @@ set(ri_sources
 #	rib.cpp
 	parse/riInterface.cpp
 	parse/riServices.cpp
+	parse/ribInputFilter.cpp
 	output/ribOut.cpp
 #	sl.cpp
 	geometry/subdivision.cpp
@@ -600,6 +601,7 @@ set(ribOut_sources
     parse/ri.cpp
     parse/riInterface.cpp
     parse/riServices.cpp
+    parse/ribInputFilter.cpp
     state/attributes.cpp
     state/channelRegistry.cpp
     state/declarations.cpp

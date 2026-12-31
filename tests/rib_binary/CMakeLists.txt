@@ -5,7 +5,7 @@
 # The red-first convention of the other specs: a test of a phase is registered inside `if(OPENRENDER_073_RED_TESTS)` until the code it tests lands,
 # so the tree stays buildable and green at every checkpoint. The option is ON only in a red-evidence configure (and by hand), then back OFF; the
 # last code task of each phase moves that phase's tests out of the guard. A test that is green on arrival (the encoder's self-test) is registered
-# outright. Phase 0 registers nothing behind the guard: the guard is declared here for Phase 1.
+# outright. Phase 1's tests are out of the guard; the later phases' tests go behind it until their code lands.
 option(OPENRENDER_073_RED_TESTS "Spec 073: configure the binary RIB tests that are red until their phase" OFF)
 # The fuzz harness is built in the sanitizer tree only (tasks T005, T029)
 option(OPENRENDER_073_FUZZ "Spec 073: build the RIB fuzz harness" OFF)
@@ -56,7 +56,47 @@ add_custom_target(rib-binary-capture-baselines
     COMMENT "Capturing the RIB text baselines (the call logs and the CRibOut bytes) into tests/rib_binary/baseline"
     VERBATIM)
 
-# --- Phase 0: the fuzz harness skeleton (T005), built with -DOPENRENDER_073_FUZZ=ON only ---------------------------------------------
+# --- Phase 0 and 1: the fuzz harness (T005, T017), built with -DOPENRENDER_073_FUZZ=ON only -----------------------------------------------
+# The smoke run: 2000 generated inputs (the seeds and mutations of a fixed random sequence), each parsed in a child with a memory and a time cap.
 if(OPENRENDER_073_FUZZ)
     rb_executable(fuzz_rib fuzz_rib.cpp PARSER)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/work/fuzz)
+    add_test(NAME RibBinary_Fuzz_Smoke
+             COMMAND $<TARGET_FILE:fuzz_rib> ${CMAKE_CURRENT_BINARY_DIR}/work/fuzz --generate 2000 1)
+    set_tests_properties(RibBinary_Fuzz_Smoke PROPERTIES TIMEOUT 1800 LABELS "rib_binary;fuzz"
+                         ENVIRONMENT "${RB_ENV}")
 endif()
+
+# --- Phase 1: the reader (T009 to T017) --------------------------------------------------------------------------------------------
+find_package(ZLIB REQUIRED)
+
+# rb_cases(<program> <source> <timeout> [LINK <libraries>...] CASES <case>...): one program with one ctest entry per case,
+# `RibBinary_<Prefix>_<case>`; the prefix is the program's PREFIX argument.
+function(rb_cases target source prefix timeout)
+    cmake_parse_arguments(RBC "" "" "LINK;CASES" ${ARGN})
+    rb_executable(${target} ${source} PARSER LINK ZLIB::ZLIB ${RBC_LINK})
+    target_compile_definitions(${target} PRIVATE RB_WORK_ROOT="${CMAKE_CURRENT_BINARY_DIR}/work" RB_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+    foreach(case ${RBC_CASES})
+        add_test(NAME RibBinary_${prefix}_${case} COMMAND ${target} ${case})
+        set_tests_properties(RibBinary_${prefix}_${case} PROPERTIES TIMEOUT ${timeout} LABELS "rib_binary" ENVIRONMENT "${RB_ENV}")
+    endforeach()
+endfunction()
+
+# T015, green on arrival: a text file reads as it did (FR-027). macOS only: the baselines are macOS's, the program skips elsewhere.
+rb_cases(test_rib_binary_text_unchanged test_text_unchanged.cpp TextUnchanged 900 CASES Scenes_0 Scenes_1 Scenes_2 Scenes_3 Scenes_4 Scenes_5 Scenes_6 Scenes_7
+         FullRecords ByteClass RawControlBytes)
+foreach(case Scenes_0 Scenes_1 Scenes_2 Scenes_3 Scenes_4 Scenes_5 Scenes_6 Scenes_7 FullRecords ByteClass RawControlBytes)
+    set_tests_properties(RibBinary_TextUnchanged_${case} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
+
+# The tests of the reader (phase 1)
+rb_cases(test_rib_binary_values test_values.cpp Values 300
+         CASES Integers FixedPoint Single Double FloatArrays Strings NonFinite NegativeZero RequestsAndTokens)
+rb_cases(test_rib_binary_mixed test_mixed.cpp Mixed 300 LINK ribpreview
+         CASES TextAndBinary Gzip Stdin Descriptor Pipe RunProgramMarker DelayedReadArchive OrenderRc Preview ReadArchiveForms)
+rb_cases(test_rib_binary_chunks test_chunks.cpp Chunks 600 CASES 1 2 3 7 4096 GzipFlushEveryByte TruncateEveryOffset)
+rb_cases(test_rib_binary_errors test_errors.cpp Errors 300
+         CASES BadToken BadRipCode BadStringToken ProtocolBotch OneMessageEach Codes Resync ResyncMixedKinds HandlerAbort EmbeddedNul)
+rb_cases(test_rib_binary_limits test_limits.cpp Limits 1800 CASES String Array Order PeakAllocation FullSize)
+rb_cases(test_rib_binary_tables test_tables.cpp Tables 300 CASES PerFile SameCodeTwoFiles SecondParseEmpty Redefinition RequestCap TokenNamespaces)
+rb_cases(test_rib_binary_readarchive_name test_readarchive_name.cpp ReadArchiveName 300 CASES 255 256 257 4096)
