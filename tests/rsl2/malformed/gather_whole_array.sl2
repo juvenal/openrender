@@ -1,0 +1,12 @@
+/* GitHub #511 (Rsl2_Malformed_gather_whole_array): a whole array as the output of a gather(). The error is on line 7, the line of the header's closing parenthesis. */
+surface gather_whole_array()
+{
+    color ca[2];
+    float hits = 0;
+    gather("illuminance", P, vector(0, 0, 1), 0, 4, "surface:Ci",
+           ca) {
+        hits += 1;
+    }
+    Ci = ca[0];
+    Oi = 1;
+}

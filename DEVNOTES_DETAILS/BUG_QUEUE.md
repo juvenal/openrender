@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-30, master `9b0ebcf5`.
+Updated 2026-12-31, master `4b5fa6ce`.
 
 ## How the order is set
 
@@ -25,8 +25,8 @@ Updated 2026-12-30, master `9b0ebcf5`.
 
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
-| 1 | [#511](https://github.com/juvenal/openrender/issues/511) | A `gather()` output into an array element is refused, at both levels. | Before 045 implements: found with #503, filed 2026-12-29. |
-| 2 | [#512](https://github.com/juvenal/openrender/issues/512) | A `texture3d()`/`bake3d()` channel output into an array element fails to compile. | Before 045 implements: found with #503, filed 2026-12-29. |
+| 1 | [#512](https://github.com/juvenal/openrender/issues/512) | A `texture3d()`/`bake3d()` channel output into an array element fails to compile. | Before 045 implements: found with #503, filed 2026-12-29. |
+| 2 | [#541](https://github.com/juvenal/openrender/issues/541) | `gather()` takes its sample count and cone from point 0, which may be inactive in the enclosing branch. | Found with #536; wrong gather counts in any branch, both formats. A runtime fix needs new JIT entries, or a compiler fix. |
 | 3 | [#312](https://github.com/juvenal/openrender/issues/312) | `Registry_TestDoubleHider` sometimes counts the wrong number of bucket jobs (Linux and macOS). | An intermittent gate failure, possibly a bucket-dispatch race; placed 2026-12-29. |
 | 4 | [#261](https://github.com/juvenal/openrender/issues/261) | Under `.slo` an output parameter does not reach the AOV of the same name. | Before 045's JIT phase: class shaders deliver outputs. |
 | 5 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
@@ -52,6 +52,8 @@ Updated 2026-12-30, master `9b0ebcf5`.
 | 25 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
 | 26 | [#460](https://github.com/juvenal/openrender/issues/460) | `orender -s` is killed by SIGPIPE when the server hangs up at once. | A crash with no message. |
 | 27 | [#486](https://github.com/juvenal/openrender/issues/486) | A start-up cancelled during `connect()` reports `Interrupted system call` and `Failed to connect`. | Low priority: the status is right (130, no frame); only the message is misleading. |
+| 28 | [#534](https://github.com/juvenal/openrender/issues/534) | A `-P:N` server sends an unset word after `NET_NACK`. | Held until spec 064 merges: it moves 064's recorded `net-reyes.bin`; the 045 session sees the diff first. |
+| 29 | [#540](https://github.com/juvenal/openrender/issues/540) | `dispatchReyes` reads `jobAssignment` one row past its end after the last bucket. | Low priority: the value is discarded, no image changes; found with #312. |
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
 to #370 added on 2026-12-17, gives #294, #157, #167, #279 and #107 (all five are fixed). #367, #146, #330
@@ -113,3 +115,5 @@ Not yet placed; the maintainer decides where they go:
 - [#503](https://github.com/juvenal/openrender/issues/503), fixed by the change that removes it from this queue.
 - [#504](https://github.com/juvenal/openrender/issues/504), fixed by the change that removes it from this queue.
 - [#505](https://github.com/juvenal/openrender/issues/505), fixed by the change that removes it from this queue.
+- [#511](https://github.com/juvenal/openrender/issues/511), fixed by the change that removes it from this queue.
+- [#536](https://github.com/juvenal/openrender/issues/536), fixed by the change that removes it from this queue.
