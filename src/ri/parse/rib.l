@@ -2,7 +2,11 @@
 // Spec 073: flex rescans the token it has so far each time it refills the buffer in the middle of one, so a token of many megabytes (a
 // binary string up to 2^26 bytes is legal) costs the square of its length divided by the size of a read. The refill is therefore 1 MiB,
 // not flex's 8192; the buffer a file starts with is the 16 KiB it always was. A filter's read returns what it has, never more, so a
-// larger request waits for nothing.
+// larger request waits for nothing. flex 2.6 defines its defaults (under #ifndef) after this block and flex 2.7 before it (without a
+// guard): the #undef makes the two orders give the same scanner, and the macros are read where the scanner reads a file, after this
+// block (the generated rib_generated.cpp holds the two values).
+#undef YY_BUF_SIZE
+#undef YY_READ_BUF_SIZE
 #define YY_BUF_SIZE				16384
 #define YY_READ_BUF_SIZE		1048576
 
