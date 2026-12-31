@@ -106,6 +106,13 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   call returned 1; now the variable keeps its value and the call returns 0, as RISpec 3.2 says. A value fits when it
   has the variable's size: a color, point, vector or normal takes three floats, so a stored `float[3]` still fills a
   color. `lightsource()` is unchanged. No shipped shader or scene is affected (#504).
+- `surface()`, `displacement()`, `atmosphere()`, `incident()`, `opposite()`, `attribute()` and `lightsource()` now
+  fill a whole array variable. They used to copy only its first element and still return 1, and they refused an
+  array of colors, points or matrices outright. A value fits by the same rule as above: numbers into numbers or
+  strings into strings, with the same total size, so a stored color fills a `float[3]`, a `float[6]` fills a
+  `color[2]` and a `float[16]` fills a matrix. A uniform array variable read inside a varying loop no longer reads
+  past its end. A `.slo` shader that calls `lightsource()` into an array must be recompiled to get the new
+  behaviour. No shipped shader or scene is affected (#505).
 
 ## [1.4.15] - 2026-12-25
 
