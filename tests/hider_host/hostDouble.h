@@ -1,0 +1,169 @@
+/**
+ * Project: openRender
+ *
+ * File: hostDouble.h
+ *
+ * Description:
+ *   Spec 064 (hider host interface): the doubles the tests of label hider_host share.
+ *
+ *   - CScriptedHost: an IHiderHost with a scripted work list that records every call (the commits, the ray-flag requests, when the
+ *     first and the last work request came). It owns a fixed OrTransportFilm.
+ *   - CRecordingHost: an IHiderHost that forwards to the host it replaced (the core's) and records what it forwards.
+ *   - CPoison: overwrites, by cluster (data-model.md "The 23 names": F work and commit, G send, W ray flags, and from later phases D, E
+ *     and H), the CRenderer statics a hider must no longer read, and says which of them a hider reached.
+ *   - The wrapped built-in hiders: four registered tables ("hhtest-reyes", "-zbuffer", "-raytrace", "-photon") that copy a built-in
+ *     table and install a double host around its create and destroy, so a REAL hider is built and driven by a double. The scene names
+ *     the wrapped hider; setup() says which double the next frame gets.
+ *
+ *   This file names CRenderer statics, as a test may; nothing in src/ names it.
+ *
+ * Authors:
+ *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
+ *
+ * Copyright (c) 2026, Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
+ *
+ * License: GNU Lesser General Public License (LGPL) 2.1
+ *
+ */
+#ifndef HOSTDOUBLE_H
+#define HOSTDOUBLE_H
+
+#include <functional>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "hiderHost.h"
+
+namespace hhtest {
+
+    // The poison sets: a call site names the clusters it poisons (research R12; the set grows with the phases)
+    enum Cluster : unsigned { kF = 1, kG = 2, kW = 4, kD = 8, kE = 16, kH = 32 };
+
+    ///////////////////////////////////////////////////////////////////////
+    // Class				:	CPoison
+    // Description			:	Poisons the statics of a set of clusters at the four points of a hider's life that read them
+    // Comments				:	createBegin/createEnd bracket the hider's constructor (W), loopBegin/loopEnd the work loop (F, G). Every
+    //							overwritten static is restored on the matching End and, whatever happens, by the destructor. reached() lists what a hider
+    //							touched, by the name of the static; an empty list is the pass.
+    class CPoison {
+        public:
+            explicit CPoison(unsigned clusters);
+            ~CPoison();
+
+            void createBegin();
+            void createEnd();
+            void loopBegin();
+            void loopEnd();
+
+            const std::vector<std::string> &reached() const { return reached_; }
+            unsigned clusters() const { return clusters_; }
+
+        private:
+            unsigned clusters_;
+            bool createOn_ = false, loopOn_ = false;
+            unsigned savedFlags_ = 0;
+            void (*savedDispatch_)(int, SHiderWorkUnit &) = nullptr;
+            long long savedNetClient_ = 0;
+            int savedRendered_ = 0;
+            std::vector<std::string> reached_;
+    };
+
+    ///////////////////////////////////////////////////////////////////////
+    // Class				:	CScriptedHost
+    // Description			:	Answers nextWork from a list, then End forever; records the rest
+    class CScriptedHost : public IHiderHost {
+        public:
+            struct SCommit {
+                    SHiderBucketCommit commit;
+                    bool afterFirstWork;
+            };
+
+            CScriptedHost();
+
+            SHiderWorkUnit nextWork(int thread) override;
+            void commitBucket(const SHiderBucketCommit &bucket) override;
+            void requirePrimaryVisibleRays() override;
+
+            std::vector<SHiderWorkUnit> script; // answered in order; End once it is used up
+            std::function<void()> onFirstWork;  // called by the first nextWork, before it answers
+            std::function<void()> onEnd;        // called by the first nextWork that answers End, before it answers
+
+            std::vector<SCommit> commits;
+            int flagRequests = 0;
+            int flagRequestsAfterFirstWork = 0; // a request after the loop started: the old |= happened in the constructor
+            int workCalls = 0;
+            int endAnswers = 0;
+            OrTransportFilm film; // the fixed film this double installs
+
+        private:
+            std::mutex mutex_;
+            size_t next_ = 0;
+            bool started_ = false, ended_ = false;
+    };
+
+    ///////////////////////////////////////////////////////////////////////
+    // Class				:	CRecordingHost
+    // Description			:	Forwards to the host it replaced and records the calls with what the core did for them
+    class CRecordingHost : public IHiderHost {
+        public:
+            struct SWork {
+                    int thread;
+                    SHiderWorkUnit unit;
+            };
+            struct SCommit {
+                    SHiderBucketCommit commit;
+                    int renderedBefore, renderedAfter; // CRenderer::numRenderedBuckets around the forwarded call
+            };
+
+            explicit CRecordingHost(IHiderHost &inner) : inner_(inner) {}
+
+            SHiderWorkUnit nextWork(int thread) override;
+            void commitBucket(const SHiderBucketCommit &bucket) override;
+            void requirePrimaryVisibleRays() override;
+
+            std::vector<SWork> work;
+            std::vector<SCommit> commits;
+            int flagRequests = 0;
+
+        private:
+            IHiderHost &inner_;
+            std::mutex mutex_;
+    };
+
+    // ---- the wrapped built-in hiders -------------------------------------------------------------------------------
+
+    enum EReal { kReyes = 0, kZbuffer = 1, kRaytrace = 2, kPhoton = 3, kNumReal = 4 };
+
+    const char *wrappedName(EReal real); // "hhtest-reyes" ...
+    const char *realName(EReal real);    // "reyes" ...
+
+    // What the next frames' wrapped hiders do. Set before the session, cleared after it
+    struct SWrapSetup {
+            enum Mode { Pass, Record, Script } mode = Pass;
+            CRecordingHost *recorder = nullptr; // Record: made by the wrapper over the host that was installed (read after the session)
+            CScriptedHost *scripted = nullptr;  // Script: installed by the wrapper, owned by the test
+            CPoison *poison = nullptr;          // Script: optional
+
+            // Observations of the wrapper (per create, in order)
+            std::vector<unsigned> flagsBeforeCreate, flagsAfterCreate;
+            int created = 0, destroyed = 0;
+    };
+
+    SWrapSetup &setup();
+    void resetSetup();
+
+    // The host installed before the session (the default one), to compare with what a frame installs
+    IHiderHost *defaultHost();
+    const OrTransportFilm *defaultFilm();
+
+    // Replaces every `Hider "<name>"` of the scene by the wrapped hider's, with one thread. A scene of the tests names its hider this way
+    std::string wrapScene(const std::string &rib, EReal real);
+
+    // Files
+    std::string readText(const std::string &path);
+    std::vector<std::string> readLines(const std::string &path); // without the comment lines (those that begin with '#')
+
+} // namespace hhtest
+
+#endif

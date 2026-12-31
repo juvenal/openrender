@@ -202,12 +202,11 @@ namespace hftest {
 
                 void renderingLoop() override {
                     record(P_LOOP_START, slotThread);
-                    CRenderer::CJob job;
                     while (true) {
-                        CRenderer::dispatchJob(context.thread, job);
-                        if (job.type == CRenderer::CJob::TERMINATE)
+                        const SHiderWorkUnit job = hiderHost().nextWork(context.thread);
+                        if (job.kind == SHiderWorkUnit::End)
                             break;
-                        if (job.type == CRenderer::CJob::BUCKET) {
+                        if (job.kind == SHiderWorkUnit::Bucket) {
                             // the bucket bookkeeping of the real hiders: the next call asks for the following bucket
                             context.currentXBucket++;
                             if (context.currentXBucket == CRenderer::xBuckets) {

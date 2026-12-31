@@ -83,6 +83,7 @@ set(ri_sources
 	hiders/builtinHiders.cpp
 	hiders/hider.cpp
 	hiders/hiderFrameValue.cpp
+	hiders/hiderHost.cpp
 	hiders/hiderRegistry.cpp
 	hiders/shadingProducer.cpp
 	hiders/gridShading.cpp
@@ -149,6 +150,7 @@ set(ri_sources
 	render/transportServicesImpl.cpp
 	render/directFrameConsumer.cpp
 	render/rendererFrame.cpp
+	render/rendererHost.cpp
 	render/rendererLightFrame.cpp
 	render/rendererTransport.cpp
 	render/rendererClipping.cpp
@@ -466,6 +468,7 @@ list(REMOVE_ITEM ribVector_sources
     render/remoteChannel.cpp
     render/renderer.cpp
     render/rendererFrame.cpp
+    render/rendererHost.cpp
     render/rendererLightFrame.cpp
     render/rendererTransport.cpp
     render/transportServicesImpl.cpp

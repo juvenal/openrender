@@ -32,6 +32,7 @@
 #include "common/memory.h"
 #include "hiderAbi.hpp"
 #include "hiderFrameValue.h"
+#include "hiderHost.h"
 #include "hiderRegistry.h"
 #include "pixelFilter.h"
 #include "raytracer.h"
@@ -393,7 +394,7 @@ void CPrimaryBundle::post() {
 // Return Value			:	-
 // Comments				:
 CRaytracer::CRaytracer(int thread, const openrender::ICamera &cam) : CHider(thread), primaryBundle(hiderFrameValue().shootStep, hiderFrameValue().numSamples, CRenderer::numExtraChannels, CRenderer::sampleOrder, hiderFrameValue().numExtraSamples, CRenderer::sampleDefaults), camera(cam) {
-    CRenderer::raytracingFlags |= ATTRIBUTES_FLAGS_PRIMARY_VISIBLE;
+    hiderHost().requirePrimaryVisibleRays();
 
     const int xoffset = (int)ceil((CRenderer::pixelFilterWidth - 1) * 0.5f);
     const int yoffset = (int)ceil((CRenderer::pixelFilterHeight - 1) * 0.5f);
@@ -444,7 +445,7 @@ CRaytracer::~CRaytracer() {
 void CRaytracer::renderingLoop() {
     int left;
     int top;
-    CRenderer::CJob job;
+    SHiderWorkUnit job;
 
     memBegin(context.threadMemory);
 
@@ -452,15 +453,15 @@ void CRaytracer::renderingLoop() {
     while (TRUE) {
 
         // Get the job from the renderer
-        CRenderer::dispatchJob(context.thread, job);
+        job = hiderHost().nextWork(context.thread);
 
         // Process the job
-        if (job.type == CRenderer::CJob::TERMINATE) {
+        if (job.kind == SHiderWorkUnit::End) {
 
             // End the context
             break;
         }
-        else if (job.type == CRenderer::CJob::BUCKET) {
+        else if (job.kind == SHiderWorkUnit::Bucket) {
             const int x = job.xBucket;
             const int y = job.yBucket;
 
@@ -493,12 +494,8 @@ void CRaytracer::renderingLoop() {
             sample(left, top, width, height);
 
             // Flush the data to the out devices
-            CRenderer::commit(left, top, width, height, fbPixels);
-
-            // Send bucket data if we're a netrender
-            if (CRenderer::netClient != INVALID_SOCKET) {
-                CRenderer::sendBucketDataChannels(context.currentXBucket, context.currentYBucket);
-            }
+            // (and, for a netrender, the bucket's data channels: the host does both, in this order)
+            hiderHost().commitBucket({left, top, width, height, fbPixels, context.currentXBucket, context.currentYBucket});
 
             context.currentXBucket++;
             if (context.currentXBucket == hiderFrameValue().xBuckets) {

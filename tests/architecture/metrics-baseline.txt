@@ -92,11 +92,13 @@
 #   96cd472d  2026-12-16  spec 042, deferred lighting                      +3  = 501
 #   03352d2a  2026-12-17  the raytrace hider's filter support              +2  = 503
 # archcheck's own figure on the starting tree confirmed 503 references and 68 members.
+# Spec 064 phase 2 (the hider host: work, commit, the -P:N send and the ray flags go through hiderHost(), CRenderer::CJob is gone): the hiders no longer name
+# CRenderer::dispatchJob, commit, netClient, sendBucketDataChannels or raytracingFlags: Hiders 78 -> 58 references and 23 -> 17 members, TOTAL the same, as archcheck reported.
 
 Geometry            0     0
-Hiders            78     23
+Hiders            58     17
 Infra               0     0
 SceneInterface      0     0
 Shading             0     0
 Texturing           0     0
-TOTAL             78     23
+TOTAL             58     17

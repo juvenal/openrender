@@ -223,3 +223,84 @@ Peak resident set of `timing-deep` (the baseline for Phase 5's buffered deep til
 - `ctest -L architecture` on `build-base` (the starting tree): 55 of 55 passed.
 - Staged: this file, `research.md` (the B-6 evidence line in R3), `oracle/`, `tools/`, `tests/hider_host/fixtures/`.
 - Next: Phase 2 (`tasks.md` T030 to T048: the host, clusters F, G and W), after the maintainer answers T025.
+
+## T025 answers (the maintainer, relayed by the coordinator after commit 4444c7c4, draft PR #529)
+
+The T025 lists above were **approved as given**, and the five findings were approved:
+
+1. **T069** (the five `OrTransportFilm` aggregate-initialiser test edits) is **dropped**. `FilmDouble::table()` stays as it is unless a Phase 3 test needs the new members through the double; if one does, that diff is shown first.
+2. **`netbucket-tsm.rib`** (a per-bucket TSM channel) is the vehicle for B-6, in place of the plan's irradiance-cache scene.
+3. A **Linux copy of `net-reyes.bin`** is recorded at the Phase 2 gate (the same `tools/net_record.cpp` method, on the Linux validation host).
+4. The timing base is **re-measured only if a gate lands inside the recorded spreads** (the base was measured under load, see T022).
+5. There is **no z-buffer AOV scene** (the z-buffer hider cannot output arbitrary output variables).
+
+Phase 2 starts when #529's `master-gate` is green. Master moved after the starting tree (#503 `279e7533`, #504 `f7807e2e`, `kRendererServicesVersion` 2.10.1); a read of `git diff HEAD...origin/master` shows changes in `src/libshader/shading/rendererServices.h`, `src/ri/render/rendererShadingServices.cpp` and the shading-contract tests only, none under `src/ri/hiders/`, `src/ri/transport/` or `tests/architecture/`. Assessment: it does not conflict with or change 064's files; the Phase 1 records (taken on `8ea3b92b`) stay valid for the branch as it is. **If master is merged into the branch, the byte-oracle base records (B-2) must be re-taken on the merged tree first**, because #504 changes how a smaller stored value is copied for the shading builtins and may move some image or file.
+
+## Phase 2: the host (work, commit, the -P:N send and ray flags)
+
+### Red run (T035)
+
+The 11 `HiderHost_*` tests (`tests/hider_host/`, label `hider_host`) were written first and built against the starting tree's sources (no `hiderHost.h`):
+
+- `cmake --build build --target test_hider_host_{default,lifetime,replay,net,rayflags,drives}` (6 executables, `-k`): all six fail to compile, 12 translation units, every error the same line: `tests/hider_host/hostDouble.h:36:10: fatal error: 'hiderHost.h' file not found`.
+- `ctest -L '^hider_host$'`: `11 tests` registered, `0% tests passed, 11 tests failed out of 11`, every one `(Not Run)` (no executable): `HiderHost_Default`, `_Lifetime`, `_WorkEquivalence`, `_CommitOrder`, `_NetCommitSequence`, `_RayFlags`, `_Drives_reyes`, `_Drives_zbuffer`, `_Drives_raytrace`, `_Drives_photon`, `_NoCoreReach`.
+
+### Green run of the new tests, first pass (T036 to T043)
+
+With `hiderHost.{h,cpp}` and `render/rendererHost.{h,cpp}` added, `CJob` removed from `renderer.h` and the dispatchers, the three hiders and the core ported, `ribRender`, `ribRender_static`, `ribVector` and `ribVector_static` build (T043, before any existing double was touched; `-Werror`, no warning). `ctest -L '^hider_host$' -j4`: 11 of 11 pass after two corrections of the NEW tests (no existing test, threshold or reference touched):
+
+1. `HiderHost_Lifetime` timed out (300 s): its hider's loop asked for work and never reported the bucket it had finished, so the dispatcher, which starts its search at the context's `currentXBucket`, handed the same bucket out forever. The hider now steps past the bucket as the raytrace hider and the three existing doubles do.
+2. `HiderHost_NetCommitSequence` differed from `fixtures/net-reyes.bin` in the last byte (offset 33709) of 33710. That byte is the second word of the server's `NET_NACK` message that ends the frame's channel exchange. See "Found, not fixed" below (GitHub #534, still open): `sendBucketDataChannels` and `sendFrameDataChannels` send `T32 buffer[2]` with `buffer[1]` never assigned on that path, so the word is stack content. The starting tree's three recordings agreed by chance of the frame layout; the host's call adds a frame, which changed the garbage from 1 to 0. The test now skips those two unspecified words (the two `NET_NACK` second words) and compares every other byte and the whole structure.
+
+### Found, not fixed
+
+- **The second word of `NET_NACK` is uninitialised on the wire (GitHub #534, still open)** (`src/ri/render/remoteChannel.cpp`, `sendBucketDataChannels` end-of-channels reply and `sendFrameDataChannels` end-of-frame reply: `buffer[0] = NET_NACK; rcSend(..., 2 * sizeof(T32))` with `buffer[1]` unset on that path). The client ignores the word, so nothing misbehaves, but the bytes a server sends are not a function of the frame. Out of this spec's scope: GitHub #534, still open; the word would be assigned there, which would change the bytes of `net-reyes.bin` (to be re-recorded then).
+
+### Allowlist and the work paths (T037 to T048)
+
+- **One deviation from the task text (T037):** `renderer.h` forward-declares `struct SHiderWorkUnit;` instead of including `hiders/hiderHost.h` (the core headers are included from directories where `hiders/` is not on the path; the forward declaration is enough for the `SHiderWorkUnit &` parameters). The sources that use the type include `hiderHost.h` (`hider.h` carries it for the hiders and the doubles; `rendererJobs.cpp`, `rendererHost.cpp`).
+- **CJob is gone**: `CRenderer::CJob` and its enumerators (`NETWORK_BUCKET`, `NETWORK_PHOTON_BUNDLE`, never produced) are deleted; `dispatchJob`, `dispatchReyes`, `dispatchPhoton` take `SHiderWorkUnit &`, bodies and locks unchanged (a rename of `type` to `kind`, `BUCKET` to `Bucket`, `TERMINATE` to `End`, `PHOTON_BUNDLE` to `PhotonBundle`).
+- **The default film** (outside a frame) is all zero, as the contract says (`const OrTransportFilm defaultFilm = {}`).
+- **T043**: `cmake --build build --target ribRender ribRender_static ribVector ribVector_static -j4` built the core, the host and the three hiders with `-Werror` and no warning before any double was edited (after one include fix, `attributes.h` in `rendererHost.cpp`).
+- **T044 to T046 (existing tests edited, approved by the maintainer as shown)**: `tests/unit/registry/hider_double.cpp`, `tests/unit/hider_frame/frame_double.cpp` and `tests/lights/test_bound_emission_outside_shading.cpp`: 9 insertions, 12 deletions in all; each removes `CRenderer::CJob job;` and reads `const SHiderWorkUnit job = hiderHost().nextWork(context.thread);` with `job.kind == SHiderWorkUnit::End` and `SHiderWorkUnit::Bucket` in place of `CRenderer::dispatchJob(...)`, `job.type == TERMINATE` and `BUCKET`. Nothing else in the three files changed.
+- **T047**: `tests/architecture/allowlist.txt` DB-011 49 to 38 (the 11 lines named in T012: `photon.cpp` `dispatchJob` and `raytracingFlags`; `raytracer.cpp` `dispatchJob`, `commit`, `netClient`, `sendBucketDataChannels`, `raytracingFlags`; `reyes.cpp` `dispatchJob`, `commit`, `netClient`, `sendBucketDataChannels`); header count `(38)`; nothing added. archcheck on macOS reports `ALLOWED DB-011 x 38`, `METRIC Hiders refs 58 (was 78) distinct 17 (was 23)`, `TOTAL refs 58 distinct 17` (the `metrics-baseline.txt` rows and a comment follow it); on the Linux validation host `ALLOWED DB-011 x 38`, Hiders and TOTAL 58 and 17 against the same baseline, `RESULT PASS violations=0 stale=0 badid=0`.
+
+### Green (T048), macOS
+
+Full build `cmake --build build --config Release -j4`: exit 0, no compiler warning (the linker's duplicate-library notes are the starting tree's).
+
+| label | tests | result |
+|---|---|---|
+| `hider_host` | 11 | 11 passed (1.07 s) |
+| `registry` | 24 | all passed (the edited `hider_double.cpp`) |
+| `hider_frame` | 3 | all passed (the edited `frame_double.cpp`) |
+| `light_service` | 201 | all passed (the edited `test_bound_emission_outside_shading.cpp`) |
+| `shading_contract` | 115 | all passed |
+| `machine_interface` | 66 | all passed |
+| `architecture` | 55 | all passed (allowlist 38, new metrics baseline) |
+
+(`ctest -N -L` counted each label first; none matched zero tests.) Linux validation host, the same tree synced (`sync_linux.sh`, manifest verified), built incrementally at `-j4`: `hider_host` 11 of 11 (with the Linux copy of the net bytes, below), `architecture` 55 of 55.
+
+### The Linux copy of net-reyes.bin
+
+`tests/hider_host/fixtures/net-reyes-linux.{bin,txt}`: recorded on the Linux validation host from the STARTING tree (`openrender-064-base`, `tools/net_record.cpp` compiled there as one extra executable of that scratch tree, run three times under `cpujob`): 33710 bytes, byte-identical over three runs, sha256 `1747c094ea19918af8a6c0ae9f140b12b0e79cf44ebb6712ba4deb624e1f5ebc`; the structure text equals macOS's (`cmp`), the bytes differ from macOS's from offset 541 (the floats). `HiderHost_NetCommitSequence` takes it on `__linux__` and passes there.
+
+### The byte oracle against the Phase 1 base (T049)
+
+`tools/oracle.py --build build --check base --jobs 2` (the full cases, which contain the filtered subsets T049 names; the `--filter` runs were not needed):
+
+| platform | case | renders | differing |
+|---|---|---|---|
+| macOS | t1 | 1375 | 0 |
+| macOS | t4 | 107 | 0 |
+| macOS | p2 | 7 | 0 (the `-P:2` bucket-data scene included) |
+| Linux validation host | t1 | 1375 | 0 |
+| Linux validation host | t4 | 106 | 0 |
+| Linux validation host | p2 | 7 | 0 |
+
+### Mutation evidence (T050), each undone and the library rebuilt
+
+(a) `reyes.cpp`'s `hiderHost().nextWork(...)` replaced by `CRenderer::dispatchJob(context.thread, job)`: `Architecture_DomainBoundaries` FAILS: `VIOLATION link src/ri/hiders/reyes.cpp -> _ZN9CRenderer11dispatchJobE (CRenderer::dispatchJob) [Hiders -> Core]`, `RESULT FAIL violations=1`, `ALLOWED DB-011 x 38`.
+(b) the core host's `commitBucket` made to skip the channel send (`if (false && CRenderer::netClient != INVALID_SOCKET)`): `HiderHost_NetCommitSequence` FAILS (the client never receives the bucket channel exchange; the test's `alarm(120)` ends it: `SIGALRM`, 120.36 s).
+(c) `requirePrimaryVisibleRays()` made to do nothing: `HiderHost_RayFlags` FAILS (frame 2, raytrace, and frame 3, photon: `raytracingFlags=3712` against the starting tree's 3776, and the bit after the constructor missing), and the raytrace oracle scenes differ: `--check base --case t1 --filter raytrace --sample 60`: 51 of 60 renders differ (for example `teapot-matte-raytrace.tif`, `transmission-dest-past-end-raytrace.tif`, `direct-arealight-raytrace-{rslo,slo}.tif`).
+After each undo `git diff` of the tree is empty (the staged state); the final `ribRender` rebuild passed.

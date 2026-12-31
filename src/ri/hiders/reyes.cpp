@@ -30,6 +30,7 @@
 #include "common/memory.h"
 #include "motion.h"
 #include "hiderFrameValue.h"
+#include "hiderHost.h"
 #include "reyes.h"
 #include "reyesLensBounds.h"
 #include "state/frameParams.h"
@@ -317,7 +318,7 @@ CReyes::~CReyes() {
 // Return Value			:	-
 // Comments				:
 void CReyes::renderingLoop() {
-    CRenderer::CJob job;
+    SHiderWorkUnit job;
     const openrender::FrameParams &fp = openrender::frameParams();
 
 #define computeExtends                                                                                         \
@@ -346,16 +347,16 @@ void CReyes::renderingLoop() {
     while (TRUE) {
 
         // Get the job from the renderer
-        CRenderer::dispatchJob(context.thread, job);
+        job = hiderHost().nextWork(context.thread);
 
         // Process the job
-        if (job.type == CRenderer::CJob::TERMINATE) {
+        if (job.kind == SHiderWorkUnit::End) {
 
             // End the context, cleanup of incomplete buckets
             // is in the destructor
             break;
         }
-        else if (job.type == CRenderer::CJob::BUCKET) {
+        else if (job.kind == SHiderWorkUnit::Bucket) {
             const int x = job.xBucket;
             const int y = job.yBucket;
 
@@ -561,12 +562,8 @@ void CReyes::render() {
     }
 
     // Flush the data to the out devices
-    CRenderer::commit(bucketPixelLeft, bucketPixelTop, bucketPixelWidth, bucketPixelHeight, pixelBuffer);
-
-    // Send bucket data if we're a netrender
-    if (CRenderer::netClient != INVALID_SOCKET) {
-        CRenderer::sendBucketDataChannels(context.currentXBucket, context.currentYBucket);
-    }
+    // (and, for a netrender, the bucket's data channels: the host does both, in this order)
+    hiderHost().commitBucket({bucketPixelLeft, bucketPixelTop, bucketPixelWidth, bucketPixelHeight, pixelBuffer, context.currentXBucket, context.currentYBucket});
 
     // Restore the memory
     memEnd(context.threadMemory);
