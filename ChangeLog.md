@@ -123,6 +123,10 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   used to undo the outer one's state: a `.rslo` shader crashed the renderer and a `.slo` shader ended the outer loop
   after one pass with wrong values. One limit remains: a `gather()` takes its sample count from the first point of the
   batch, so inside a branch that point does not take it can run no samples (#536, #541).
+- An element of an array, such as `fa[0]`, can now be a channel of `texture3d()`, `bake3d()`, `occlusion()` or
+  `indirectdiffuse()` in an RSL 1 shader. It used to fail to compile. When a uniform array receives such an output,
+  `oshader` makes it varying and warns. This also stops a `.rslo` crash in a shader that wrote to such an array before
+  the call. No shipped shader is affected (#512).
 
 ## [1.4.15] - 2026-12-25
 
