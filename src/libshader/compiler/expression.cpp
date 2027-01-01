@@ -1220,7 +1220,7 @@ namespace {
             }
 
             void end(FILE *out) {
-                if (element == nullptr)
+                if (element == nullptr || input)
                     return;
                 CExpression *store = new CArrayAssignmentExpression(element->array, new CTerminalExpression(index), new CTerminalExpression(temp));
                 store->getCode(out, nullptr);
@@ -1240,6 +1240,7 @@ namespace {
             CArrayExpression *element = nullptr;
             CVariable *index = nullptr;
             CVariable *temp = nullptr;
+            bool input = false; // the register is only read by the callee: nothing goes back into the element (GitHub #512)
     };
 
     // The operand of an output position that is such an element: no "Identifier expected" warning for it
@@ -1282,6 +1283,96 @@ namespace {
         private:
             std::vector<CElementActual> elements;
     };
+
+    // GitHub #512: the values of the parameter list of texture3d(), bake3d(), occlusion() and indirectdiffuse() that are elements of an array. A value is an option's
+    // (the names the engine binds in CTexture3dLookup and COcclusionLookup, which take a varying or a uniform value) or a channel's (any other name: the engine reads
+    // or writes it for every point, so it must be varying). bake3d() reads its channels, the others write them.
+    enum ListChannels { LIST_NONE, LIST_READ, LIST_WRITTEN };
+
+    ListChannels listChannels(const char *builtin) {
+        if (strcmp(builtin, "bake3d") == 0)
+            return LIST_READ;
+        if (strcmp(builtin, "texture3d") == 0 || strcmp(builtin, "occlusion") == 0 || strcmp(builtin, "indirectdiffuse") == 0)
+            return LIST_WRITTEN;
+        return LIST_NONE;
+    }
+
+    // The index of the first item of the `!` list among the arguments of a prototype, -1 when it has none
+    int listStart(const char *prototype) {
+        const char *equals = strchr(prototype, '=');
+        if (equals == nullptr)
+            return -1;
+        int n = 0;
+        for (const char *c = equals + 1; *c != '\0'; ++c, ++n) {
+            if (*c == '!')
+                return n;
+        }
+        return -1;
+    }
+
+    // `name` is the (quoted) constant that names a value of the list; a name that is not a constant is a channel
+    bool listOptionName(const char *builtin, const CExpression *name) {
+        const CConstantTerminalExpression *constant = dynamic_cast<const CConstantTerminalExpression *>(name);
+        if (constant == nullptr)
+            return false;
+        std::string n = constant->constant;
+        if (n.size() >= 2 && n.front() == '"')
+            n = n.substr(1, n.size() - 2);
+        static const char *const cloudOptions[] = {"coordsystem", "interpolate", "radius", "radiusscale", nullptr};
+        static const char *const occlusionOptions[] = {"coordsystem", "maxdist",  "coneangle", "samplebase",    "label",         "bias",         "maxerror", "pointbased",
+                                                       "environmentmap", "filename", "maxpixeldist", "maxsolidangle", "environmentcolor", "maxBrightness", "handle", "filemode", nullptr};
+        const bool cloud = strcmp(builtin, "texture3d") == 0 || strcmp(builtin, "bake3d") == 0;
+        for (const char *const *option = cloud ? cloudOptions : occlusionOptions; *option != nullptr; ++option) {
+            if (n == *option)
+                return true;
+        }
+        return false;
+    }
+
+    // At the parse of the call: an element of a uniform array that receives a channel makes the array varying, with a warning, as a gather() output does
+    void checkListChannelOutputs(const char *builtin, const char *prototype, CList<CExpression *> *p) {
+        if (listChannels(builtin) != LIST_WRITTEN)
+            return;
+        const int start = listStart(prototype);
+        if (start < 0)
+            return;
+        std::vector<const CVariable *> warned; // one warning per array and call
+        for (int i = start + 1; i < p->numItems; i += 2) {
+            CArrayExpression *element = dynamic_cast<CArrayExpression *>(p->array[i]);
+            if (element == nullptr || !(element->array->type & SLC_UNIFORM) || listOptionName(builtin, p->array[i - 1]))
+                continue;
+            if (std::find(warned.begin(), warned.end(), element->array) == warned.end()) {
+                rslo->warning("%s() makes the uniform array \"%s\" varying: its elements are written for every shading point\n", builtin, element->array->symbolName);
+                warned.push_back(element->array);
+            }
+            element->array->type &= ~SLC_UNIFORM;
+        }
+    }
+
+    // At the code of the call: the elements among the values of the list go through a varying register (a channel; an option keeps the element's uniformity, and a
+    // uniform option value is left to the code that compiled it before). The register of a written channel goes back into the element after the call, with the index
+    // evaluated once; the others are only loaded. The operand becomes the register, as for an `output` operand.
+    void bindListElements(FILE *out, const char *builtin, int plStart, int n, CExpression **expressions, std::vector<CElementActual> &elements,
+                          std::vector<CExpression *> &operands) {
+        const ListChannels channels = listChannels(builtin);
+        if (channels == LIST_NONE)
+            return;
+        for (int i = plStart + 1; i < n; i += 2) {
+            CArrayExpression *e = dynamic_cast<CArrayExpression *>(expressions[i]);
+            if (e == nullptr)
+                continue;
+            const bool option = listOptionName(builtin, expressions[i - 1]);
+            if (option && (e->type & SLC_UNIFORM))
+                continue;
+            CElementActual element;
+            if (!element.begin(out, expressions[i], !option))
+                continue;
+            element.input = option || channels == LIST_READ;
+            expressions[i] = new CTerminalExpression(element.temp);
+            operands.push_back(expressions[i]);
+            elements.push_back(element);
+        }
+    }
 
 } // namespace
 
@@ -1599,6 +1690,7 @@ CBuiltinExpression::CBuiltinExpression(CFunctionPrototype *f, CList<CExpression 
     CExpression *cEx;
 
     checkBuiltinArrayArguments(f->symbolName, f->prototype, p);
+    checkListChannelOutputs(f->symbolName, f->prototype, p); // GitHub #512
 
     replacementPrototype = nullptr;
 
@@ -1981,6 +2073,8 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
     }
 
+    bindListElements(out, function->symbolName, plStart, nParameters, expressions, elements, elementOperands); // GitHub #512
+
     for (i = 0; i < nParameters; i++) {
         int dt = type;
 
@@ -2222,6 +2316,13 @@ CArrayAssignmentExpression::~CArrayAssignmentExpression() {
 void CArrayAssignmentExpression::getCode(FILE *out, CVariable *dest) {
     const char *opcode = nullptr;
 
+    // GitHub #512: the array became varying after this store was read (a channel of texture3d() and the like): store with a varying index and value
+    if ((type & SLC_UNIFORM) && !(first->type & SLC_UNIFORM)) {
+        type &= ~SLC_UNIFORM;
+        index = getConversion(SLC_FLOAT, index);
+        second = getConversion(first->type & SLC_TYPE_MASK, second);
+    }
+
     lock(opi, index); // Get float index
     lock(op, second); // Get the second code
 
@@ -2400,6 +2501,8 @@ void CArrayMove::getCode(FILE *out, CVariable *dest) {
     CExpression *cExpression;
     char tmp[32];
     const char *opcode = nullptr;
+
+    type = first->type & (~SLC_ARRAY); // GitHub #512: the array may have become varying since the ctor (a channel of texture3d() and the like): the indices follow it
 
     if (dest != nullptr) {
         rslo->error("Nested array assignments are not supported yet\n");
