@@ -47,14 +47,45 @@ namespace hhtest {
     CPoison::CPoison(unsigned clusters) : clusters_(clusters) {}
 
     CPoison::~CPoison() {
+        layoutEnd();
         if (createOn_)
             createEnd();
         if (loopOn_)
             loopEnd();
     }
 
+    void CPoison::layoutBegin() {
+        if (layoutOn_)
+            return;
+        layoutOn_ = true;
+        savedLayout_ = {CRenderer::numExtraChannels, CRenderer::numExtraCompChannels, CRenderer::numExtraNonCompChannels, CRenderer::sampleOrder,
+                        CRenderer::compChannelOrder, CRenderer::nonCompChannelOrder,          CRenderer::sampleDefaults};
+        CRenderer::numExtraChannels = 0;
+        CRenderer::numExtraCompChannels = 0;
+        CRenderer::numExtraNonCompChannels = 0;
+        CRenderer::sampleOrder = nullptr;
+        CRenderer::compChannelOrder = nullptr;
+        CRenderer::nonCompChannelOrder = nullptr;
+        CRenderer::sampleDefaults = nullptr;
+    }
+
+    void CPoison::layoutEnd() {
+        if (!layoutOn_)
+            return;
+        layoutOn_ = false;
+        CRenderer::numExtraChannels = savedLayout_.numExtraChannels;
+        CRenderer::numExtraCompChannels = savedLayout_.numExtraCompChannels;
+        CRenderer::numExtraNonCompChannels = savedLayout_.numExtraNonCompChannels;
+        CRenderer::sampleOrder = savedLayout_.sampleOrder;
+        CRenderer::compChannelOrder = savedLayout_.compChannelOrder;
+        CRenderer::nonCompChannelOrder = savedLayout_.nonCompChannelOrder;
+        CRenderer::sampleDefaults = savedLayout_.sampleDefaults;
+    }
+
     void CPoison::createBegin() {
         createOn_ = true;
+        if (clusters_ & kD)
+            layoutBegin();
         if (clusters_ & kW) {
             savedFlags_ = CRenderer::raytracingFlags;
             CRenderer::raytracingFlags = kPoisonFlags;
@@ -63,6 +94,8 @@ namespace hhtest {
 
     void CPoison::createEnd() {
         createOn_ = false;
+        if (clusters_ & kD)
+            layoutEnd();
         if (clusters_ & kW) {
             if (CRenderer::raytracingFlags != kPoisonFlags)
                 reached_.push_back("raytracingFlags (written)");
@@ -72,6 +105,8 @@ namespace hhtest {
 
     void CPoison::loopBegin() {
         loopOn_ = true;
+        if (clusters_ & kD)
+            layoutBegin();
         if (clusters_ & kF) {
             savedDispatch_ = CRenderer::dispatchJob;
             savedRendered_ = static_cast<int>(CRenderer::numRenderedBuckets);
@@ -86,6 +121,8 @@ namespace hhtest {
 
     void CPoison::loopEnd() {
         loopOn_ = false;
+        if (clusters_ & kD)
+            layoutEnd();
         if (clusters_ & kF) {
             if (trapCalls != 0)
                 reached_.push_back("dispatchJob (called)");
@@ -104,8 +141,20 @@ namespace hhtest {
 
     // ---- CScriptedHost -------------------------------------------------------------------------------------------
 
+    namespace {
+        // A filter function that is never null: the continuous-mode box
+        float doubleFilterFunction(float, float, float, float) {
+            return 1.0f;
+        }
+    } // namespace
+
     CScriptedHost::CScriptedHost() {
-        film = {sizeof(OrTransportFilm), this, nullptr}; // a film the default is not equal to
+        layout = {};
+        layout.structSize = sizeof(OrFilmLayout);
+        filterData = {};
+        filterData.structSize = sizeof(OrFilmFilter);
+        filterData.function = doubleFilterFunction;
+        film = {sizeof(OrTransportFilm), this, nullptr, &layout, &filterData, nullptr}; // a film the default is not equal to
     }
 
     SHiderWorkUnit CScriptedHost::nextWork(int) {
@@ -151,9 +200,27 @@ namespace hhtest {
     // ---- CRecordingHost ------------------------------------------------------------------------------------------
 
     SHiderWorkUnit CRecordingHost::nextWork(int thread) {
+        std::function<void()> first, last;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!started_) {
+                started_ = true;
+                first = onFirstWork;
+            }
+        }
+        if (first)
+            first();
         const SHiderWorkUnit unit = inner_.nextWork(thread);
-        std::lock_guard<std::mutex> lock(mutex_);
-        work.push_back({thread, unit});
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            work.push_back({thread, unit});
+            if (unit.kind == SHiderWorkUnit::End && !ended_) {
+                ended_ = true;
+                last = onEnd;
+            }
+        }
+        if (last)
+            last();
         return unit;
     }
 
@@ -218,7 +285,12 @@ namespace hhtest {
                 if (w.mode == SWrapSetup::Record) {
                     if (w.recorder == nullptr) // one for the session: a frame after the first goes on recording
                         w.recorder = new CRecordingHost(*previousHost);
-                    installHiderHostForTest(w.recorder, previousFilm);
+                    const OrTransportFilm *film = w.makeFilm ? w.makeFilm(*previousFilm) : previousFilm;
+                    installHiderHostForTest(w.recorder, film);
+                    if (w.poison != nullptr) {
+                        w.recorder->onFirstWork = []() { theSetup.poison->loopBegin(); };
+                        w.recorder->onEnd = []() { theSetup.poison->loopEnd(); };
+                    }
                 }
                 else if (w.scripted != nullptr) {
                     installHiderHostForTest(w.scripted, &w.scripted->film);
@@ -230,10 +302,10 @@ namespace hhtest {
             }
 
             w.flagsBeforeCreate.push_back(CRenderer::raytracingFlags);
-            if (w.mode == SWrapSetup::Script && w.poison != nullptr)
+            if (w.mode != SWrapSetup::Pass && w.poison != nullptr)
                 w.poison->createBegin();
             OrHiderInstance *instance = real->create(info);
-            if (w.mode == SWrapSetup::Script && w.poison != nullptr)
+            if (w.mode != SWrapSetup::Pass && w.poison != nullptr)
                 w.poison->createEnd();
             w.flagsAfterCreate.push_back(CRenderer::raytracingFlags);
 

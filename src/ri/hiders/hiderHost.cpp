@@ -30,8 +30,16 @@ namespace {
 
     NullHiderHost nullHost;
 
-    // The film of no frame: every member zero (Phase 3 adds the default layout and filter it points at)
-    const OrTransportFilm defaultFilm = {};
+    // The film of no frame: every member zero but the two descriptions it points at. The layout has no extra channel (every count 0, every array
+    // null) and the filter a function that is never null (a defined one, answering 0), so a reader in libRIBVector, which has no renderer core,
+    // composites a pixel with no extra channels and reads no array
+    float defaultFilterFunction(float, float, float, float) {
+        return 0.0f;
+    }
+
+    const OrFilmLayout defaultLayout = {sizeof(OrFilmLayout), 0, 0, 0, nullptr, nullptr, nullptr, nullptr};
+    const OrFilmFilter defaultFilter = {sizeof(OrFilmFilter), 0.0f, 0.0f, 0, nullptr, defaultFilterFunction};
+    const OrTransportFilm defaultFilm = {sizeof(OrTransportFilm), nullptr, nullptr, &defaultLayout, &defaultFilter, nullptr};
 
 } // namespace
 

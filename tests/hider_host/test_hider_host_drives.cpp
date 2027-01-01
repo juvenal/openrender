@@ -11,9 +11,16 @@
  *   the frame has, and requests the primary-visible rays from its constructor where it did before (raytrace and photon).
  *
  *   NoCoreReach runs the same four with the CRenderer statics of the clusters moved so far poisoned (research R12; the set grows with the
- *   phases, Phase 2: F work and commit, G send, W ray flags): the dispatcher answers nothing and counts a call, the client socket is a closed
- *   descriptor, the ray flags are a value that a write would change. A hider that still reaches the core for any of them leaves a call
- *   counted, a value moved, a bucket committed to the core, or ends the process on the closed socket.
+ *   phases, Phase 2: F work and commit, G send, W ray flags; Phase 3 adds D, the film's layout): the dispatcher answers nothing and counts a
+ *   call, the client socket is a closed descriptor, the ray flags are a value that a write would change, the layout statics say "no extra
+ *   channels". The scripted double's film holds a null-array layout with every count zero, so each hider composites a pixel with no extra
+ *   channels and reads no array. A hider that still reaches the core for any of them leaves a call counted, a value moved, a bucket committed to
+ *   the core, or ends the process on the closed socket.
+ *
+ *   Phase 3 also gives the Drives tests the layout cases (layoutCases): on an AOV frame, rendered through a recording host that forwards to the core,
+ *   the film the hider reads is the double's. The images of a frame whose film is a copy of the core's layout and whose statics are poisoned equal
+ *   the unpoisoned frame's; a film that says the second non-composited channel has no samples leaves that image at its defaults and changes no
+ *   other. The two hiders that can output AOVs (reyes and raytrace) run both cases; zbuffer and photon have no AOV frame.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -25,7 +32,9 @@
  */
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <string>
+#include <vector>
 
 #include "attributes.h"
 #include "hostDouble.h"
@@ -36,8 +45,8 @@ using namespace regtest;
 
 namespace {
 
-    // The clusters this phase moved (data-model.md "The 23 names")
-    const unsigned kPhase2Poison = hhtest::kF | hhtest::kG | hhtest::kW;
+    // The clusters moved so far (data-model.md "The 23 names"): Phase 2 moved F, G and W, Phase 3 adds D (the film's layout)
+    const unsigned kPoisonSoFar = hhtest::kF | hhtest::kG | hhtest::kW | hhtest::kD;
 
     std::string sceneFor(hhtest::EReal real) {
         const std::string name = hhtest::wrappedName(real);
@@ -124,6 +133,93 @@ namespace {
         hhtest::resetSetup();
     }
 
+    // ---- the layout cases ----------------------------------------------------------------------------------------
+
+    // A film whose layout is the test's own copy of the core's (built in the wrapper's create, when the statics are set), optionally with the second
+    // non-composited channel given no samples (its image then stays at the defaults)
+    struct SFilmCopy {
+            std::vector<int> sampleOrder, compOrder, nonCompOrder;
+            std::vector<float> defaults;
+            OrFilmLayout layout = {};
+            OrTransportFilm film = {};
+
+            template <typename T>
+            static const T *dataOf(const std::vector<T> &v) {
+                return v.empty() ? nullptr : v.data();
+            }
+
+            const OrTransportFilm *build(const OrTransportFilm &core, bool blankSecond) {
+                sampleOrder.assign(CRenderer::sampleOrder, CRenderer::sampleOrder + 2 * CRenderer::numExtraChannels);
+                compOrder.assign(CRenderer::compChannelOrder, CRenderer::compChannelOrder + 4 * CRenderer::numExtraCompChannels);
+                nonCompOrder.assign(CRenderer::nonCompChannelOrder, CRenderer::nonCompChannelOrder + 4 * CRenderer::numExtraNonCompChannels);
+                defaults.assign(CRenderer::sampleDefaults, CRenderer::sampleDefaults + CRenderer::numExtraSamples);
+                if (blankSecond && CRenderer::numExtraNonCompChannels >= 2)
+                    nonCompOrder[4 + 1] = 0; // entry 1's number of samples
+                layout = *core.layout;
+                layout.sampleOrder = dataOf(sampleOrder);
+                layout.compChannelOrder = dataOf(compOrder);
+                layout.nonCompChannelOrder = dataOf(nonCompOrder);
+                layout.sampleDefaults = dataOf(defaults);
+                film = core;
+                film.layout = &layout;
+                return &film;
+            }
+    };
+
+    // One AOV frame of `kind` (mixed or noncomp) on the hider; returns the bytes of its display files in order (rgba, then the AOVs)
+    std::vector<std::string> aovFrame(hhtest::EReal real, const char *kind, int numAovs, bool copyFilm, bool blank, bool poisonLayout) {
+        const char *what = hhtest::realName(real);
+        hhtest::resetSetup();
+        SFilmCopy copy;
+        hhtest::CPoison poison(hhtest::kD);
+        hhtest::setup().mode = hhtest::SWrapSetup::Record;
+        if (copyFilm)
+            hhtest::setup().makeFilm = [&copy, blank](const OrTransportFilm &core) { return copy.build(core, blank); };
+        if (poisonLayout)
+            hhtest::setup().poison = &poison;
+
+        const std::string base = std::string("aov-") + kind + "-" + what;
+        const std::string rib = hhtest::wrapScene(hhtest::readText(std::string(HH_SCENES) + "/" + base + ".rib"), real);
+        REG_CHECK_MSG(!rib.empty(), "[%s layout %s] the scene is missing", what, kind);
+        const SSession s = renderRib(rib, "hh_layout_" + base + (copyFilm ? (blank ? "_blank" : "_copy") : "_core") + ".rib");
+        REG_CHECK_MSG(s.frames.errors() == 0, "[%s layout %s] errors:\n%s", what, kind, s.frames.text().c_str());
+        REG_CHECK_MSG(hhtest::setup().created == 1 && hhtest::setup().destroyed == 1, "[%s layout %s] the hider was not built once", what, kind);
+
+        std::vector<std::string> files;
+        files.push_back(hhtest::readText(base + ".tif"));
+        for (int i = 0; i < numAovs; i++)
+            files.push_back(hhtest::readText(base + "-" + std::to_string(i) + ".tif"));
+        for (size_t i = 0; i < files.size(); i++)
+            REG_CHECK_MSG(!files[i].empty(), "[%s layout %s] display file %zu is missing", what, kind, i);
+        hhtest::resetSetup();
+        return files;
+    }
+
+    void layoutCases(hhtest::EReal real) {
+        if (real != hhtest::kReyes && real != hhtest::kRaytrace)
+            return; // zbuffer and photon output no AOV: their case is the null-array layout of drive()
+        const char *what = hhtest::realName(real);
+
+        // the film is a copy of the core's and the statics say "no extra channels" while the hider works: the images are the core's own
+        const std::vector<std::string> reference = aovFrame(real, "mixed", 3, false, false, false);
+        const std::vector<std::string> viaFilm = aovFrame(real, "mixed", 3, true, false, true);
+        REG_CHECK_MSG(reference.size() == viaFilm.size(), "[%s layout] %zu files against %zu", what, reference.size(), viaFilm.size());
+        for (size_t i = 0; i < reference.size() && i < viaFilm.size(); i++)
+            REG_CHECK_MSG(reference[i] == viaFilm[i], "[%s layout] display file %zu differs when the hider reads the film and the statics are poisoned", what, i);
+        // the AOVs are not all the same image (the comparison above would be empty of meaning)
+        REG_CHECK_MSG(reference.size() == 4 && reference[2] != reference[3], "[%s layout] the two float AOVs are the same image", what);
+
+        // the film says the second non-composited channel has no samples: its image stays at the defaults, the colour and the first AOV do not change
+        const std::vector<std::string> plain = aovFrame(real, "noncomp", 2, false, false, false);
+        const std::vector<std::string> blanked = aovFrame(real, "noncomp", 2, true, true, false);
+        REG_CHECK_MSG(plain.size() == 3 && blanked.size() == 3, "[%s layout] %zu and %zu files", what, plain.size(), blanked.size());
+        if (plain.size() == 3 && blanked.size() == 3) {
+            REG_CHECK_MSG(plain[0] == blanked[0], "[%s layout] the colour image changed with a channel left blank", what);
+            REG_CHECK_MSG(plain[1] == blanked[1], "[%s layout] the first AOV changed with the second left blank", what);
+            REG_CHECK_MSG(plain[2] != blanked[2], "[%s layout] the second AOV is the same with no samples in the film: the hider did not read the film's count", what);
+        }
+    }
+
     hhtest::EReal parse(const char *name) {
         for (int i = 0; i < hhtest::kNumReal; i++)
             if (std::strcmp(name, hhtest::realName(static_cast<hhtest::EReal>(i))) == 0)
@@ -137,11 +233,12 @@ int main(int argc, char **argv) {
     const std::string mode = argc > 1 ? argv[1] : "";
     if (mode == "drives" && argc > 2 && parse(argv[2]) != hhtest::kNumReal) {
         drive(parse(argv[2]), 0);
+        layoutCases(parse(argv[2]));
         return finish((std::string("HiderHost_Drives_") + argv[2]).c_str());
     }
     if (mode == "noreach") {
         for (int i = 0; i < hhtest::kNumReal; i++)
-            drive(static_cast<hhtest::EReal>(i), kPhase2Poison);
+            drive(static_cast<hhtest::EReal>(i), kPoisonSoFar);
         return finish("HiderHost_NoCoreReach");
     }
     std::fprintf(stderr, "usage: test_hider_host_drives drives <reyes|zbuffer|raytrace|photon> | noreach\n");

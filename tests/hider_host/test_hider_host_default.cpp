@@ -5,8 +5,8 @@
  *
  * Description:
  *   Spec 064 (hider host interface): HiderHost_Default. Outside a frame hiderHost() and hiderFilm() answer something (never null), the
- *   default host answers End and does nothing for a commit or a ray-flag request, the default film is all zero, and the test seam installs
- *   a host and its film and puts the defaults back (a null argument installs the default, so the slots are never null).
+ *   default host answers End and does nothing for a commit or a ray-flag request, the default film holds nothing of a frame (zero but for its
+ *   default layout and filter), and the test seam installs a host and its film and puts the defaults back (a null argument installs the default, so the slots are never null).
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -46,10 +46,17 @@ int main() {
     REG_CHECK_MSG(static_cast<int>(CRenderer::numRenderedBuckets) == rendered, "the default host committed a bucket");
     REG_CHECK_MSG(pixel == 0, "the default host wrote the pixels");
 
-    // The default film is all zero
+    // The default film holds nothing of a frame: every member zero, but the two descriptions (a default layout and filter, both all zero, the filter with a
+    // function that is never null; HiderFilm_Default checks them in detail) and the structSize that says so
+    REG_CHECK(outsideFilm->layout != nullptr && outsideFilm->filter != nullptr);
+    OrTransportFilm rest = *outsideFilm;
+    REG_CHECK(rest.structSize == sizeof(OrTransportFilm));
+    rest.structSize = 0;
+    rest.layout = nullptr;
+    rest.filter = nullptr;
     OrTransportFilm zero;
     std::memset(&zero, 0, sizeof(zero));
-    REG_CHECK(std::memcmp(outsideFilm, &zero, sizeof(zero)) == 0);
+    REG_CHECK(std::memcmp(&rest, &zero, sizeof(zero)) == 0);
 
     // The test seam: a host and a film, then the defaults back
     hhtest::CScriptedHost scripted;

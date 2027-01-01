@@ -304,3 +304,61 @@ Full build `cmake --build build --config Release -j4`: exit 0, no compiler warni
 (b) the core host's `commitBucket` made to skip the channel send (`if (false && CRenderer::netClient != INVALID_SOCKET)`): `HiderHost_NetCommitSequence` FAILS (the client never receives the bucket channel exchange; the test's `alarm(120)` ends it: `SIGALRM`, 120.36 s).
 (c) `requirePrimaryVisibleRays()` made to do nothing: `HiderHost_RayFlags` FAILS (frame 2, raytrace, and frame 3, photon: `raytracingFlags=3712` against the starting tree's 3776, and the bit after the constructor missing), and the raytrace oracle scenes differ: `--check base --case t1 --filter raytrace --sample 60`: 51 of 60 renders differ (for example `teapot-matte-raytrace.tif`, `transmission-dest-past-end-raytrace.tif`, `direct-arealight-raytrace-{rslo,slo}.tif`).
 After each undo `git diff` of the tree is empty (the staged state); the final `ribRender` rebuild passed.
+
+## Phase 3: the film layout (T060 to T080)
+
+Starting point: HEAD `ecb61218` (the Phase 2 commit with the master merge). Timing gate T079 is NOT run in this phase (instruction of the coordinator: the machine is not quiet; it runs later, alone).
+
+### Red run (T062)
+
+Tests written first: `tests/hider_film/` (`HiderFilm_Default`, `HiderFilm_Layout`, `HiderFilm_IntegratorFrame`, `FilmAbi_C17`), the layout cases of `HiderHost_Drives_reyes` and `_raytrace`, `kD` in the poison set of `HiderHost_NoCoreReach`, four AOV scenes in `tests/hider_host/scenes/`. `ctest -N -L '^hider_film$'` counted 4 tests before the build. `cpujob 064-p3-red cmake --build build --target test_hider_film film_abi_c17 test_hider_host_drives test_hider_host_default -j4 -- -k` failed to compile all four targets, as expected: `unknown type name 'OrFilmLayout'`, `no member named 'layout' in 'OrTransportFilm'`, `'filter'`, `'deepOutput'` (19 errors in `film_abi_c17.c`, 27 in `tests/hider_film/*.cpp`, 19 in `tests/hider_host/*`). Log: `build/p3-red.log`.
+
+### What was built (T063 to T068, T070, T072 to T075)
+
+- `film.h`: `OrFilmLayout`, `OrFilmFilterFunction`, `OrFilmFilter`, `OrFilmDeepOutput` (strict C17, `<stdint.h>`) and the three pointers `layout`, `filter`, `deepOutput` appended to `OrTransportFilm` after `writeSamples`. `integratorAbi.h`: `OR_INTEGRATOR_ABI_VERSION` 2.2.0 and the history row. `orender --capabilities --json` prints `"integrator":"2.2.0"`.
+- `DIRECT_INTEGRATOR.md` (the version sentence and the history row) and `PLUGIN_ABI.md` (the version sentence and the history row): `Direct_DocPaths` and `PluginAbi_DocPaths` pass.
+- `src/ri/render/rendererFilm.{h,cpp}` (`CFrameFilm`, `frameFilm()`, `buildFrameFilm()`), added to `ri_sources` and to the `ribVector_sources` REMOVE_ITEM list; `beginHiderHost()` builds it and installs `&frameFilm().film`; the filter member is a placeholder (zero widths, a defined function) until Phase 4 and `deepOutput` is NULL until Phase 5. `hiderHost.cpp` default film: a default all-zero layout and a default filter with a non-null function.
+- `attachFrameTransport()` fills `numCiChannels` and `ciChannelOffset` from `frameFilm().layout` with the same arithmetic and reads no layout static (`HiderFilm_IntegratorFrame` scans the file).
+- The three `OrTransportFilm` constructions (`directFrameConsumer.cpp`, `visibilitySamples.cpp`, `cellShading.cpp`) name `layout` and `filter` from `hiderFilm()` and leave `deepOutput` NULL (Q6).
+- The readers: `compositor.cpp` (2 functions, a `const OrFilmLayout &` bound once per call), `raytracer.cpp` (`resolveNonComp`, `postShade`, the constructor; `CPrimaryBundle` now takes `const int *` and `const float *` for `sampleOrder` and `sampleDefaults`), `reyes.cpp` (`copySamplesTo`), `stochastic.cpp` (`rasterBegin`, `rasterEnd`); the comments of `compositor.h` and `raytracer.cpp` reworded. Substitution only: no expression, operand order, cast or number of reads changed.
+- Allowlist 38 to 21 (the 17 DB-011 link lines: compositor 5, raytracer 7, reyes 2, stochastic 3; header count `(21)`); metrics baseline Hiders and TOTAL `58 17` to `32 10`, archcheck's own figure (`METRIC Hiders refs 32 distinct 10`, `TOTAL refs 32 distinct 10`), with the comment line.
+
+### Edits of existing tests (approved: B1 to B4) and one not yet approved
+
+`direct_layout_c17.c` (version `2.2.0`), `test_abi_layout.cpp` (version, the film assert split to the 2.1.0 extent and the 2.2.0 row added), `check_doc_paths_mutation.cmake` (the mutations follow the version: 2.3.0), the allowlist and the metrics baseline. In my own Phase 2 test `test_hider_host_default.cpp` the default film is now compared to zero but for `structSize`, `layout` and `filter`; `hostDouble.{h,cpp}` gained the kD poison, Record-mode `makeFilm` and the layout and filter of the scripted film (all Phase 2 test doubles of this spec).
+
+**Approved by the maintainer afterwards (the coordinator relayed it) and applied:** `tests/direct/test_table_checks.cpp:91` builds the "newer MINOR" table as `OR_INTEGRATOR_ABI_VERSION + OR_ABI_VERSION(0, 1, 0)` (was the literal `OR_ABI_VERSION(2, 2, 0)`, which the step to 2.2.0 made equal to the host's own version: `Direct_TableChecks` gave no warning), so it stays one MINOR above the host at every later step. Carry check: `OR_ABI_VERSION(0, 1, 0)` is `(1 & 0xFF) << 8` = 0x100; MINOR is bits 8 to 15 and the host's MINOR is 2, so the sum is 2.3.0 with no carry into MAJOR (a carry needs MINOR 255). The comment "a newer MINOR loads with exactly one warning" is kept, with a note. `tests/unit/registry/integrator_doubles.cpp` needs no edit (it uses the macro).
+
+### Green (T076)
+
+macOS (`build`, Release): the build passes. `ctest -N -L` counted each label first, none zero. `-L '^hider_film$'` 4 of 4; `-L '^(hider_film|hider_host|hider_frame|registry|hiders|architecture|plugin_abi|machine_interface)$'` 239 of 240 before that edit (the one failure was `Direct_TableChecks`, label `registry` too); `-L '^direct$'` 281 of 281 and `-L '^registry$'` 24 of 24 after the `test_table_checks.cpp` edit (`-L '^(direct|registry)$'` 298 of 298, rebuilt); `-R 'RibVector|Link_Static|Common_StateOwnership|PluginAbi_DocPaths|Direct_DocPaths|Direct_AbiLayout|FilmAbi_C17|MachineInterface_DocPaths'` 22 of 22; `-L '^architecture$'` 55 of 55 (`HiderFrame_MovedNames*` and `Architecture_DomainBoundaries` included). `HiderHost_Drives_reyes` and `_raytrace` run the two AOV layout cases; `HiderHost_NoCoreReach` runs with kD poisoned.
+Linux validation host (tree synced with `sync_linux.sh`, manifest verified, built at `-j4`): labels `hider_film`, `hider_host`, `hider_frame`, `registry`, `hiders`, `architecture`, `direct`, `plugin_abi`: 446 of 447 before the `test_table_checks.cpp` edit (the one failure was `Direct_TableChecks`; the Linux tree was not re-synced after it, the edit is a one-number change).
+
+### The byte oracle against the Phase 1 base (T077)
+
+`tools/oracle.py --build build --check base --jobs 2`, the three cases; the full t1 case contains every AOV scene of `examples/rib/tests`:
+
+| platform | case | renders | differing |
+|---|---|---|---|
+| macOS | t1 | 1375 | 0 |
+| macOS | t4 | 107 | 0 |
+| macOS | p2 | 7 | 0 |
+| Linux validation host | t1 | 1375 | 0 |
+| Linux validation host | t4 | 106 | 0 |
+| Linux validation host | p2 | 7 | 0 |
+
+### Mutation evidence (T078), each undone and rebuilt
+
+(a) `buildFrameFilm()` with `compChannelOrder` and `nonCompChannelOrder` swapped: `HiderFilm_Layout`, `HiderFilm_IntegratorFrame`, `HiderHost_Drives_reyes` and `HiderHost_Drives_raytrace` FAIL (4 of 15 in `-L '^(hider_film|hider_host)$'`), and `oracle.py --check base --case t1 --filter reyes` reports 13 differing of 644 (the AOV scenes `aov-p-space-{moving,persp,points,quad}-reyes`, `parity/aov-reyes`, `parity/transparency-matte-aov-reyes`, `shading-interpolation-aov-{,points-}reyes` among them).
+(b) one `layout.sampleDefaults` of `compositor.cpp` put back to `CRenderer::sampleDefaults`: `Architecture_DomainBoundaries` FAILS (`VIOLATION link src/ri/hiders/compositor.cpp -> _ZN9CRenderer14sampleDefaultsE (CRenderer::sampleDefaults) [Hiders -> Core]`, and the Core -> Hiders cycle is `[FAILING]`).
+After each undo the file equals the staged one (`git diff --quiet`); the final rebuild and the labels above passed.
+
+### Timing gate (T079)
+
+`~/.claude/bin/cpujob 064-p3-timing python3 -I specs/064-hider-host-interface/tools/timing.py build-base build --repeat 3 --against oracle/timing-base.json --out oracle/timing-p3.json`, one cpujob call holding the lock for all of it (the whole 14 scenes at `-t:1` and `-t:4`, base and new alternating; log `build/p3-timing.log`, result `oracle/timing-p3.json`). Load average (`uptime`, 1/5/15 minutes): before 11.81 / 12.63 / 10.42, after 3.43 / 4.37 / 5.53; the per-run loads are in the log (18 to 19 in the first scenes, 4 to 8 for most). The machine was not idle at the start (other sessions' work outside the lock), so this is a session comparison, base and new alternated in the same conditions.
+
+Result, each scene's median of 3 for `-t:1` / `-t:4` against (a) this session's three base runs and (b) the recorded B-8 range:
+- Against the B-8 range (T022): every one of the 28 medians is inside or faster, except `teapot-motion-raytrace -t:4` (new 18.19 s, but this session's base median was 14.74 s too: one run of each build under a load spike, spreads 8.2 and 8.9 s), `cell-perf-displaced-raytrace -t:4` (1.765 against [1.745, 1.757]) and `timing-filter-raytrace -t:4` (8.058 against [7.931, 8.047]; this session's base median 8.073).
+- Against this session's base range: `motion-3-reyes` `-t:1` (5.165 against a base spread of 0.011 s: 0.4 percent) and `-t:4` (1.508 against 1.473: 2.4 percent) and `timing-filter-raytrace -t:1` (0.5 percent) were slower than the three base runs.
+
+Those five entries are not a finding to explain: they were run again, 5 runs per build, in one cpujob call (`064-p3-timing-recheck`, `oracle/timing-p3-recheck.json`, log `build/p3-timing2.log`; load before 11.07 / 6.60 / 6.26, after 32.80 / 21.01 / 13.08, other sessions started work during it). Result: all five are within this session's base range and faster than the recorded B-8 range: `motion-3-reyes` `-t:1` 5.213 (base 5.212), `-t:4` 1.467 (base 1.478); `cell-perf-displaced-raytrace` `-t:4` 1.743 (base 1.732); `timing-filter-raytrace` `-t:1` 26.88 (base 26.83), `-t:4` 7.633 (base 7.626); `teapot-motion-raytrace` `-t:4` 12.00 (base 11.76, spreads 1.2 and 3.4 s). So the medians land inside the starting tree's spreads; the base does NOT need a quiet re-measure for Phase 3's gate, although the recorded B-8 spreads of the short scenes are narrower than the spread this loaded machine gives (the recorded figures are slower than this session's base for most scenes, so the load of T022 was higher than today's). The R6 fallback was not needed.

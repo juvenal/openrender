@@ -34,6 +34,7 @@
  *   | 1 | None: no integrator existed; the Surface shader integrated itself. |
  *   | 2.0.0 | Spec 030 (starting version confirmed by the maintainer, 2026-11-07): the table (name, aliases, required and optional capabilities, create/destroy, configure/prepare/finish), the settings, host and frame structs, the capability vocabulary rasterization, display-output, display-channels, deep-shadow-output and illumination-hook at 1.0.0, and the reserved names. Until spec 055 MAJOR stays 2 and 2.x is unstable: a breaking change steps MINOR and says so here. Spec 042 is expected to append `render` and the host services as a MINOR step. |
  *   | 2.1.0 | Spec 042. Additive: the `render` slot after `finish` (read when `structSize` covers it), `OrRenderWork`, `OrTransportFilm`, the members of `OrTransportHost` (the transport services) and of `OrIntegratorFrame` (the frame view and the film layout); the capability names `light-sampling`, `ray-occlusion` and `surface-closures` defined at 1.0.0 (they were reserved). Non-breaking for a 2.0.0 table (its `structSize` ends at `finish`: accepted, never rendered). `classic` takes the 2.1.0 size with `render = NULL`. |
+ *   | 2.2.0 | Spec 064. Additive: `OrFilmLayout`, `OrFilmFilter` and `OrFilmDeepOutput` after `writeSamples` in `OrTransportFilm` (read when `structSize` covers them); a 2.1.0 integrator and a 2.1.0 film are unchanged. |
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -49,7 +50,7 @@
 #include "orplugin.h"
 #include "transport/capability.h"
 
-#define OR_INTEGRATOR_ABI_VERSION OR_ABI_VERSION(2, 1, 0)
+#define OR_INTEGRATOR_ABI_VERSION OR_ABI_VERSION(2, 2, 0)
 
 OR_DECLARE_HANDLE(OrIntegratorInstance);
 

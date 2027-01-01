@@ -124,7 +124,7 @@ class CPrimaryRay : public CRay {
 // Comments				:
 class CPrimaryBundle : public CRayBundle {
     public:
-        CPrimaryBundle(int, int, int, int *, int, float *);
+        CPrimaryBundle(int, int, int, const int *, int, const float *);
         ~CPrimaryBundle();
 
         int postTraceAction();
@@ -133,12 +133,12 @@ class CPrimaryBundle : public CRayBundle {
         void post();
 
         CPrimaryRay *rayBase;  // The ray memory
-        int maxPrimaryRays;    // The maximum number of primary rays
-        int numExtraChannels;  // The number of extra channels
-        int numExtraSamples;   // The number of extra samples
-        int *sampleOrder;      // The order of the extra samples
-        float *sampleDefaults; // The defaults for the extra samples
-        float *allSamples;     // The memory area for all the samples
+        int maxPrimaryRays;          // The maximum number of primary rays
+        int numExtraChannels;        // The number of extra channels
+        int numExtraSamples;         // The number of extra samples
+        const int *sampleOrder;      // The order of the extra samples
+        const float *sampleDefaults; // The defaults for the extra samples
+        float *allSamples;           // The memory area for all the samples
 };
 
 ///////////////////////////////////////////////////////////////////////

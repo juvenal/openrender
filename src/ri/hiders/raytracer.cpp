@@ -47,7 +47,7 @@
 // Description			:	Ctor
 // Return Value			:	-
 // Comments				:
-CPrimaryBundle::CPrimaryBundle(int mr, int numSamples, int nExtraChans, int *sampOrder, int numExtraSamp, float *sampDefaults) {
+CPrimaryBundle::CPrimaryBundle(int mr, int numSamples, int nExtraChans, const int *sampOrder, int numExtraSamp, const float *sampDefaults) {
     maxPrimaryRays = mr;
     numExtraChannels = 0; // These will be filled in after constuction if needed
     sampleOrder = NULL;
@@ -92,7 +92,7 @@ CPrimaryBundle::~CPrimaryBundle() {
 //							the whole fragment list is built before
 //							compositing starts (T031/T032; see
 //							CBufferedNonCompSample in raytracer.h). Falls back
-//							to CRenderer::sampleDefaults if nothing passes,
+//							to the film layout's sampleDefaults if nothing passes,
 //							mirroring stochastic.cpp's `cSample == NULL`
 //							branch.
 // Return Value			:	-
@@ -122,13 +122,14 @@ static void resolveNonComp(CPrimaryRay *cRay) {
         }
     }
 
-    const int numExtraNonCompChannels = CRenderer::numExtraNonCompChannels;
-    const int *nonCompChannelOrder = CRenderer::nonCompChannelOrder;
+    const OrFilmLayout &layout = *hiderFilm().layout;
+    const int numExtraNonCompChannels = layout.numExtraNonCompChannels;
+    const int *nonCompChannelOrder = layout.nonCompChannelOrder;
     for (int es = 0; es < numExtraNonCompChannels; es++) {
         const int sampleOffset = nonCompChannelOrder[es * 4];
         const int numSamples = nonCompChannelOrder[es * 4 + 1];
         float *d = cRay->samples + 5 + sampleOffset;
-        const float *s = CRenderer::sampleDefaults + sampleOffset;
+        const float *s = layout.sampleDefaults + sampleOffset;
         for (int i = 0; i < numSamples; i++)
             *d++ = *s++;
     }
@@ -226,10 +227,11 @@ void CPrimaryBundle::postShade(int nr, CRay **r, float **varying) {
     float *Ci = varying[VARIABLE_CI];
     float *Oi = varying[VARIABLE_OI];
 
-    const int numExtraCompChannels = CRenderer::numExtraCompChannels;
-    const int *compChannelOrder = CRenderer::compChannelOrder;
-    const int numExtraNonCompChannels = CRenderer::numExtraNonCompChannels;
-    const int *nonCompChannelOrder = CRenderer::nonCompChannelOrder;
+    const OrFilmLayout &layout = *hiderFilm().layout;
+    const int numExtraCompChannels = layout.numExtraCompChannels;
+    const int *compChannelOrder = layout.compChannelOrder;
+    const int numExtraNonCompChannels = layout.numExtraNonCompChannels;
+    const int *nonCompChannelOrder = layout.nonCompChannelOrder;
 
     // Per-hit scratch for this depth level's extra AOV samples, keyed by the
     // shared sampleOffset numbering (rendererDisplay.cpp) -- CompositeSample
@@ -294,7 +296,7 @@ void CPrimaryBundle::postShade(int nr, CRay **r, float **varying) {
         // the chain is known to have stopped. Skip entirely when there are
         // no non-comp AOVs to resolve -- nothing for resolveNonComp() to
         // latch, so the buffering would be pure per-ray heap traffic.
-        if (!cRay->nonCompLatched && CRenderer::numExtraNonCompChannels > 0) {
+        if (!cRay->nonCompLatched && numExtraNonCompChannels > 0) {
             CBufferedNonCompSample entry;
             movvv(entry.opacity, sOpacity);
             entry.extra = scratch;
@@ -393,7 +395,7 @@ void CPrimaryBundle::post() {
 // Description			:	Ctor
 // Return Value			:	-
 // Comments				:
-CRaytracer::CRaytracer(int thread, const openrender::ICamera &cam) : CHider(thread), primaryBundle(hiderFrameValue().shootStep, hiderFrameValue().numSamples, CRenderer::numExtraChannels, CRenderer::sampleOrder, hiderFrameValue().numExtraSamples, CRenderer::sampleDefaults), camera(cam) {
+CRaytracer::CRaytracer(int thread, const openrender::ICamera &cam) : CHider(thread), primaryBundle(hiderFrameValue().shootStep, hiderFrameValue().numSamples, hiderFilm().layout->numExtraChannels, hiderFilm().layout->sampleOrder, hiderFrameValue().numExtraSamples, hiderFilm().layout->sampleDefaults), camera(cam) {
     hiderHost().requirePrimaryVisibleRays();
 
     const int xoffset = (int)ceil((CRenderer::pixelFilterWidth - 1) * 0.5f);

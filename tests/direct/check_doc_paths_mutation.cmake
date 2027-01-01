@@ -130,21 +130,21 @@ endfunction()
 mutate(missing_guide "${_guide}" "missing document: DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md" REMOVE "")
 # 2. the guide no longer states a version (each of the three)
 mutate(no_integrator_version "${_guide}" "does not state 'integrator abi version M.m.p'"
-    REPLACE "The integrator ABI version 2.1.0" "The integrator interface")
+    REPLACE "The integrator ABI version 2.2.0" "The integrator interface")
 mutate(no_light_version "${_guide}" "does not state 'light abi version M.m.p'"
     REPLACE "The light ABI version 1.1.0" "The light interface")
 mutate(no_services_version "${_guide}" "does not state 'renderer services version M.m.p'"
     REPLACE "The renderer services version 2.10.2" "The renderer services interface")
 # 3. a header's version moves, the guide does not (each of the three)
-mutate(integrator_version "${_integrator_header}" "the header's integrator abi version is 2.2.0"
-    REPLACE "OR_ABI_VERSION(2, 1, 0)" "OR_ABI_VERSION(2, 2, 0)")
+mutate(integrator_version "${_integrator_header}" "the header's integrator abi version is 2.3.0"
+    REPLACE "OR_ABI_VERSION(2, 2, 0)" "OR_ABI_VERSION(2, 3, 0)")
 mutate(light_version "${_light_header}" "the header's light abi version is 1.2.0"
     REPLACE "#define OR_LIGHT_ABI_VERSION OR_ABI_VERSION(1, 1, 0)" "#define OR_LIGHT_ABI_VERSION OR_ABI_VERSION(1, 2, 0)")
 mutate(services_version "${_services_header}" "the header's renderer services version is 2.11.0"
     REPLACE "kRendererServicesVersion{2, 10, 2}" "kRendererServicesVersion{2, 11, 0}")
 # 4. the header's history table gains a row the guide has not
-mutate(history_row "${_integrator_header}" "its version-history table has no row for 2.2.0"
-    REPLACE "\n *   |---|---|" "\n *   |---|---|\n *   | 2.2.0 | A row the guide does not have. |")
+mutate(history_row "${_integrator_header}" "its version-history table has no row for 2.3.0"
+    REPLACE "\n *   |---|---|" "\n *   |---|---|\n *   | 2.3.0 | A row the guide does not have. |")
 # 5. a cell-rule row: the guide's text changes, then the contract gains a row
 mutate(cell_rule_guide "${_guide}" "no line holds the cell-rule row `direct` / `Bxdf` / ignored"
     REPLACE "| `direct` | `Bxdf` | ignored | trees built and delivered (capture or frame consumer); lit by the integrator |" "| `direct` | `Bxdf` | ignored | trees built and thrown away |")

@@ -221,7 +221,8 @@ void CHider::resolveVisibilitySamples(std::vector<SResolveItem> &items, int buck
                                     SStage &s = *static_cast<SStage *>(ctx);
                                     std::memcpy(s.colour + 3 * (size_t)at, radiance, 3 * (size_t)count * sizeof(float));
                                     std::memcpy(s.opacity + 3 * (size_t)at, opaque, 3 * (size_t)count * sizeof(float));
-                                }};
+                                },
+                                hiderFilm().layout, hiderFilm().filter, nullptr}; // the frame's layout and filter; the deep output is the hiders' film only (spec 064, Q6)
 
         const CObject *asObject = object;
         const ObjectHandle handle{static_cast<const void *>(asObject)};

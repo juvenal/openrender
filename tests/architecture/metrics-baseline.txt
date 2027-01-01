@@ -94,11 +94,14 @@
 # archcheck's own figure on the starting tree confirmed 503 references and 68 members.
 # Spec 064 phase 2 (the hider host: work, commit, the -P:N send and the ray flags go through hiderHost(), CRenderer::CJob is gone): the hiders no longer name
 # CRenderer::dispatchJob, commit, netClient, sendBucketDataChannels or raytracingFlags: Hiders 78 -> 58 references and 23 -> 17 members, TOTAL the same, as archcheck reported.
+# Spec 064 phase 3 (the film's layout, cluster D: the hiders read the seven layout members through hiderFilm()->layout, the frame's OrFilmLayout, instead of
+# CRenderer::numExtraChannels, numExtraCompChannels, numExtraNonCompChannels, sampleOrder, compChannelOrder, nonCompChannelOrder and sampleDefaults): Hiders 58 -> 32
+# references and 17 -> 10 members, TOTAL the same, as archcheck reported.
 
 Geometry            0     0
-Hiders            58     17
+Hiders            32     10
 Infra               0     0
 SceneInterface      0     0
 Shading             0     0
 Texturing           0     0
-TOTAL             58     17
+TOTAL             32     10

@@ -66,6 +66,14 @@ namespace hhtest {
             void (*savedDispatch_)(int, SHiderWorkUnit &) = nullptr;
             long long savedNetClient_ = 0;
             int savedRendered_ = 0;
+            bool layoutOn_ = false;
+            struct SLayoutStatics {
+                    int numExtraChannels, numExtraCompChannels, numExtraNonCompChannels;
+                    int *sampleOrder, *compChannelOrder, *nonCompChannelOrder;
+                    float *sampleDefaults;
+            } savedLayout_ = {};
+            void layoutBegin(); // D: the seven layout statics become "no extra channels": counts 0, arrays null
+            void layoutEnd();
             std::vector<std::string> reached_;
     };
 
@@ -94,7 +102,9 @@ namespace hhtest {
             int flagRequestsAfterFirstWork = 0; // a request after the loop started: the old |= happened in the constructor
             int workCalls = 0;
             int endAnswers = 0;
-            OrTransportFilm film; // the fixed film this double installs
+            OrTransportFilm film;    // the fixed film this double installs: it points at the two below
+            OrFilmLayout layout;     // scripted by a test; a null-array layout with every count zero to begin with
+            OrFilmFilter filterData; // a default filter (a function that is never null)
 
         private:
             std::mutex mutex_;
@@ -125,10 +135,13 @@ namespace hhtest {
             std::vector<SWork> work;
             std::vector<SCommit> commits;
             int flagRequests = 0;
+            std::function<void()> onFirstWork; // called by the first nextWork, before it answers
+            std::function<void()> onEnd;       // called by the first nextWork that answers End, after it answered
 
         private:
             IHiderHost &inner_;
             std::mutex mutex_;
+            bool started_ = false, ended_ = false;
     };
 
     // ---- the wrapped built-in hiders -------------------------------------------------------------------------------
@@ -143,7 +156,10 @@ namespace hhtest {
             enum Mode { Pass, Record, Script } mode = Pass;
             CRecordingHost *recorder = nullptr; // Record: made by the wrapper over the host that was installed (read after the session)
             CScriptedHost *scripted = nullptr;  // Script: installed by the wrapper, owned by the test
-            CPoison *poison = nullptr;          // Script: optional
+            CPoison *poison = nullptr;          // Script and Record: optional
+            // Record: a film the frame's hiders read in place of the core's. Called once per frame from the first hider's create, with the film the
+            // core installed and the CRenderer statics already set; the test owns what it returns
+            std::function<const OrTransportFilm *(const OrTransportFilm &core)> makeFilm;
 
             // Observations of the wrapper (per create, in order)
             std::vector<unsigned> flagsBeforeCreate, flagsAfterCreate;

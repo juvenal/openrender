@@ -89,7 +89,7 @@ inline IHiderHost &hiderHost() {
 }
 
 // The frame's film description for the hiders. Never null: a static all-zero film outside a frame. Read through a never-null slot pointer, not a
-// virtual call, because its readers run per sample and per pixel (from Phase 3 of the spec)
+// virtual call, because its readers run per sample and per pixel (the film has been installed since Phase 3 of the spec)
 inline const OrTransportFilm &hiderFilm() {
     return *detail::hiderFilmSlot;
 }

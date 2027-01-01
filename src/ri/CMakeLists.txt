@@ -151,6 +151,7 @@ set(ri_sources
 	render/directFrameConsumer.cpp
 	render/rendererFrame.cpp
 	render/rendererHost.cpp
+	render/rendererFilm.cpp
 	render/rendererLightFrame.cpp
 	render/rendererTransport.cpp
 	render/rendererClipping.cpp
@@ -469,6 +470,7 @@ list(REMOVE_ITEM ribVector_sources
     render/renderer.cpp
     render/rendererFrame.cpp
     render/rendererHost.cpp
+    render/rendererFilm.cpp
     render/rendererLightFrame.cpp
     render/rendererTransport.cpp
     render/transportServicesImpl.cpp

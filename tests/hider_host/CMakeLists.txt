@@ -1,6 +1,6 @@
 # Spec 064 (hider host interface): the tests of label `hider_host` (ctest -L '^hider_host$'); the everyday run also carries `unit`.
 #
-#   HiderHost_Default            hiderHost() and hiderFilm() are never null; the default host answers End and does nothing; the default film is zero
+#   HiderHost_Default            hiderHost() and hiderFilm() are never null; the default host answers End and does nothing; the default film holds nothing of a frame (HiderFilm_Default has the details)
 #   HiderHost_Lifetime           the host is installed before the first hider and until the last is destroyed (a refused and an aborted frame too)
 #   HiderHost_WorkEquivalence    the units nextWork answers equal the starting tree's dispatcher answers (fixtures/work-*.txt, B-4)
 #   HiderHost_CommitOrder        the buckets commitBucket is given equal the starting tree's commit() calls (fixtures/commit-*.txt, B-5)

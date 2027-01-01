@@ -20,6 +20,7 @@
 #include "attributes.h" // ATTRIBUTES_FLAGS_PRIMARY_VISIBLE (Graphics State)
 #include "hiderHost.h"
 #include "renderer.h"
+#include "rendererFilm.h"
 
 namespace {
 
@@ -54,7 +55,8 @@ namespace {
 } // namespace
 
 void beginHiderHost() {
-    installHiderHost(&coreHost, nullptr); // until the film description exists (Phase 3) the default film is the frame's
+    buildFrameFilm(); // after beginDisplays() wrote the layout statics, before the first hider reads the film
+    installHiderHost(&coreHost, &frameFilm().film);
 }
 
 void endHiderHost() {

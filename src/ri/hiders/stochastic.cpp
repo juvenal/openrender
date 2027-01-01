@@ -149,6 +149,7 @@ CStochastic::~CStochastic() {
 // Comments				:
 void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
     const openrender::FrameParams &fp = openrender::frameParams();
+    const OrFilmLayout &layout = *hiderFilm().layout; // the frame's film layout, bound once
     int i, j, pxi, pxj;
     float zoldStart;
     CFragment *cFragment;
@@ -274,7 +275,7 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
             cFragment->prev = &pixel->first;
             // The last sample's extra samples are genuine AOV data
             if (hiderFrameValue().numExtraSamples > 0) {
-                memcpy(cFragment->extraSamples, CRenderer::sampleDefaults, sizeof(float) * hiderFrameValue().numExtraSamples);
+                memcpy(cFragment->extraSamples, layout.sampleDefaults, sizeof(float) * hiderFrameValue().numExtraSamples);
             }
             initv(cFragment->accumulatedOpacity, 0);
 
@@ -553,6 +554,7 @@ void CStochastic::collectDeferred(std::vector<SResolveItem> &items) {
 // Comments				:
 void CStochastic::rasterEnd(float *fb2, int noObjects) {
     const openrender::FrameParams &fp = openrender::frameParams();
+    const OrFilmLayout &layout = *hiderFilm().layout; // the frame's film layout, bound once
     int i;
     const int xres = width;
     const int yres = height;
@@ -574,7 +576,7 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
 
             // default-fill extra samples
             if (hiderFrameValue().numExtraSamples > 0) {
-                memcpy(tmp, CRenderer::sampleDefaults, hiderFrameValue().numExtraSamples * sizeof(float));
+                memcpy(tmp, layout.sampleDefaults, hiderFrameValue().numExtraSamples * sizeof(float));
 
                 tmp += hiderFrameValue().numExtraSamples;
             }
@@ -597,7 +599,7 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
     }
 
     // Collapse the samples (transparency composite)
-    const int numExtraNonCompChannels = CRenderer::numExtraNonCompChannels;
+    const int numExtraNonCompChannels = layout.numExtraNonCompChannels;
 
     // pull local for speed
     vector zvisibilityThreshold;
@@ -657,8 +659,8 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
 #define NonCompositeSampleLoop()                                         \
     const float *sampleExtra = cSample->extraSamples;                    \
     for (int es = 0; es < numExtraNonCompChannels; es++) {               \
-        const int sampleOffset = CRenderer::nonCompChannelOrder[es * 4]; \
-        const int numSamples = CRenderer::nonCompChannelOrder[es * 4 + 1];
+        const int sampleOffset = layout.nonCompChannelOrder[es * 4]; \
+        const int numSamples = layout.nonCompChannelOrder[es * 4 + 1];
 
 #define copyNonCompSamples(src)                \
     float *ESD = ES + sampleOffset;            \
@@ -697,9 +699,9 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
                 if (cSample == NULL) {
                     // No samples that satisfy zthreshold, use defaults
                     for (int es = 0; es < numExtraNonCompChannels; es++) {
-                        const int sampleOffset = CRenderer::nonCompChannelOrder[es * 4];
-                        const int numSamples = CRenderer::nonCompChannelOrder[es * 4 + 1];
-                        copyNonCompSamples(CRenderer::sampleDefaults + sampleOffset);
+                        const int sampleOffset = layout.nonCompChannelOrder[es * 4];
+                        const int numSamples = layout.nonCompChannelOrder[es * 4 + 1];
+                        copyNonCompSamples(layout.sampleDefaults + sampleOffset);
                     }
                     Z[0] = C_INFINITY;
                 }

@@ -22,6 +22,7 @@
 
 #include "common/diagnostics.h"
 #include "geometryFrame.h"
+#include "hiders/hiderHost.h"
 #include "hiders/treeCapture.h"
 #include "hiders/visibilitySamples.h"
 #include "libshader/shading/shading.h"
@@ -113,7 +114,8 @@ void CDirectFrameConsumer::consume(CShadingContext &context, const ClosureBatch 
     noteChannelsWithoutShader(context);
 
     SBatchFilm filmState = {batch.Ci, batch.Oi};
-    OrTransportFilm film = {sizeof(OrTransportFilm), &filmState, writeToBatch};
+    // The film given to render: the batch's writer and the frame's layout and filter (the film the hiders read); the deep output stays NULL (spec 064, Q6)
+    OrTransportFilm film = {sizeof(OrTransportFilm), &filmState, writeToBatch, hiderFilm().layout, hiderFilm().filter, nullptr};
 
     OrRenderWork work = {};
     work.structSize = sizeof(OrRenderWork);

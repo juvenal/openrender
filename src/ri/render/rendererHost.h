@@ -19,7 +19,7 @@
 #ifndef RENDERERHOST_H
 #define RENDERERHOST_H
 
-// Installs the core's host and the frame's film description. Main thread, before any hider exists
+// Builds the frame's film description (rendererFilm.h) and installs it with the core's host. Main thread, before any hider exists
 void beginHiderHost();
 
 // Clears them: the hiders have been destroyed. Main thread

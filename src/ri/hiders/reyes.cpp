@@ -1292,7 +1292,8 @@ void CReyes::copySamplesTo(int numVertices, float **varying, float *vertices, in
     const float *C = varying[VARIABLE_CI];
     const float *O = varying[VARIABLE_OI];
     int i, j, k, l;
-    const int *cOrder = CRenderer::sampleOrder;
+    const OrFilmLayout &layout = *hiderFilm().layout;
+    const int *cOrder = layout.sampleOrder;
     const float *s;
     float *d;
 
@@ -1304,7 +1305,7 @@ void CReyes::copySamplesTo(int numVertices, float **varying, float *vertices, in
 
     // Do the extra samples
     k = extraOffset;
-    for (i = 0; i < CRenderer::numExtraChannels; i++) {
+    for (i = 0; i < layout.numExtraChannels; i++) {
         const int outType = *cOrder++;
         const int channelSamples = *cOrder++;
 

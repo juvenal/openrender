@@ -17,6 +17,7 @@
  */
 #include "compositor.h"
 #include "hiderFrameValue.h"
+#include "hiderHost.h"
 #include "renderer.h"
 
 ///////////////////////////////////////////////////////////////////////
@@ -43,8 +44,9 @@ void CCompositor::begin(CompositeAccumulator &acc, float *extra) {
 // Return Value			:	-
 // Comments				:
 void CCompositor::composite(CompositeAccumulator &acc, const CompositeSample &sample) {
-    const int numExtraCompChannels = CRenderer::numExtraCompChannels;
-    const int *compChannelOrder = CRenderer::compChannelOrder;
+    const OrFilmLayout &layout = *hiderFilm().layout; // the frame's film description, bound once per sample (no call in the loops below)
+    const int numExtraCompChannels = layout.numExtraCompChannels;
+    const int *compChannelOrder = layout.compChannelOrder;
     const float *opacity = sample.opacity;
     const float *color = sample.color;
     const float *sampleExtra = sample.extraSamples;
@@ -138,8 +140,9 @@ void CCompositor::composite(CompositeAccumulator &acc, const CompositeSample &sa
 //							advance to the next fragment.
 // Comments				:
 bool CCompositor::compositeNonComp(float *dst, const CompositeSample &sample, const vector zvisibilityThreshold, bool pixelHasMatte) {
-    const int numExtraNonCompChannels = CRenderer::numExtraNonCompChannels;
-    const int *nonCompChannelOrder = CRenderer::nonCompChannelOrder;
+    const OrFilmLayout &layout = *hiderFilm().layout; // the frame's film description, bound once per sample (no call in the loops below)
+    const int numExtraNonCompChannels = layout.numExtraNonCompChannels;
+    const int *nonCompChannelOrder = layout.nonCompChannelOrder;
     const float *opacity = sample.opacity;
     const float *sampleExtra = sample.extraSamples;
 
@@ -176,7 +179,7 @@ bool CCompositor::compositeNonComp(float *dst, const CompositeSample &sample, co
         const int numSamples = nonCompChannelOrder[es * 4 + 1];
         const int matteMode = nonCompChannelOrder[es * 4 + 2];
         float *d = dst + sampleOffset;
-        const float *s = (isMatte && matteMode) ? (CRenderer::sampleDefaults + sampleOffset) : (sampleExtra + sampleOffset);
+        const float *s = (isMatte && matteMode) ? (layout.sampleDefaults + sampleOffset) : (sampleExtra + sampleOffset);
         for (int ess = numSamples; ess > 0; ess--)
             *d++ = *s++;
     }
