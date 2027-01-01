@@ -74,6 +74,15 @@ namespace hhtest {
             } savedLayout_ = {};
             void layoutBegin(); // D: the seven layout statics become "no extra channels": counts 0, arrays null
             void layoutEnd();
+            bool filterOn_ = false;
+            struct SFilterStatics {
+                    float width, height;
+                    int mode;
+                    float *kernel;
+                    float (*function)(float, float, float, float);
+            } savedFilter_ = {};
+            void filterBegin(); // E: the pixel filter statics become a zero extent, the other mode, a null kernel and a null function
+            void filterEnd();
             std::vector<std::string> reached_;
     };
 

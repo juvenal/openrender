@@ -4,7 +4,7 @@
  * File: rendererFilm.cpp
  *
  * Description:
- *   The frame's film description (spec 064): see rendererFilm.h. The only place the display set-up's layout statics are read to describe the film.
+ *   The frame's film description (spec 064): see rendererFilm.h. The only place the display set-up's layout statics and the pixel filter statics are read to describe the film.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -20,7 +20,7 @@
 
 namespace {
 
-    // The filter of a film whose filter description is not built yet (Phase 4 of spec 064 fills it from the pixel filter statics): a defined function
+    // The function of a film when the frame has no pixel filter function (the options always carry one: this keeps the film's rule that it is never NULL)
     float noFilter(float, float, float, float) {
         return 0.0f;
     }
@@ -45,7 +45,13 @@ void buildFrameFilm() {
                             CRenderer::nonCompChannelOrder,
                             CRenderer::sampleDefaults};
 
-    f.filter = OrFilmFilter{sizeof(OrFilmFilter), 0.0f, 0.0f, 0, nullptr, noFilter};
+    // The mode is the value of COptions::FILTER_MODE_PRECOMPUTED (0) or FILTER_MODE_CONTINUOUS (1); the kernel is the core's own array (renderer.cpp, beginFrame)
+    f.filter = OrFilmFilter{sizeof(OrFilmFilter),
+                            CRenderer::pixelFilterWidth,
+                            CRenderer::pixelFilterHeight,
+                            CRenderer::pixelFilterMode,
+                            CRenderer::pixelFilterKernel,
+                            CRenderer::pixelFilter != nullptr ? CRenderer::pixelFilter : noFilter};
 
     f.film = OrTransportFilm{sizeof(OrTransportFilm), nullptr, nullptr, &f.layout, &f.filter, nullptr};
 }

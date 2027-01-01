@@ -45,6 +45,20 @@ namespace hftest {
             const float *pDefaults = nullptr;
             std::vector<int> sSampleOrder, sCompOrder, sNonCompOrder; // the statics' arrays, copied
             std::vector<float> sDefaults;
+
+            // the film's filter as the hiders read it (spec 064, Phase 4)
+            bool haveFilter = false;
+            OrFilmFilter filter = {};
+            std::vector<float> kernel; // what filter.kernel points at: kernelFloats floats, copied
+
+            // the CRenderer statics the filter describes
+            float sWidth = 0, sHeight = 0;
+            int sMode = -1, sXSamples = 0, sYSamples = 0, sXOffset = 0, sYOffset = 0;
+            const float *pKernel = nullptr;
+            bool sFunctionSet = false;
+            bool sameFunction = false;                   // the film's function is the static's (same pointer)
+            std::vector<float> sKernel;                  // the static's kernel, copied (the same size)
+            std::vector<float> filmResponse, staticResponse; // both functions on the same points (the film's answers what the static does)
     };
 
     std::vector<SFrameSnapshot> &snapshots(); // one per prepare, in order

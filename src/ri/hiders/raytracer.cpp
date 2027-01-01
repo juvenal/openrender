@@ -398,8 +398,9 @@ void CPrimaryBundle::post() {
 CRaytracer::CRaytracer(int thread, const openrender::ICamera &cam) : CHider(thread), primaryBundle(hiderFrameValue().shootStep, hiderFrameValue().numSamples, hiderFilm().layout->numExtraChannels, hiderFilm().layout->sampleOrder, hiderFrameValue().numExtraSamples, hiderFilm().layout->sampleDefaults), camera(cam) {
     hiderHost().requirePrimaryVisibleRays();
 
-    const int xoffset = (int)ceil((CRenderer::pixelFilterWidth - 1) * 0.5f);
-    const int yoffset = (int)ceil((CRenderer::pixelFilterHeight - 1) * 0.5f);
+    const OrFilmFilter &filter = *hiderFilm().filter; // the frame's pixel filter, bound once
+    const int xoffset = (int)ceil((filter.width - 1) * 0.5f);
+    const int yoffset = (int)ceil((filter.height - 1) * 0.5f);
     const int xpixels = hiderFrameValue().bucketWidth + 2 * xoffset;
     const int ypixels = hiderFrameValue().bucketHeight + 2 * yoffset;
 
@@ -726,8 +727,9 @@ void CRaytracer::probeDepth(CPrimaryRay *rays, int numShading) {
 void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, int top, int xpixels, int ypixels) {
     const openrender::FrameParams &fp = openrender::frameParams();
 
-    const int pw = (int)ceil((CRenderer::pixelFilterWidth - 1) * 0.5f);
-    const int ph = (int)ceil((CRenderer::pixelFilterHeight - 1) * 0.5f);
+    const OrFilmFilter &filter = *hiderFilm().filter; // the frame's pixel filter, bound once (no call in the loops below)
+    const int pw = (int)ceil((filter.width - 1) * 0.5f);
+    const int ph = (int)ceil((filter.height - 1) * 0.5f);
     const int filterWidth = fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
     const int filterHeight = fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
 
@@ -759,7 +761,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
             pb = bottomBound;
         }
 
-        if (CRenderer::pixelFilterMode == CRenderer::FILTER_MODE_PRECOMPUTED) {
+        if (filter.mode == CRenderer::FILTER_MODE_PRECOMPUTED) {
             const float halfFilterWidth = filterWidth * 0.5f;
             const float halfFilterHeight = filterHeight * 0.5f;
             for (pixelY = pt; pixelY <= pb; pixelY++) {
@@ -772,7 +774,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
                     // edge cell's weight is not a stand-in for it
                     if (px < 0 || px >= filterWidth || py < 0 || py >= filterHeight)
                         continue;
-                    const float contribution = CPixelFilterAccumulator::precomputedWeight(px, py, filterWidth);
+                    const float contribution = CPixelFilterAccumulator::precomputedWeight(filter.kernel, px, py, filterWidth);
                     const int pixelIdx = (pixelY - top) * xpixels + pixelX - left;
 
                     assert((top + ypixels) > pixelY);
@@ -795,7 +797,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
                     if (fabsf(cx) * fp.sampling.nx > halfFilterWidth || fabsf(cy) * fp.sampling.ny > halfFilterHeight)
                         continue;
 
-                    const float contribution = CRenderer::pixelFilter(cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
+                    const float contribution = filter.function(cx, cy, filter.width, filter.height);
                     const int pixelIdx = (pixelY - top) * xpixels + pixelX - left;
 
                     assert((top + ypixels) > pixelY);

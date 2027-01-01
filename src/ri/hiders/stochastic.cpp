@@ -555,6 +555,7 @@ void CStochastic::collectDeferred(std::vector<SResolveItem> &items) {
 void CStochastic::rasterEnd(float *fb2, int noObjects) {
     const openrender::FrameParams &fp = openrender::frameParams();
     const OrFilmLayout &layout = *hiderFilm().layout; // the frame's film layout, bound once
+    const OrFilmFilter &filter = *hiderFilm().filter; // the frame's pixel filter, bound once
     int i;
     const int xres = width;
     const int yres = height;
@@ -932,13 +933,13 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
     }
 
     // Filter the samples
-    if (CRenderer::pixelFilterMode == CRenderer::FILTER_MODE_PRECOMPUTED) {
+    if (filter.mode == CRenderer::FILTER_MODE_PRECOMPUTED) {
         for (int y = 0; y < yres; y++) {
             for (sy = 0; sy < filterHeight; sy++) {
                 for (sx = 0; sx < filterWidth; sx++) {
                     float *pixelLine = &fb2[y * xres * hiderFrameValue().numSamples];
                     const float *sampleLine = &fbs[((y * fp.sampling.ny + sy) * totalWidth + sx) * pixelSize];
-                    const float filterResponse = CRenderer::pixelFilterKernel[sy * filterWidth + sx];
+                    const float filterResponse = filter.kernel[sy * filterWidth + sx];
 
                     for (i = 0; i < xres; i++) {
                         CPixelFilterAccumulator::splat(&pixelLine[0], &sampleLine[2], 1, filterResponse);
@@ -971,8 +972,8 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
                     // Position of this sample relative to the pixel center, in pixel units
                     const float cy = (sy - halfFilterHeight + 0.5f) / (float)fp.sampling.ny;
                     const float cx = (sx - halfFilterWidth + 0.5f) / (float)fp.sampling.nx;
-                    const float filterResponse = CRenderer::pixelFilter(
-                        cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
+                    const float filterResponse = filter.function(
+                        cx, cy, filter.width, filter.height);
 
                     float *pLine = pixelLine;
                     const float *sLine = sampleLine;
@@ -1302,6 +1303,7 @@ void CStochastic::filterSamples(int numSamples, CFragment **samples, float *weig
 // Comments				:
 void CStochastic::deepShadowCompute() {
     const openrender::FrameParams &fp = openrender::frameParams();
+    const OrFilmFilter &filter = *hiderFilm().filter; // the frame's pixel filter, bound once
     int i;
     const int xres = width;
     const int yres = height;
@@ -1358,7 +1360,7 @@ void CStochastic::deepShadowCompute() {
                         const float cx = (sx + pixels->jx - filterWidth * 0.5f * invPixelXsamples);
                         const float cy = (sy + pixels->jy - filterHeight * 0.5f * invPixelYsamples);
                         fSamples[i] = samples[ysample * sampleWidth + xsample];
-                        fWeights[i << 2] = CRenderer::pixelFilter(cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
+                        fWeights[i << 2] = filter.function(cx, cy, filter.width, filter.height);
                         filterSum += fWeights[i << 2];
                     }
                 }

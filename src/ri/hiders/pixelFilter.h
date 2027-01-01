@@ -50,18 +50,19 @@
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CPixelFilterAccumulator
 // Description			:	Static helpers around the shared, already-computed
-//							CRenderer::pixelFilterKernel / CRenderer::pixelFilter():
+//							pixel filter kernel and function of the frame's film (hiderFilm().filter):
 //							kernel-weight lookup, weighted channel accumulate,
 //							and post-accumulate normalize-by-weight.
 class CPixelFilterAccumulator {
     public:
         // Precomputed-kernel weight for a sample at grid position (sx, sy) within
         // a filterWidth-wide kernel footprint. Identical to the
-        // CRenderer::pixelFilterKernel[sy * filterWidth + sx] lookup every
-        // precomputed-mode caller (CStochastic, CZbuffer, CRaytracer) already
-        // performed inline.
-        static inline float precomputedWeight(int sx, int sy, int filterWidth) {
-            return CRenderer::pixelFilterKernel[sy * filterWidth + sx];
+        // kernel[sy * filterWidth + sx] lookup every precomputed-mode caller
+        // (CStochastic, CZbuffer, CRaytracer) already performed inline; the kernel
+        // is the film's (hiderFilm().filter->kernel), bound once by the caller
+        // outside its per-sample loop.
+        static inline float precomputedWeight(const float *kernel, int sx, int sy, int filterWidth) {
+            return kernel[sy * filterWidth + sx];
         }
 
         // Accumulate dest[k] += weight * src[k] for k in [0, numChannels).

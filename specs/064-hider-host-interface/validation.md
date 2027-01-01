@@ -362,3 +362,67 @@ Result, each scene's median of 3 for `-t:1` / `-t:4` against (a) this session's 
 - Against this session's base range: `motion-3-reyes` `-t:1` (5.165 against a base spread of 0.011 s: 0.4 percent) and `-t:4` (1.508 against 1.473: 2.4 percent) and `timing-filter-raytrace -t:1` (0.5 percent) were slower than the three base runs.
 
 Those five entries are not a finding to explain: they were run again, 5 runs per build, in one cpujob call (`064-p3-timing-recheck`, `oracle/timing-p3-recheck.json`, log `build/p3-timing2.log`; load before 11.07 / 6.60 / 6.26, after 32.80 / 21.01 / 13.08, other sessions started work during it). Result: all five are within this session's base range and faster than the recorded B-8 range: `motion-3-reyes` `-t:1` 5.213 (base 5.212), `-t:4` 1.467 (base 1.478); `cell-perf-displaced-raytrace` `-t:4` 1.743 (base 1.732); `timing-filter-raytrace` `-t:1` 26.88 (base 26.83), `-t:4` 7.633 (base 7.626); `teapot-motion-raytrace` `-t:4` 12.00 (base 11.76, spreads 1.2 and 3.4 s). So the medians land inside the starting tree's spreads; the base does NOT need a quiet re-measure for Phase 3's gate, although the recorded B-8 spreads of the short scenes are narrower than the spread this loaded machine gives (the recorded figures are slower than this session's base for most scenes, so the load of T022 was higher than today's). The R6 fallback was not needed.
+
+## Phase 4: the pixel filter (T090 to T101)
+
+Starting point: HEAD `0cc0e859` (the Phase 3 commit; master-gate green on macOS and Linux). Clean tree at the start.
+
+### Tests written first (T090, T091), approved by the maintainer (relayed by the coordinator)
+
+- `HiderFilm_Filter` (`tests/hider_film/`, mode `filter`, label `hider_film;unit`): seven real 16 x 16 reyes frames rendered through the C API with the file double `hftest-integrator`, whose `prepare` snapshots the film the hiders read and the `CRenderer` statics: precomputed `gaussian 2 2` (1 x 1 samples), `gaussian 3 3` (2 x 2), `sinc 4 3` (2 x 3), `box 1 1`, and continuous `gaussian 3 3`, `sinc 4 3`, `catmull-rom 2 2`. Per frame: `filter.structSize`, width and height equal the statics and are non-zero, `mode` equals the scene's (`COptions::FILTER_MODE_*` by value), `kernel` is the static's array (same pointer), `function` is the static's pointer and never NULL, the kernel holds `(pixelXsamples + 2 xSampleOffset) * (pixelYsamples + 2 ySampleOffset)` floats (the offsets read from the statics, read back without a crash), equal to the static's floats and summing to 1, and the film's function answers as the static does on five points.
+- `HiderHost_Drives_{reyes,zbuffer,raytrace}` (and `_photon`, which has no filter case) gain `filterCases` (`tests/hider_host/test_hider_host_drives.cpp`), on `filter-pre-*` and `filter-cont-*` (the two sets of scenes are copies of `specs/064-hider-host-interface/tools/scenes`; the three `filter-cont-*` are new in `tests/hider_host/scenes/`): a recording host with a film whose filter is a copy of the core's kernel and a counting function (delegating to the core's function, captured when the film is built) and the filter statics poisoned gives the unpoisoned frame's bytes; the function is called in continuous mode (reyes, raytrace) and never in precomputed mode, and zbuffer reads its kernel in both modes and never calls it; a film whose filter is a box (kernel 1/n, function 1) gives another image.
+- `HiderHost_NoCoreReach`: the poison set gains cluster E (`CPoison::filterBegin/filterEnd` in `hostDouble.cpp`: zero width and height, the other mode, a null kernel and a null function, at the constructor and at the work loop), `kPoisonSoFar` adds `kE`. The scripted double's own film now carries a 2 x 2, precomputed, 3 x 3 kernel filter of its own.
+- `tests/hider_film/filmDouble.{h,cpp}`: the snapshot gains the filter and the statics it describes. CMake comments of both labels updated.
+
+### Red run (before the code)
+
+Build of the tests against the Phase 3 code (the film's filter a zero extent, a null kernel, `noFilter`), `ctest -L '^hider_film$|^hider_host$'` (log `build/p4-red-test.log`): 16 tests, 5 fail.
+- `HiderFilm_Filter`: FAILED, 62 checks (the extent is 0 x 0, the kernel pointer is not the static's, the function is not the static's, 0 kernel floats, for every one of the seven frames).
+- `HiderHost_Drives_reyes`, `_zbuffer`, `_raytrace` and `HiderHost_NoCoreReach`: SEGFAULT: the filter cases poison the statics, the hiders still read the null kernel (`CRenderer::pixelFilterKernel`) and crash. A crash is the detection of the unmoved read, as a poisoned layout static was in Phase 3.
+- The other 11 (`HiderHost_Default`, `_Lifetime`, `_WorkEquivalence`, `_CommitOrder`, `_NetCommitSequence`, `_RayFlags`, `_Drives_photon`, `HiderFilm_Default`, `_Layout`, `_IntegratorFrame`, `FilmAbi_C17`) pass.
+
+### What was built (T092 to T096)
+
+- `src/ri/render/rendererFilm.cpp`: `buildFrameFilm()` fills `OrFilmFilter` from `CRenderer::pixelFilterWidth`, `pixelFilterHeight`, `pixelFilterMode` (its value: 0 precomputed, 1 continuous, the `COptions::FILTER_MODE_*` values), `pixelFilterKernel` and `pixelFilter`; the function is never NULL (`noFilter` stays only as the fallback when the static is null, which the options never leave). The kernel is built in `renderer.cpp` `beginFrame()` (line 742) before `beginHiderHost()`.
+- `src/ri/hiders/pixelFilter.h`: `CPixelFilterAccumulator::precomputedWeight(const float *kernel, sx, sy, filterWidth)` takes the kernel as a parameter (the R6 parameter form); its only caller is `raytracer.cpp`, which binds it once. The comments no longer name the moved statics.
+- `stochastic.cpp` (`rasterEnd`, `deepShadowCompute`): `const OrFilmFilter &filter = *hiderFilm().filter;` bound once at the top of each function; `filter.mode`, `filter.kernel[...]`, `filter.function(cx, cy, filter.width, filter.height)` in place of the five statics; every expression, operand order and number of reads is as it was. `raytracer.cpp` (constructor, `splatSamples`): the same; the constructor reads the film that is installed before the hiders. `zbuffer.cpp` (`rasterEnd`): `const float *kernel = hiderFilm().filter->kernel;` bound once.
+- **T094, the continuous-mode call.** `CRenderer::pixelFilter` is declared `static RtFilterFunc pixelFilter;` (`renderer.h:324`), a plain static function pointer, and the core's own kernel set-up (`renderer.cpp:754`) and the three continuous-mode callers called it through that pointer. The film's `function` is the same pointer value (`HiderFilm_Filter` checks the pointer equality) and the hiders call it through the reference they bound once: the same indirect call through the same pointer, with the member loaded once per function instead of the static loaded per call.
+- Allowlist 21 to 10 (the 11 `DB-011 link` lines: `raytracer.cpp` 5, `stochastic.cpp` 5, `zbuffer.cpp` 1; header `(10)`; nothing added; the `pixelFilter.h -> renderer.h` include line stays). Metrics baseline Hiders and TOTAL `32 10` to `14 5`, archcheck's own figure (`METRIC Hiders refs 14 (baseline 32) distinct 5 (baseline 10)`), with a comment line.
+
+### Edits of existing tests, references and counts (all approved: E1 and E2 by the maintainer)
+
+`tests/architecture/allowlist.txt` (E1: the 11 lines and the count) and `tests/architecture/metrics-baseline.txt` (E2). The `HiderHost_*` and `HiderFilm_*` tests that were extended are this spec's own. No reference re-captured, no threshold moved, no test disabled.
+
+### Green (T097)
+
+macOS (`build`, Release, the build passes): `ctest -N -L` counted each label first (`hider_film` 5, `hider_host` 11, `hiders` 3, `direct` 281, `registry` 24, `architecture` 55, none zero). `-L '^hider_film$|^hider_host$|^hiders$|^architecture$'` 74 of 74; `-L '^direct$|^registry$'` 298 of 298 (`build/p4-green2.log`).
+Linux validation host (tree synced with `sync_linux.sh`, 12178 files verified, built at `-j4`): `-L '^(hider_film|hider_host|hiders|registry|architecture|direct)$'` 372 of 372.
+
+### The byte oracle against the Phase 1 base (T098)
+
+Early warning, `--scenes` the six `filter-*` scenes of `tools/scenes` (both modes, reyes, zbuffer, raytrace): t1 6 renders, 0 differing; t4 6 renders, 0 differing. Then the full run, `tools/oracle.py --build build --check base --jobs 2`:
+
+| platform | case | renders | differing |
+|---|---|---|---|
+| macOS | t1 | 1375 | 0 |
+| macOS | t4 | 107 | 0 (see below) |
+| macOS | p2 | 7 | 0 |
+| Linux validation host | t1 | 1375 | 0 |
+| Linux validation host | t4 | 106 | 0 |
+| Linux validation host | p2 | 7 | 0 |
+
+On macOS the first t4 run reported **1 differing**: `specs/064-hider-host-interface/tools/scenes/light-from-procedural.rib`, file `recvB.gpm` (a photon map; the photon hider reads none of the filter statics). It was run again: the scene alone three times on the new build and three times on the starting tree's build (`build-base`): 0 differing every time; the whole t4 case again: 107 renders, 0 differing. The first run was under a heavy load from other sessions (load average above 20 in that hour). It is an intermittent at `-t:4` on a photon scene, not a filter difference; it did not reproduce in seven runs. I did not file it (the instruction is not to file issues); whether the starting tree's `-t:4` photon map of this scene is stable is a question for the maintainer (the Phase 1 `--twice` record found it stable).
+
+### Mutation evidence (T099), each undone and rebuilt
+
+(a) `zbuffer.cpp`'s binding `const float *kernel = hiderFilm().filter->kernel;` put back to `CRenderer::pixelFilterKernel`: `Architecture_DomainBoundaries` FAILS (`VIOLATION link src/ri/hiders/zbuffer.cpp -> _ZN9CRenderer17pixelFilterKernelE (CRenderer::pixelFilterKernel) [Hiders -> Core]`; 1 of 55 in `-L '^architecture$'`). (The first attempt put the read back at the inner-loop site and left `kernel` unused: the build stopped on `-Werror=unused-variable`; the mutation above is the one that compiles.)
+(b) `buildFrameFilm()` with `pixelFilterWidth` and `pixelFilterHeight` swapped: `HiderFilm_Filter` FAILS (1 of 16 in `-L '^hider_film$|^hider_host$'`: the seven frames include the non-square `sinc 4 3`), and the oracle on the six filter scenes reports 2 differing (`filter-cont-reyes.tif` and `filter-cont-raytrace.tif`, the non-square continuous scenes; the zbuffer hider ignores the extent, and the precomputed scenes use a square `gaussian 3 3`). The `HiderHost_Drives_*` tests do not catch (b): both their runs read the same swapped film, which is what the oracle and `HiderFilm_Filter` are for.
+After each undo the files equal the staged ones (`git diff --quiet`); the final rebuild and `-L '^hider_film$|^hider_host$|^hiders$|^architecture$'` (74 of 74) passed.
+
+### Timing gate (T100)
+
+`CPUJOB_TIMEOUT=4800 ~/.claude/bin/cpujob 064-p4-timing python3 -I specs/064-hider-host-interface/tools/timing.py build-base build --repeat 3 --against oracle/timing-base.json --out oracle/timing-p4.json` (log `build/p4-timing.log`), one cpujob call holding the lock for the whole run, 14 scenes, `-t:1` and `-t:4`, the two builds alternating. Load average before: **29.36 / 33.29 / 26.57** (13:49) and after: **7.61 / 7.39 / 7.59** (14:42). The machine was busy with other sessions at the start (the load fell to 4 to 6 within the first hour), so every entry, the starting tree's included, is about 1.4 to 1.7 times slower than the recorded B-8 range of T022 (for example `teapot-motion-raytrace -t:1` base 54.1 s against [39.3, 41.6]; `timing-filter-raytrace -t:1` base 42.6 against [27.1, 28.9]). That is the load, not the code: the comparison that matters is the new build against this session's three base runs.
+- The custom continuous-filter scenes: `timing-filter-reyes` (the stochastic hider) `-t:1` new 17.488 s against base 18.125 (base runs 12.543 to 18.426), `-t:4` 9.266 against 9.605; `timing-filter-raytrace` `-t:1` new 43.347 against base 42.577 (runs 42.213 to 57.452), `-t:4` 21.145 against 22.051: every median is inside the base range or faster.
+- Of the 28 entries, 25 are inside or faster than this session's base range. Three were slower: `timing-deep -t:1` (new 23.099 s against a base maximum of 23.038 s, spreads of 5 s) and `timing-aov-reyes -t:1` (12.056 against a base maximum of 11.976; and `-t:4` 12.411 against 10.08 with a new spread of 3.8 s from one 13.3 s run under a load spike). They were run again, 5 runs per build, in one cpujob call (`064-p4-timing-recheck`, `oracle/timing-p4-recheck.json`, log `build/p4-timing2.log`; load before 16.96 / 10.17 / 8.62, after 8.01 / 8.11 / 10.35): `timing-deep` `-t:1` new 19.210 (base 19.073), `-t:4` 17.158 (base 17.243); `timing-aov-reyes` `-t:1` new 12.695 (base 13.148), `-t:4` 10.783 (base 10.718): all four inside this session's base range.
+So the medians land inside the starting tree's spreads; no entry is a defect and R6's fallback (a hider member bound in its constructor) was not needed. The recorded B-8 spreads, measured on a quieter machine, are not usable as a bound today (the starting tree itself is outside them); the base does not need a re-measure for the gate, which compares the two builds run alternately in one session.
+

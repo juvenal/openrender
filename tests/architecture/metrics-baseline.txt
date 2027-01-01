@@ -97,11 +97,13 @@
 # Spec 064 phase 3 (the film's layout, cluster D: the hiders read the seven layout members through hiderFilm()->layout, the frame's OrFilmLayout, instead of
 # CRenderer::numExtraChannels, numExtraCompChannels, numExtraNonCompChannels, sampleOrder, compChannelOrder, nonCompChannelOrder and sampleDefaults): Hiders 58 -> 32
 # references and 17 -> 10 members, TOTAL the same, as archcheck reported.
+# Spec 064 phase 4 (the pixel filter, cluster E: the hiders read the frame's OrFilmFilter through hiderFilm()->filter instead of CRenderer::pixelFilter,
+# pixelFilterMode, pixelFilterWidth, pixelFilterHeight and pixelFilterKernel): Hiders 32 -> 14 references and 10 -> 5 members, TOTAL the same, as archcheck reported.
 
 Geometry            0     0
-Hiders            32     10
+Hiders            14      5
 Infra               0     0
 SceneInterface      0     0
 Shading             0     0
 Texturing           0     0
-TOTAL             32     10
+TOTAL             14      5

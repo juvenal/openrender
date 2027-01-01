@@ -244,6 +244,7 @@ void CZbuffer::rasterEnd(float *fb2, int /*noObjects*/) {
     const int xres = width;
     const int yres = height;
     const openrender::FrameParams &fp = openrender::frameParams();
+    const float *kernel = hiderFilm().filter->kernel; // the frame's precomputed pixel filter kernel, bound once
     const int filterWidth = fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
     const int filterHeight = fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
     float *tmp;
@@ -274,7 +275,7 @@ void CZbuffer::rasterEnd(float *fb2, int /*noObjects*/) {
             for (sx = 0; sx < filterWidth; sx++) {
                 const float *sampleLine = &fb[y * fp.sampling.ny + sy][sx * SAMPLES_PER_PIXEL];
                 float *pixelLine = &fb2[y * xres * 5];
-                const float filterResponse = CRenderer::pixelFilterKernel[sy * filterWidth + sx];
+                const float filterResponse = kernel[sy * filterWidth + sx];
 
                 for (i = 0; i < xres; i++) {
                     // A matte sample is transparent in the output (RISpec 3.2 section 4.2.9, GitHub #367)

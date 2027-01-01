@@ -2,13 +2,14 @@
 #
 #   HiderFilm_Default            a film with no layout, filter or deep output (the 2.1.0 shape) is legal; the default film of no frame has a zero layout and a filter with a function
 #   HiderFilm_Layout             the layout the hiders read equals the CRenderer statics in six AOV configurations
+#   HiderFilm_Filter             the filter the hiders read (width, height, mode, kernel, function) equals the CRenderer statics in both modes (spec 064 phase 4)
 #   HiderFilm_IntegratorFrame    the OrIntegratorFrame an integrator is given equals what the film's layout says; rendererTransport.cpp reads no layout static
 #   FilmAbi_C17                  film.h compiles as strict C17; the sizes and offsets of the appended structs and pointers (the 2.2.0 members only)
 #
 # A test renders a real reyes frame through the C API with a double integrator ("hftest-integrator", filmDouble.cpp) that snapshots what the core gave it
 # and what the hiders read (hiderFilm(), the CRenderer statics) at prepare, which runs after the hiders are built. The tests name CRenderer statics, as a
-# test may; nothing in src/ names them here. Every test runs in its own working directory (build/tests/hider_film/work/<ctest name>). Phases 4 and 5 add the
-# filter and deep-output tests to this label.
+# test may; nothing in src/ names them here. Every test runs in its own working directory (build/tests/hider_film/work/<ctest name>). Phase 5 adds the
+# deep-output tests to this label.
 
 set(HF_INCLUDES
     ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse
@@ -36,6 +37,7 @@ endfunction()
 
 hf_test(HiderFilm_Default ARGS default)
 hf_test(HiderFilm_Layout ARGS layout)
+hf_test(HiderFilm_Filter ARGS filter)
 hf_test(HiderFilm_IntegratorFrame ARGS integrator)
 
 # FilmAbi_C17: a C program, strict C17 (the film header names no C++ type and is not included as C++ here)

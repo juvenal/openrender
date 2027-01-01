@@ -7,7 +7,7 @@
 #   HiderHost_NetCommitSequence  the bytes a -P:N client receives equal the starting tree's (fixtures/net-reyes.bin, B-6); the lock is free before the send
 #   HiderHost_RayFlags           the raytracingFlags of four frames equal the starting tree's (fixtures/rayflags.txt, B-7)
 #   HiderHost_Drives_<hider>     each built-in hider, driven by a double host on a one-bucket frame
-#   HiderHost_NoCoreReach        the same four with the statics of the clusters moved so far poisoned (grows with the phases)
+#   HiderHost_NoCoreReach        the same four with the statics of the clusters moved so far poisoned (grows with the phases; phase 4 adds the pixel filter)
 #
 # The real hiders are built through their registered tables, wrapped (hostDouble.cpp) so that a double host sits around them. The scenes in scenes/
 # are copies of specs/064-hider-host-interface/tools/scenes (written by tools/gen_scenes.py: regenerate there and copy, never edit here).

@@ -11,9 +11,10 @@
  *   the frame has, and requests the primary-visible rays from its constructor where it did before (raytrace and photon).
  *
  *   NoCoreReach runs the same four with the CRenderer statics of the clusters moved so far poisoned (research R12; the set grows with the
- *   phases, Phase 2: F work and commit, G send, W ray flags; Phase 3 adds D, the film's layout): the dispatcher answers nothing and counts a
+ *   phases, Phase 2: F work and commit, G send, W ray flags; Phase 3 adds D, the film's layout, Phase 4 adds E, the
+ *   pixel filter): the dispatcher answers nothing and counts a
  *   call, the client socket is a closed descriptor, the ray flags are a value that a write would change, the layout statics say "no extra
- *   channels". The scripted double's film holds a null-array layout with every count zero, so each hider composites a pixel with no extra
+ *   channels", the filter statics say a zero extent in the other mode with no kernel and no function. The scripted double's film holds a null-array layout with every count zero, so each hider composites a pixel with no extra
  *   channels and reads no array. A hider that still reaches the core for any of them leaves a call counted, a value moved, a bucket committed to
  *   the core, or ends the process on the closed socket.
  *
@@ -21,6 +22,11 @@
  *   the film the hider reads is the double's. The images of a frame whose film is a copy of the core's layout and whose statics are poisoned equal
  *   the unpoisoned frame's; a film that says the second non-composited channel has no samples leaves that image at its defaults and changes no
  *   other. The two hiders that can output AOVs (reyes and raytrace) run both cases; zbuffer and photon have no AOV frame.
+ *
+ *   Phase 4 gives them the filter cases (filterCases): on the filter scenes of the three image hiders, in precomputed and in continuous mode, a
+ *   film whose filter is a copy of the core's (its function counting its calls) with the filter statics poisoned gives the unpoisoned frame's image
+ *   (the continuous function is called, the precomputed kernel is read with no call; zbuffer reads the kernel in both modes), and a film whose
+ *   filter is a box gives another image.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -45,8 +51,8 @@ using namespace regtest;
 
 namespace {
 
-    // The clusters moved so far (data-model.md "The 23 names"): Phase 2 moved F, G and W, Phase 3 adds D (the film's layout)
-    const unsigned kPoisonSoFar = hhtest::kF | hhtest::kG | hhtest::kW | hhtest::kD;
+    // The clusters moved so far (data-model.md "The 23 names"): Phase 2 moved F, G and W, Phase 3 adds D (the film's layout), Phase 4 adds E (the pixel filter)
+    const unsigned kPoisonSoFar = hhtest::kF | hhtest::kG | hhtest::kW | hhtest::kD | hhtest::kE;
 
     std::string sceneFor(hhtest::EReal real) {
         const std::string name = hhtest::wrappedName(real);
@@ -220,6 +226,97 @@ namespace {
         }
     }
 
+    // ---- the filter cases ----------------------------------------------------------------------------------------
+
+    RtFilterFunc gRealFilter = nullptr; // the core's filter function, captured when the test's film is built (the statics are poisoned while the hider works)
+    int gCopyCalls = 0;
+
+    float countingFilter(float x, float y, float xwidth, float ywidth) {
+        ++gCopyCalls;
+        return gRealFilter(x, y, xwidth, ywidth);
+    }
+
+    float boxFilter(float, float, float, float) {
+        return 1.0f;
+    }
+
+    // A film whose filter is the test's own: a copy of the core's kernel and function (counting its calls), or a box (every weight equal)
+    struct SFilterFilm {
+            std::vector<float> kernel;
+            OrFilmFilter filter = {};
+            OrTransportFilm film = {};
+
+            const OrTransportFilm *build(const OrTransportFilm &core, bool box) {
+                const int floats = (CRenderer::pixelXsamples + 2 * CRenderer::xSampleOffset) * (CRenderer::pixelYsamples + 2 * CRenderer::ySampleOffset);
+                gRealFilter = CRenderer::pixelFilter;
+                filter = *core.filter;
+                if (box) {
+                    kernel.assign(floats, 1.0f / floats);
+                    filter.function = boxFilter;
+                }
+                else {
+                    kernel.assign(CRenderer::pixelFilterKernel, CRenderer::pixelFilterKernel + floats);
+                    filter.function = countingFilter;
+                }
+                filter.kernel = kernel.data();
+                film = core;
+                film.filter = &filter;
+                return &film;
+            }
+    };
+
+    // One frame of a filter scene on the hider; returns the bytes of its display file
+    std::string filterFrame(hhtest::EReal real, const char *kind, bool ownFilm, bool box, bool poisonFilter, int *calls) {
+        const char *what = hhtest::realName(real);
+        hhtest::resetSetup();
+        SFilterFilm own;
+        hhtest::CPoison poison(hhtest::kE);
+        hhtest::setup().mode = hhtest::SWrapSetup::Record;
+        if (ownFilm)
+            hhtest::setup().makeFilm = [&own, box](const OrTransportFilm &core) { return own.build(core, box); };
+        if (poisonFilter)
+            hhtest::setup().poison = &poison;
+        gCopyCalls = 0;
+
+        const std::string base = std::string("filter-") + kind + "-" + what;
+        const std::string rib = hhtest::wrapScene(hhtest::readText(std::string(HH_SCENES) + "/" + base + ".rib"), real);
+        REG_CHECK_MSG(!rib.empty(), "[%s filter %s] the scene is missing", what, kind);
+        const SSession s = renderRib(rib, "hh_filter_" + base + (ownFilm ? (box ? "_box" : "_copy") : "_core") + ".rib");
+        REG_CHECK_MSG(s.frames.errors() == 0, "[%s filter %s] errors:\n%s", what, kind, s.frames.text().c_str());
+        REG_CHECK_MSG(hhtest::setup().created == 1 && hhtest::setup().destroyed == 1, "[%s filter %s] the hider was not built once", what, kind);
+        if (poisonFilter)
+            for (const std::string &r : poison.reached())
+                REG_CHECK_MSG(false, "[%s filter %s] the hider reached the core: %s", what, kind, r.c_str());
+        if (calls != nullptr)
+            *calls = gCopyCalls;
+        hhtest::resetSetup();
+        std::string file = hhtest::readText(base + ".tif");
+        REG_CHECK_MSG(!file.empty(), "[%s filter %s] the display file is missing", what, kind);
+        return file;
+    }
+
+    void filterCases(hhtest::EReal real) {
+        if (real == hhtest::kPhoton)
+            return; // the photon hider filters no image
+        const char *what = hhtest::realName(real);
+        for (const char *kind : {"pre", "cont"}) {
+            const bool continuous = std::strcmp(kind, "cont") == 0;
+            // the zbuffer hider reads the precomputed kernel in both modes: no continuous function call there
+            const bool callsFunction = continuous && real != hhtest::kZbuffer;
+
+            // the film is a copy of the core's filter and the statics say "no filter" while the hider works: the image is the core's own
+            int calls = 0;
+            const std::string reference = filterFrame(real, kind, false, false, false, nullptr);
+            const std::string viaFilm = filterFrame(real, kind, true, false, true, &calls);
+            REG_CHECK_MSG(reference == viaFilm, "[%s filter %s] the image differs when the hider reads the film and the statics are poisoned", what, kind);
+            REG_CHECK_MSG(callsFunction ? calls > 0 : calls == 0, "[%s filter %s] the film's function was called %d times", what, kind, calls);
+
+            // the film's kernel and function are what the hider uses: a box filter is another image
+            const std::string boxed = filterFrame(real, kind, true, true, false, nullptr);
+            REG_CHECK_MSG(reference != boxed, "[%s filter %s] the image is the same with a box filter in the film: the hider did not read the film", what, kind);
+        }
+    }
+
     hhtest::EReal parse(const char *name) {
         for (int i = 0; i < hhtest::kNumReal; i++)
             if (std::strcmp(name, hhtest::realName(static_cast<hhtest::EReal>(i))) == 0)
@@ -234,6 +331,7 @@ int main(int argc, char **argv) {
     if (mode == "drives" && argc > 2 && parse(argv[2]) != hhtest::kNumReal) {
         drive(parse(argv[2]), 0);
         layoutCases(parse(argv[2]));
+        filterCases(parse(argv[2]));
         return finish((std::string("HiderHost_Drives_") + argv[2]).c_str());
     }
     if (mode == "noreach") {

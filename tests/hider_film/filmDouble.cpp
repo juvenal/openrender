@@ -71,6 +71,31 @@ namespace hftest {
             s.sNonCompOrder = copyOf(CRenderer::nonCompChannelOrder, 4 * CRenderer::numExtraNonCompChannels);
             s.sDefaults = copyOf(CRenderer::sampleDefaults, CRenderer::numExtraSamples);
 
+            if (film.filter != nullptr) {
+                s.haveFilter = true;
+                s.filter = *film.filter;
+                s.sWidth = CRenderer::pixelFilterWidth;
+                s.sHeight = CRenderer::pixelFilterHeight;
+                s.sMode = CRenderer::pixelFilterMode;
+                s.sXSamples = CRenderer::pixelXsamples;
+                s.sYSamples = CRenderer::pixelYsamples;
+                s.sXOffset = CRenderer::xSampleOffset;
+                s.sYOffset = CRenderer::ySampleOffset;
+                s.pKernel = CRenderer::pixelFilterKernel;
+                s.sFunctionSet = CRenderer::pixelFilter != nullptr;
+                s.sameFunction = film.filter->function == CRenderer::pixelFilter;
+                const int kernelFloats = (s.sXSamples + 2 * s.sXOffset) * (s.sYSamples + 2 * s.sYOffset);
+                s.kernel = copyOf(film.filter->kernel, kernelFloats);
+                s.sKernel = copyOf(CRenderer::pixelFilterKernel, kernelFloats);
+                if (film.filter->function != nullptr && CRenderer::pixelFilter != nullptr) {
+                    const float points[5][2] = {{0.0f, 0.0f}, {0.3f, -0.2f}, {-0.7f, 0.5f}, {1.1f, 0.9f}, {-1.4f, -1.2f}};
+                    for (const auto &pt : points) {
+                        s.filmResponse.push_back(film.filter->function(pt[0], pt[1], s.sWidth, s.sHeight));
+                        s.staticResponse.push_back(CRenderer::pixelFilter(pt[0], pt[1], s.sWidth, s.sHeight));
+                    }
+                }
+            }
+
             gSnapshots.push_back(std::move(s));
             return OR_STATUS_OK;
         }

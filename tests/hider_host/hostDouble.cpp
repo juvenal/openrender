@@ -48,6 +48,7 @@ namespace hhtest {
 
     CPoison::~CPoison() {
         layoutEnd();
+        filterEnd();
         if (createOn_)
             createEnd();
         if (loopOn_)
@@ -82,10 +83,35 @@ namespace hhtest {
         CRenderer::sampleDefaults = savedLayout_.sampleDefaults;
     }
 
+    void CPoison::filterBegin() {
+        if (filterOn_)
+            return;
+        filterOn_ = true;
+        savedFilter_ = {CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight, CRenderer::pixelFilterMode, CRenderer::pixelFilterKernel, CRenderer::pixelFilter};
+        CRenderer::pixelFilterWidth = 0;
+        CRenderer::pixelFilterHeight = 0;
+        CRenderer::pixelFilterMode = savedFilter_.mode == CRenderer::FILTER_MODE_PRECOMPUTED ? CRenderer::FILTER_MODE_CONTINUOUS : CRenderer::FILTER_MODE_PRECOMPUTED;
+        CRenderer::pixelFilterKernel = nullptr;
+        CRenderer::pixelFilter = nullptr;
+    }
+
+    void CPoison::filterEnd() {
+        if (!filterOn_)
+            return;
+        filterOn_ = false;
+        CRenderer::pixelFilterWidth = savedFilter_.width;
+        CRenderer::pixelFilterHeight = savedFilter_.height;
+        CRenderer::pixelFilterMode = savedFilter_.mode;
+        CRenderer::pixelFilterKernel = savedFilter_.kernel;
+        CRenderer::pixelFilter = savedFilter_.function;
+    }
+
     void CPoison::createBegin() {
         createOn_ = true;
         if (clusters_ & kD)
             layoutBegin();
+        if (clusters_ & kE)
+            filterBegin();
         if (clusters_ & kW) {
             savedFlags_ = CRenderer::raytracingFlags;
             CRenderer::raytracingFlags = kPoisonFlags;
@@ -96,6 +122,8 @@ namespace hhtest {
         createOn_ = false;
         if (clusters_ & kD)
             layoutEnd();
+        if (clusters_ & kE)
+            filterEnd();
         if (clusters_ & kW) {
             if (CRenderer::raytracingFlags != kPoisonFlags)
                 reached_.push_back("raytracingFlags (written)");
@@ -107,6 +135,8 @@ namespace hhtest {
         loopOn_ = true;
         if (clusters_ & kD)
             layoutBegin();
+        if (clusters_ & kE)
+            filterBegin();
         if (clusters_ & kF) {
             savedDispatch_ = CRenderer::dispatchJob;
             savedRendered_ = static_cast<int>(CRenderer::numRenderedBuckets);
@@ -123,6 +153,8 @@ namespace hhtest {
         loopOn_ = false;
         if (clusters_ & kD)
             layoutEnd();
+        if (clusters_ & kE)
+            filterEnd();
         if (clusters_ & kF) {
             if (trapCalls != 0)
                 reached_.push_back("dispatchJob (called)");
@@ -146,6 +178,9 @@ namespace hhtest {
         float doubleFilterFunction(float, float, float, float) {
             return 1.0f;
         }
+
+        // The kernel of the double's film: 3 x 3 (PixelSamples 1 1, the default gaussian 2 2), not the core's own weights
+        const float kDoubleKernel[9] = {0.05f, 0.1f, 0.05f, 0.1f, 0.4f, 0.1f, 0.05f, 0.1f, 0.05f};
     } // namespace
 
     CScriptedHost::CScriptedHost() {
@@ -153,6 +188,10 @@ namespace hhtest {
         layout.structSize = sizeof(OrFilmLayout);
         filterData = {};
         filterData.structSize = sizeof(OrFilmFilter);
+        filterData.width = 2;
+        filterData.height = 2;
+        filterData.mode = CRenderer::FILTER_MODE_PRECOMPUTED;
+        filterData.kernel = kDoubleKernel;
         filterData.function = doubleFilterFunction;
         film = {sizeof(OrTransportFilm), this, nullptr, &layout, &filterData, nullptr}; // a film the default is not equal to
     }
