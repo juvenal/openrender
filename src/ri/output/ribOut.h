@@ -239,7 +239,8 @@ class CRibOut : public CRiInterface {
         void writePL(int numVertex, int numVarying, int numFaceVarying, int numUniform, int, const char *[], const void *[]);
         void declareVariable(const char *, const char *);
         void declareDefaultVariables();
-        void completeInit(bool binaryFormat);
+        void completeInit(bool binaryFormat, int style);
+        void indentedOut(const char *mes, va_list args);
         bool writeInlineMismatch(const char *statement, const char *name, const char *token, const void *param);
         void binaryOut(const char *mes, va_list args);
         void writeBytes(const char *bytes, size_t count);
@@ -257,6 +258,14 @@ class CRibOut : public CRiInterface {
         char *scratch;
         bool binary = false;                    // spec 073: the statements are encoded as Appendix C binary, not formatted as text
         CRibBinaryEncoder *encoder = nullptr;   // the binary writer's encoder (its tables are this writer's own)
+        bool indented = false;                  // spec 073: `asciistyle` indented, a text writer puts a tab per open block in front of each line
+        int blockDepth = 0;                     // the blocks open (moved by every *Begin and *End, whatever the style)
+        bool atLineStart = true;                // the next character written starts a line (read only when `indented`)
+        void openBlock() { ++blockDepth; }
+        void closeBlock() {
+            if (blockDepth > 0)
+                --blockDepth;
+        }
 
         ///////////////////////////////////////////////////////////////////////
         // Class				:	CRibOut
@@ -267,6 +276,10 @@ class CRibOut : public CRiInterface {
         void vout(const char *mes, va_list args) {
             if (binary) {
                 binaryOut(mes, args);
+                return;
+            }
+            if (indented) {
+                indentedOut(mes, args);
                 return;
             }
             const int l = vsnprintf(scratch, ribOutScratchSize, mes, args);
@@ -294,6 +307,12 @@ class CRibOut : public CRiInterface {
 
             if (binary) {
                 binaryOut(mes, args);
+                va_end(args);
+                return;
+            }
+
+            if (indented) {
+                indentedOut(mes, args);
                 va_end(args);
                 return;
             }

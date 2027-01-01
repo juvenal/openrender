@@ -129,3 +129,8 @@ foreach(case Zlib NoZlib)
     add_test(NAME RibBinary_FormatList_${case} COMMAND test_rib_binary_format_list ${case})
     set_tests_properties(RibBinary_FormatList_${case} PROPERTIES TIMEOUT 60 LABELS "rib_binary")
 endforeach()
+
+# --- Phase 3: `asciistyle` (T054 to T059) -------------------------------------------------------------------------------------------
+# Green since T057: the style (T056) is in the tree, so these tests are registered outright.
+rb_cases(test_rib_binary_asciistyle test_asciistyle.cpp AsciiStyle 900
+         CASES Blocks Nested5 IfElse Default Wide BinaryIgnores Precedence UnknownEnv UnknownOption ReadBack)

@@ -147,3 +147,45 @@ Each patch was applied to the staged source, built with `cpujob`, run against th
 - `RibBinary_WriterRoundtrip_Coverage` exempts `ReadArchiveV` with the reason that the reader expands a `ReadArchive` statement into the archive's own statements, so the writer is reached only by an API call (covered by `WriterSpecial_ArchiveBegin`).
 - A warning (`warning()`) goes to standard output and an error to standard error; the controls test redirects the child's standard output to its standard error to count the one `CODE_BADTOKEN` warning.
 - New files: `ribBinaryEncoder.{h,cpp}`, `ribOutFormats.h`, the tests and scenes of `tests/rib_binary/` listed by `git status`; changed: the token triple, `declarations.cpp`, `ribOut.{h,cpp}`, `ri.cpp`, `src/ri/CMakeLists.txt`.
+
+### Linux gate: `WriterPolicy_IntegerRange` (after the Phase 2 commit)
+
+- master-gate (Linux, GCC 13) failed `RibBinary_WriterPolicy_IntegerRange` only. Cause, in the test and not the encoder: the scene wrote `FrameBegin 2147483647`, the grammar reads the number as a float and casts `(int) $2` (`rib.y`), 2147483647 is 2147483648.0 as a float, and the cast of that is undefined: INT_MAX on ARM (macOS, passed), INT_MIN on x86_64 (Linux; checked with a 5-line probe built with `g++ -O2` on the Linux validation host). The reader's cast is still open: #547.
+- Fix: the scene carries floats that are exact (`2147483520` is the largest float below 2^31, and `-2147483648`); 2^31-1 and -2^31 as `int` go to the encoder directly through `%d` and are compared with the reference bytes. Nothing was loosened. `ctest -L rib_binary` 113 of 113 on macOS.
+
+## Phase 3: `asciistyle` and `RIASCIISTYLE` (T054 to T059a; US6)
+
+### Red (T055)
+
+- Configure `-DOPENRENDER_073_RED_TESTS=ON`, the new `tests/rib_binary/test_asciistyle.cpp` (ten tests, `RibBinary_AsciiStyle_*`) against the unchanged writer: 7 of 10 fail (`Blocks` on every one of its ten blocks, `Nested5`, `IfElse`, `Wide`, `Precedence`, `UnknownOption`, `ReadBack`: no indented file has a tab). Green on arrival, as designed: `Default` (it writes the starting tree's form, and so checks the literals of the other tests), `BinaryIgnores` and `UnknownEnv` (the single-name style check of Phase 2 already behaved so for these values).
+
+### Green (T056, T057)
+
+- `resolveControls()` keeps the style as a set of flags (bit 0 `indented`, bit 1 `wide`): `styleFlagsOf` parses a comma list, white space around a name ignored, a name twice is one flag, an unknown name, an empty name or a list with an empty item is invalid (option: error naming the value; `RIASCIISTYLE`: one `CODE_BADTOKEN` warning naming the variable, no style). `CRibOut` gets `indented`, `blockDepth` and `atLineStart`; the ten `*Begin` methods open a block after their line is written and the `*End` methods close one before theirs (`Else` and `ElseIf` one level out); `out()` and `vout()` take the ASCII body unchanged unless `indented`, when `indentedOut()` writes a tab per open block in front of each non-empty line. A binary writer never sets `indented`; `wide` is accepted and changes nothing (D8).
+- The Phase 2 tests were not touched and stay green.
+- `ctest -L 'rib_binary|rib_parse|scene_interface'`: 195 of 195; with `common` and `state`: 298 of 298 (the guard is off, `OPENRENDER_073_RED_TESTS=OFF`). `RibBinary_TextUnchanged_*` (11) and `SceneInterface_WriterText` pass: with the style unset the text output is the starting tree's.
+- `RibBinary_AsciiStyle_ReadBack` writes every one of the 1386 scenes of the corpus flat and indented: 1384 indented files hold a tab (the other two have no block), each indented file equals the flat file with its leading tabs taken off, and both read back to the same calls.
+
+### Mutations (T058)
+
+| # | Mutation | Failing tests |
+|---|---|---|
+| 1 | indent when no style is set | `AsciiStyle_Default`, `_Precedence`, `_UnknownEnv`, `_Blocks`, `_UnknownOption`, `_ReadBack` |
+| 2 | `Else` not outdented | `AsciiStyle_IfElse` |
+| 3 | the depth of `AttributeEnd` counted after its line | `AsciiStyle_Nested5`, `_Wide`, `_Blocks`, `_Precedence`, `_UnknownOption` |
+| 4 | `wide` alone indents | `AsciiStyle_Wide`, `_Precedence`, `_Default` |
+
+(a first attempt at the first mutation did not compile, `-Werror` on the unused `style`, and was redone in a form that builds; the reverted source equals the staged source.)
+
+### Architecture (T059)
+
+`ctest -L architecture`: 55 of 55. No allowlist, domain-map or metrics line moved.
+
+### Q1 and T059a: why a second capture of the baselines differs
+
+- Finding: `baseline_capture` parses the byte-class files with the reader of the tree it runs on. On a tree with the Phase 1 reader a byte 0x80 to 0xfe between tokens or inside an array starts a binary token. A scratch capture on the Phase 2 tree differed from the committed records in 121 blocks of `byteclass/between.txt` (bytes 0x81 to 0xfe) and 116 blocks of `byteclass/array.txt` (0x82 to 0xfe) and in no block of `string`, `comment`, `backslash` or `readarchive`; the manifest, `full/` and the written bytes were equal apart from the two lines #528 moved on purpose. So it is not a dependence on the work directory: the committed records, captured on the tree before any 073 edit, are right, and they are what T015 compares for the bytes 0x00 to 0x7f and 0xff (254 of the 1536 comparisons are skipped by design, Phase 1 section).
+- Fix: none to a record. The header comment of `tests/rib_binary/baseline_capture.cpp` states where a capture is valid and the tool prints a note at the end of a run; `baseline/README` is unchanged.
+
+### The Linux skip of `TextUnchanged_*`
+
+The 11 `RibBinary_TextUnchanged_*` tests skip on Linux by design (their baselines are macOS's, `test_text_unchanged.cpp` lines 8 to 12 and 233 to 236, and the comment at their registration in `tests/rib_binary/CMakeLists.txt`). Linux is covered by the byte oracle on both platforms at the end of converge (FR-027, SC-006). The reader's cast of a number outside the int range, which the Linux gate found through `WriterPolicy_IntegerRange`, is still open: #547.

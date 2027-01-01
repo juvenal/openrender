@@ -79,6 +79,7 @@ namespace {
         const std::string dir = rbh::workDir("WriterPolicy_IntegerRange");
         // A text scene carries its numbers as floats (the grammar reads `FrameBegin n` as `(int)` of a float), so the values here are the ones a float holds
         // exactly: 2^31-1 is 2^31 as a float, and the cast of that is undefined (INT_MAX on ARM, INT_MIN on x86). 2147483520 is the largest float below 2^31.
+        // (the reader's cast is still open: #547)
         const int values[] = {0, -1, 127, 128, -129, 32767, 32768, 16777216, 2147483520, -2147483647 - 1};
         std::string scene;
         wu::Expect e;

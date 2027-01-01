@@ -51,7 +51,7 @@ const int ribOutScratchSize = 1000;
 int preferCompressedRibOut = FALSE;
 static bool compressionOptionGiven = false;
 static int formatOption = -1;     // 0 ascii, 1 binary
-static int asciiStyleOption = -1; // 0 indented, 1 wide
+static int asciiStyleOption = -1; // the flags of the styles given (bit 0 indented, bit 1 wide), -1 when no option was given
 
 namespace {
 
@@ -82,6 +82,27 @@ namespace {
         return -1;
     }
 
+    // The flags of a comma-separated list of styles (`indented`, `wide`, `indented,wide`; white space around a name is ignored), or -1 when a name is not a style
+    // or the list is empty. A name listed twice is the one flag. Bit i is the style i of asciiStyleChoices().
+    int styleFlagsOf(const char *value) {
+        const std::vector<std::string> choices = asciiStyleChoices();
+        int flags = 0;
+        const char *at = value;
+        while (true) {
+            const char *end = strchr(at, ',');
+            std::string name(at, end != NULL ? static_cast<size_t>(end - at) : strlen(at));
+            const size_t first = name.find_first_not_of(" \t");
+            name = first == std::string::npos ? std::string() : name.substr(first, name.find_last_not_of(" \t") - first + 1);
+            const int index = indexOf(choices, name.c_str());
+            if (index < 0)
+                return -1;
+            flags |= 1 << index;
+            if (end == NULL)
+                return flags;
+            at = end + 1;
+        }
+    }
+
     // A control from the environment: the variable's value when it is one of the choices, else the default (0), with one warning for a value that is not
     int fromEnvironment(const char *variable, const std::vector<std::string> &choices) {
         const char *value = osEnvironment(variable);
@@ -94,18 +115,30 @@ namespace {
         return 0;
     }
 
+    // The styles from RIASCIISTYLE: the flags, or none (0) with one warning for a value that is not a list of styles
+    int styleFromEnvironment() {
+        const char *value = osEnvironment("RIASCIISTYLE");
+        if (value == NULL || *value == '\0')
+            return 0;
+        const int flags = styleFlagsOf(value);
+        if (flags >= 0)
+            return flags;
+        warning(CODE_BADTOKEN, "The environment variable RIASCIISTYLE is \"%s\", which is not a list of %s: no style is used\n", value, listOf(asciiStyleChoices()).c_str());
+        return 0;
+    }
+
     // What a writer is created with: the option, else the environment, else the default (D7)
     struct SWriterControls {
             bool binary;
             bool gzip;
-            bool wide;
+            int style; // the flags of the text styles
     };
 
     SWriterControls resolveControls() {
         SWriterControls c;
         c.binary = (formatOption >= 0 ? formatOption : fromEnvironment("RIFORMAT", formatChoices())) == 1;
         c.gzip = (compressionOptionGiven ? (preferCompressedRibOut == TRUE ? 1 : 0) : fromEnvironment("RICOMPRESSION", compressionChoices())) == 1;
-        c.wide = (asciiStyleOption >= 0 ? asciiStyleOption : fromEnvironment("RIASCIISTYLE", asciiStyleChoices())) == 1;
+        c.style = asciiStyleOption >= 0 ? asciiStyleOption : styleFromEnvironment();
         return c;
     }
 
@@ -152,11 +185,11 @@ bool ribOutControlOption(const char *token, const void *param) {
         return true;
     }
     if (namesControl(token, RI_ASCIISTYLE)) {
-        const int index = indexOf(asciiStyleChoices(), value);
-        if (index >= 0)
-            asciiStyleOption = index;
+        const int flags = styleFlagsOf(value);
+        if (flags >= 0)
+            asciiStyleOption = flags;
         else
-            error(CODE_BADTOKEN, "Unknown RIB ascii style \"%s\" (it is one of %s)\n", value, listOf(asciiStyleChoices()).c_str());
+            error(CODE_BADTOKEN, "Unknown RIB ascii style \"%s\" (it is a comma-separated list of %s)\n", value, listOf(asciiStyleChoices()).c_str());
         return true;
     }
     return false;
@@ -242,7 +275,7 @@ CRibOut::CRibOut(const char *n) : CRiInterface() {
 
         outputIsPipe = FALSE;
     }
-    completeInit(controls.binary);
+    completeInit(controls.binary, controls.style);
 }
 
 CRibOut::CRibOut(FILE *o) : CRiInterface() {
@@ -251,7 +284,7 @@ CRibOut::CRibOut(FILE *o) : CRiInterface() {
     outFile = o;
     outputCompressed = FALSE;
     outputIsPipe = FALSE;
-    completeInit(controls.binary);
+    completeInit(controls.binary, controls.style);
 }
 
 // The bytes of the binary writer (and nothing else) go to the file, or to its gzip stream, in the steps the encoder sends them
@@ -269,7 +302,35 @@ void CRibOut::binaryOut(const char *mes, va_list args) {
     encoder->format(mes, args);
 }
 
-void CRibOut::completeInit(bool binaryFormat) {
+// The text of a statement, with a tab per open block at the start of each line (`indented`); a binary writer never gets here
+void CRibOut::indentedOut(const char *mes, va_list args) {
+    int l = vsnprintf(scratch, ribOutScratchSize, mes, args);
+    if (l >= ribOutScratchSize)
+        l = ribOutScratchSize - 1;
+    const char tabs[] = "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t";
+    int at = 0;
+    while (at < l) {
+        if (atLineStart && scratch[at] != '\n') {
+            for (int remaining = blockDepth; remaining > 0; remaining -= 16)
+                writeBytes(tabs, remaining > 16 ? 16 : static_cast<size_t>(remaining));
+            atLineStart = false;
+        }
+        int end = at;
+        while (end < l && scratch[end] != '\n')
+            ++end;
+        if (end < l) {
+            ++end; // the newline goes with its line
+            atLineStart = true;
+        }
+        else
+            atLineStart = false;
+        writeBytes(scratch + at, static_cast<size_t>(end - at));
+        at = end;
+    }
+}
+
+void CRibOut::completeInit(bool binaryFormat, int style) {
+    indented = !binaryFormat && (style & 1) != 0; // `wide` changes nothing (D8)
     struct tm *newtime;
     time_t aclock;
 
@@ -338,18 +399,22 @@ void CRibOut::RiDeclare(const char *name, const char *type) {
 void CRibOut::RiFrameBegin(int number) {
     savedColorSamples = colorSamples;
     out("FrameBegin %d\n", number);
+    openBlock();
 }
 
 void CRibOut::RiFrameEnd(void) {
     colorSamples = savedColorSamples;
+    closeBlock();
     out("FrameEnd\n");
 }
 
 void CRibOut::RiWorldBegin(void) {
     out("WorldBegin\n");
+    openBlock();
 }
 
 void CRibOut::RiWorldEnd(void) {
+    closeBlock();
     out("WorldEnd\n");
 }
 
@@ -937,6 +1002,7 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
 
 void CRibOut::RiAttributeBegin(void) {
     out("AttributeBegin\n");
+    openBlock();
 
     attributes = new CRibAttributes(attributes);
 }
@@ -944,6 +1010,7 @@ void CRibOut::RiAttributeBegin(void) {
 void CRibOut::RiAttributeEnd(void) {
     CRibAttributes *old = attributes;
 
+    closeBlock();
     out("AttributeEnd\n");
 
     attributes = attributes->next;
@@ -1146,9 +1213,11 @@ RtPoint *CRibOut::RiTransformPoints(const char *, const char *, int, RtPoint *) 
 
 void CRibOut::RiTransformBegin(void) {
     out("TransformBegin\n");
+    openBlock();
 }
 
 void CRibOut::RiTransformEnd(void) {
+    closeBlock();
     out("TransformEnd\n");
 }
 
@@ -2091,19 +2160,23 @@ void CRibOut::RiProcFree(const char *) {
 
 void CRibOut::RiSolidBegin(const char *type) {
     out("SolidBegin %s\n", ribQuoted(type).c_str());
+    openBlock();
 }
 
 void CRibOut::RiSolidEnd(void) {
+    closeBlock();
     out("SolidEnd\n");
 }
 
 void *CRibOut::RiObjectBegin(void) {
     out("ObjectBegin %d\n", numObjects);
+    openBlock();
 
     return (void *)(uintptr_t)numObjects++;
 }
 
 void CRibOut::RiObjectEnd(void) {
+    closeBlock();
     out("ObjectEnd\n");
 }
 
@@ -2119,9 +2192,11 @@ void CRibOut::RiMotionBeginV(int N, float times[]) {
         out(" %g ", times[i]);
     }
     out("]\n");
+    openBlock();
 }
 
 void CRibOut::RiMotionEnd(void) {
+    closeBlock();
     out("MotionEnd\n");
 }
 
@@ -2239,10 +2314,12 @@ void CRibOut::RiReadArchiveV(const char *filename, void (*)(const char *, ...), 
 void *CRibOut::RiArchiveBeginV(const char *name, int n, const char *tokens[], const void *parms[]) {
     out("ArchiveBegin %s ", ribQuoted(name).c_str());
     writePL(n, tokens, parms);
+    openBlock();
     return NULL;
 }
 
 void CRibOut::RiArchiveEnd(void) {
+    closeBlock();
     out("ArchiveEnd\n");
 }
 
@@ -2253,27 +2330,35 @@ void CRibOut::RiResourceV(const char *handle, const char *type, int n, const cha
 
 void CRibOut::RiResourceBegin(void) {
     out("ResourceBegin\n");
+    openBlock();
 }
 
 void CRibOut::RiResourceEnd(void) {
+    closeBlock();
     out("ResourceEnd\n");
 }
 
 void CRibOut::RiIfBeginV(const char *expr, int n, const char *tokens[], const void *parms[]) {
     out("IfBegin %s ", ribQuoted(expr).c_str());
     writePL(n, tokens, parms);
+    openBlock();
 }
 
 void CRibOut::RiElseIfV(const char *expr, int n, const char *tokens[], const void *parms[]) {
+    closeBlock(); // the line is one level out
     out("ElseIf %s ", ribQuoted(expr).c_str());
     writePL(n, tokens, parms);
+    openBlock();
 }
 
 void CRibOut::RiElse(void) {
+    closeBlock();
     out("Else\n");
+    openBlock();
 }
 
 void CRibOut::RiIfEnd(void) {
+    closeBlock();
     out("IfEnd\n");
 }
 

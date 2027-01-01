@@ -109,12 +109,13 @@ description: "Task list for spec 073, binary RIB read and written"
 
 **Goal**: `indented` and `wide` shape text output; with neither, the output is byte-identical to the starting tree.
 
-- [ ] T054 [P] [US6] `tests/rib_binary/test_asciistyle.cpp` (red first): `indented` writes one tab per open block for each of `FrameBegin`, `WorldBegin`, `AttributeBegin`, `TransformBegin`, `SolidBegin`, `ObjectBegin`, `MotionBegin`, `ResourceBegin`, `ArchiveBegin` and `IfBegin`, with `Else` and `ElseIf` one level out and `IfEnd` closing; nested depth 5; text with the style unset equals the T006 bytes; `wide` changes nothing (D8); `indented,wide` accepted; a binary writer ignores the style; `RIASCIISTYLE` and the option precedence as T037; an unknown style follows the unknown-value rule; the file reads back to the same call log (FR-023, SC-004).
-- [ ] T055 [US6] Evidence (red): the guarded build and run as in T018.
-- [ ] T056 [US6] `src/ri/output/ribOut.h` and `ribOut.cpp`: members `CRibOut.indented`, `CRibOut.blockDepth` and `CRibOut.atLineStart` (`data-model.md` section 5, "`CRibOut` new members"); the begin/end methods move the depth; the line-start test in `out()`'s ASCII branch runs only when the style is on, so the default path is the existing code.
-- [ ] T057 [US6] Build, lift the guard and run `cpujob 073-p3-green ctest --test-dir build -L 'rib_binary|rib_parse|scene_interface' -j4`; the baseline comparison is green.
-- [ ] T058 [US6] Mutation runs, each reverted: indent with the style unset; skip `Else`'s outdent; count depth on `*End` before the line is written; make `wide` change a line. Each fails a named test.
-- [ ] T059 [US6] Run `-L architecture`; Evidence: Phase 3 section of `validation.md`.
+- [X] T054 [P] [US6] `tests/rib_binary/test_asciistyle.cpp` (red first): `indented` writes one tab per open block for each of `FrameBegin`, `WorldBegin`, `AttributeBegin`, `TransformBegin`, `SolidBegin`, `ObjectBegin`, `MotionBegin`, `ResourceBegin`, `ArchiveBegin` and `IfBegin`, with `Else` and `ElseIf` one level out and `IfEnd` closing; nested depth 5; text with the style unset equals the T006 bytes; `wide` changes nothing (D8); `indented,wide` accepted; a binary writer ignores the style; `RIASCIISTYLE` and the option precedence as T037; an unknown style follows the unknown-value rule; the file reads back to the same call log (FR-023, SC-004).
+- [X] T055 [US6] Evidence (red): the guarded build and run as in T018.
+- [X] T056 [US6] `src/ri/output/ribOut.h` and `ribOut.cpp`: members `CRibOut.indented`, `CRibOut.blockDepth` and `CRibOut.atLineStart` (`data-model.md` section 5, "`CRibOut` new members"); the begin/end methods move the depth; the line-start test in `out()`'s ASCII branch runs only when the style is on, so the default path is the existing code.
+- [X] T057 [US6] Build, lift the guard and run `cpujob 073-p3-green ctest --test-dir build -L 'rib_binary|rib_parse|scene_interface' -j4`; the baseline comparison is green.
+- [X] T058 [US6] Mutation runs, each reverted: indent with the style unset; skip `Else`'s outdent; count depth on `*End` before the line is written; make `wide` change a line. Each fails a named test.
+- [X] T059 [US6] Run `-L architecture`; Evidence: Phase 3 section of `validation.md`.
+- [X] T059a [US6] The baseline capture tool and the byte-class difference (Q1 of the Phase 2 report): find why a second capture on a later tree differs in `baseline/byteclass/array.txt` and `between.txt`, say whether the committed records are right, and fix the tool without changing a committed record (`baseline/README` stays as it is). Done by documenting the limit in the header and the end-of-run note of `tests/rib_binary/baseline_capture.cpp`; the finding is in `validation.md`.
 
 ## Phase 4: The `Geometry` statement reads the file with the one reader (US1, FR-011)
 

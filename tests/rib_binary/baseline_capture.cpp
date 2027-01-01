@@ -23,6 +23,12 @@
  *   backslash, in an array, in a ReadArchive name) a one-statement file with each byte 0x00 to 0xff in that position,
  *   parsed into the double, the log and the status recorded in baseline/byteclass/<class>.txt.
  *
+ *   Where it is valid (T059a): the records are the text parser's, so a capture is reproducible only on the tree it was taken on, before any source edit
+ *   of the spec. On a later tree the reader accepts binary, and a byte 0x80 to 0xfe between tokens and inside an array starts a binary token there:
+ *   byteclass/between.txt and byteclass/array.txt then differ from the committed records in those bytes and in no other (a second capture on the
+ *   Phase 2 tree differed in 121 and 116 blocks, all of them 0x80 to 0xfe; the manifest, full/ and the other four classes were equal). That is the
+ *   feature, not a dependence on the work directory, and it is why test_text_unchanged.cpp compares those two classes for 0x00 to 0x7f and 0xff only.
+ *
  *   Usage: baseline_capture <repository root> <baseline directory> [<work directory>]
  *   The environment of the capture (the build target sets it): ORENDERHOME is set here to the repository root, which
  *   has no .orenderrc, so a RiBegin session reads no rendering defaults.
@@ -266,5 +272,7 @@ int main(int argc, char **argv) {
     if (!spit(baseline / "README", readme))
         return 1;
     std::printf("baseline_capture: %zu scene(s), %zu with a parse that did not end cleanly, %zu with unstable written bytes, %zu full\n", done, notClean, unstable, full.size());
+    std::printf("baseline_capture: a capture is the record of the tree it ran on: on a tree whose reader accepts binary, byteclass/between.txt and array.txt differ from the\n"
+                "  committed ones in the bytes 0x80 to 0xfe by design (see the header of baseline_capture.cpp)\n");
     return 0;
 }
