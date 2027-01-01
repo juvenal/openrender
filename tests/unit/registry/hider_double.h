@@ -37,6 +37,8 @@ struct SHiderDoubleCounts {
         std::atomic<int> threadMask{0};   // bit i set: create saw thread i
         std::atomic<int> numThreadsSeen{0}; // OrHiderCreateInfo::numThreads of the last create
         std::atomic<int> peersSeen{0};    // create saw frame.peers->count == numThreads
+        std::atomic<int> gated{0};        // 1: force the interleaving of the buckets test (thread 0 takes three buckets, then thread 1 asks)
+        std::atomic<int> thread1Asked{0}; // thread 1 has made its first request for a job (gated runs)
         void reset() {
             created = 0;
             destroyed = 0;
@@ -46,6 +48,8 @@ struct SHiderDoubleCounts {
             threadMask = 0;
             numThreadsSeen = 0;
             peersSeen = 0;
+            gated = 0;
+            thread1Asked = 0;
         }
 };
 
