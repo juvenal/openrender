@@ -213,6 +213,9 @@ void op_lightsource_f(float *result, int sr, const char *attrName, float *outPar
  * 1=float, 3=vector, 16=matrix, -1=string. The signature of the op_*_param family below. */
 void op_lightsource_param(float *dst, int sd, const char *const *name,
                           void *dest, int sDest, int n, const int *tags, int resultKind);
+/* An array destination (GitHub #505) passes its size in bytes; emitted only for a destination of more than one item of the kind. */
+void op_lightsource_param_v2(float *dst, int sd, const char *const *name,
+                             void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes);
 
 /* -----------------------------------------------------------------------
  * for / while loop (JIT path) — mirrors FOR3EXPR_PRE / FOREND3EXPR_PRE

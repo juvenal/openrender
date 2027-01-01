@@ -21,6 +21,8 @@ int caseNullObjectMessages(bool jit);                    // case_null_object_mes
 int caseNullObjectGi(bool jit);                          // case_null_object_gi.cpp               GitHub #146: no object for the lighting and GI builtins
 int caseStringMessageFar();                              // case_string_message_far.cpp           GitHub #176: a producer string at a far address arrives whole
 int caseFloatDestination(bool jit);                      // case_float_destination.cpp             GitHub #121: a value wider than the destination is refused, nothing is written
+int caseArrayDestination(bool jit);                      // case_array_destination.cpp            GitHub #505: an array destination is copied in full
+int caseSmallerDestination(bool jit);                    // case_smaller_destination.cpp          GitHub #504: a value smaller than the destination is refused, nothing is written
 int caseDoubleGlobalsMatchRenderer();                    // case_double_globals.cpp   R10
 
 #endif

@@ -15,7 +15,7 @@
  *      nothing, and three times with a type) (P-Q4, spec 033's services 2.4.0);
  *   3. no Bind-phase getMatrix request is made while shading (EMatrixPhase::Bind is the bind-time init's);
  *   4. destBytes: neither backend's lightsource() sets one (0, unbounded); the same-type rule of the Light source replaces the JIT's
- *      old 64-byte scratch (op_lightsource_f, kept for a .slo compiled before GitHub #115, is the only caller that still sets 64).
+ *      old 64-byte scratch (op_lightsource_f, kept for a .slo compiled before GitHub #115, asked with 64 until GitHub #505 and asks with 0 now).
  *
  * The test's recording double derives from the spec 026 forwarder and overrides getShaderName and reads
  * MatrixRequest::phase and MessageRequest::destBytes, so it does not build before the services step to 2.4.0: that build failure

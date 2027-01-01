@@ -97,14 +97,16 @@ master. Spec 047's completion PR moves master to `1.5.0-dev.0.0`, and `release/1
 
 ## Publishing a version
 
-`publish-release.yml` publishes a version in two runs, both started by hand **on the release line**. GitHub builds and
+`publish-release.yml` publishes a version in two runs, both started **on the release line**: by hand, or by the nightly patch job below. GitHub builds and
 tests the tip of the branch a run is started on, so the commit to release is the line's tip, and the version, the
 packaging and the test lists all come from the line itself.
 
-Before the dry run, check that `ChangeLog.md` on the line has a section for the version. From `release/1.5` on the
-documentation session writes it; on the lines up to `release/1.4` the port pull requests do. Nothing checks this for you. The
-nightly patch job (`vX.Y.N`, from `release/1.5` on) publishes without a dry run, so its changelog line may follow the
-release: the documentation session adds it once told of the port.
+**No version is published without its changelog.** `ChangeLog.md` on the line must have the version's section
+(`## [X.Y.Z]`) before the dry run starts; with no section, start neither the dry run nor the publish run. From
+`release/1.5` on the documentation session adds it through its own pull request into the line, once told of the port;
+on the lines up to `release/1.4` the port pull requests write it. Nothing checks this for a run started by hand. The
+nightly patch job (`vX.Y.N`, from `release/1.5` on, below) waits for the section, so nothing is tested or published
+before that pull request merges.
 
 1. **Dry run.** Test and build; publish nothing.
 
@@ -138,3 +140,28 @@ release: the documentation session adds it once told of the port.
 
 The packages are the nightly's: the self-contained Linux archives (x86_64, arm64), the `.deb` packages for both
 architectures, the desktop archives and `.deb` packages, and the macOS arm64 installer and archive.
+
+### Patch versions, every night
+
+`patch-release.yml` takes these steps for the patch versions of the newest line. It runs every night at 05:47 UTC
+and can be started by hand. It looks at the tip of the highest `release/X.Y` only. It does nothing when the tip's
+version is `X.Y.0`, when the prerelease marker is set, when the version's minor is not the branch's, or when the tag
+`vX.Y.Z` exists. It waits while the tip's `ChangeLog.md` has no section `## [X.Y.Z]`: the documentation session's
+pull request adds it, and that moves the tip, so no dry run is started before it. Otherwise:
+
+- With no dry run of the tip for that version, or one older than 6 days, it starts one.
+- When the dry run passed, it starts the publish run with the dry run's id, from `release/1.5` on. On
+  `release/1.4` it stops there: the dry run is a rehearsal, and the maintainer publishes 1.4 patches by hand,
+  confirming as above; the rehearsal's run id can be used for that publish run while it is less
+  than 7 days old.
+- While a dry run or publish run is under way, it waits.
+- After a run was cancelled, it waits 12 hours; a run that no runner took counts as cancelled, and
+  `rerun-unstarted.yml` starts it again in that time. After that the run is ignored and the next night starts a
+  new dry run.
+- When a dry run or publish run failed after one of its jobs started, it opens the issue "Patch release failed", or comments
+  on it once per run, and starts nothing more until the line's tip moves. The next published version closes the
+  issue.
+
+The two limits, `X.Y.N` with `N >= 1` and `release/1.5` and later, are in `scripts/ci/patch-release.sh`, which
+tests its own decision table before each run; no input changes them. A line's first version, `X.Y.0`, is always published
+by hand.

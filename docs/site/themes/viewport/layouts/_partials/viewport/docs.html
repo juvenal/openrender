@@ -4,7 +4,7 @@
 {{- $nav := partialCached "viewport/nav.html" site "viewport-nav" -}}
 {{- $here := partial "viewport/position.html" (dict "page" . "nav" $nav) -}}
 <div class="docs">
-<details class="side" open>
+<details class="side" id="side-pages" open>
 <summary>{{ site.Params.sidebar.summary | default "All pages" }}</summary>
 <nav aria-label="{{ site.Params.sidebar.label | default "Pages" }}">
 {{ range where $nav.groups "sidebar" $here.sidebar -}}
@@ -19,7 +19,9 @@
 </details>
 <main class="content">
 <article>
-{{ if $here.listed }}<p class="crumbs">{{ with $here.section }}<a href="{{ partial "viewport/rel.html" (dict "from" $page "to" .RelPermalink) }}">{{ .LinkTitle }}</a> / {{ end }}{{ $here.group }}</p>
+{{- $pagesButton := printf `<button type="button" class="pages-toggle" aria-controls="side-pages" aria-expanded="false">%s</button>` (site.Params.sidebar.summary | default "All pages") -}}
+{{ if $here.listed }}<p class="crumbs"><span>{{ with $here.section }}<a href="{{ partial "viewport/rel.html" (dict "from" $page "to" .RelPermalink) }}">{{ .LinkTitle }}</a> / {{ end }}{{ $here.group }}</span>{{ $pagesButton | safeHTML }}</p>
+{{ else }}<p class="crumbs crumbs-narrow">{{ $pagesButton | safeHTML }}</p>
 {{ end -}}
 <h1>{{ .Title }}</h1>
 {{ .Content }}

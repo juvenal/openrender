@@ -419,6 +419,9 @@ class CIfThenElse : public CExpression {
         CExpression *second;
 };
 
+// The checks of the outputs of a gather() header (GitHub #511)
+void checkGatherOutputs(CList<CExpression *> *);
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CGatherThenElse
 // Description			:	Gather - Then - Else expression
