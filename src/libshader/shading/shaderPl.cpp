@@ -502,7 +502,8 @@ CTexture3dLookup::~CTexture3dLookup() {
 // Method				:	bind
 // Description			:	Bind the texture3d/bake3d parameters
 // Return Value			:	-
-// Comments				:
+// Comments				:	The option names bound here are repeated in the compiler (listOptionName in
+//							src/libshader/compiler/expression.cpp, GitHub #512): add a new option there too
 void CTexture3dLookup::bind(const char *name, int &opIndex, int step, void *data, CShaderInstance *) {
 
     // Find the parameter and bind it
@@ -585,7 +586,8 @@ COcclusionLookup::~COcclusionLookup() {
 // Method				:	bind
 // Description			:	Bind the indirectdiffuse/occlusion parameters
 // Return Value			:	-
-// Comments				:
+// Comments				:	The option names bound here are repeated in the compiler (listOptionName in
+//							src/libshader/compiler/expression.cpp, GitHub #512): add a new option there too
 void COcclusionLookup::bind(const char *name, int &opIndex, int step, void *data, CShaderInstance *) {
 
     // Find the parameter and bind it
