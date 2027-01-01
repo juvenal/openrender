@@ -1311,6 +1311,7 @@ namespace {
     }
 
     // `name` is the (quoted) constant that names a value of the list; a name that is not a constant is a channel
+    // The option names are those CTexture3dLookup::bind and COcclusionLookup::bind read (src/libshader/shading/shaderPl.cpp): an option added there must be added here
     bool listOptionName(const char *builtin, const CExpression *name) {
         const CConstantTerminalExpression *constant = dynamic_cast<const CConstantTerminalExpression *>(name);
         if (constant == nullptr)
