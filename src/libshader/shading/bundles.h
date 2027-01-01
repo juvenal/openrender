@@ -192,6 +192,7 @@ class CGatherBundle : public CSegmentBundle {
         int numSamples; // The number of samples
         int uniformDist;
         bool patternOnly; // category "samplepattern": the rays are made and their ray: outputs recorded, none is traced (GitHub #202)
+        CGatherBundle *outer; // the gather this one is nested in (gatherHeaderBegin sets it, gatherEndAdvance restores it), or null
         bool skipped; // a count of 0 or less: no pass runs (gatherSample marks it, gatherEndAdvance undoes it)
 };
 

@@ -142,6 +142,7 @@ add_subdirectory(array_args)            # GitHub #405, #408: whole arrays under 
 add_subdirectory(array_output)          # GitHub #407: an array element as the actual of an output formal (label arrays407)
 add_subdirectory(array_output503)       # GitHub #503: an array element as the output operand of a builtin at RSL 1 (label arrays503)
 add_subdirectory(array_output511)       # GitHub #511: an array element as the output of a gather() (label arrays511)
+add_subdirectory(nested_gather536)      # GitHub #536: a gather() nested in another gather()'s block (label nested_gather536)
 add_subdirectory(raytrace_points_curves) # GitHub #195: the raytrace hider intersects Points and Curves (label points_curves)
 add_subdirectory(precomp)               # spec 038: the precomputation tool (Precomp_OutputUnchanged, Precomp_NoHiderCore)
 add_subdirectory(version)            # GitHub #360: the pre-release marker (label version)

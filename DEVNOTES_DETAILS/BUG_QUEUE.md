@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-31, master `4b5fa6ce`.
+Updated 2026-12-31, master `78a77e9f`.
 
 ## How the order is set
 
@@ -26,7 +26,7 @@ Updated 2026-12-31, master `4b5fa6ce`.
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
 | 1 | [#512](https://github.com/juvenal/openrender/issues/512) | A `texture3d()`/`bake3d()` channel output into an array element fails to compile. | Before 045 implements: found with #503, filed 2026-12-29. |
-| 2 | [#536](https://github.com/juvenal/openrender/issues/536) | A `gather()` nested in another `gather()`'s hit block crashes under `.rslo` and gives wrong values under `.slo`. | Before 045's JIT phase: a crash and format parity, found with #511, filed 2026-12-31. |
+| 2 | [#541](https://github.com/juvenal/openrender/issues/541) | `gather()` takes its sample count and cone from point 0, which may be inactive in the enclosing branch. | Found with #536; wrong gather counts in any branch, both formats. A runtime fix needs new JIT entries, or a compiler fix. |
 | 3 | [#261](https://github.com/juvenal/openrender/issues/261) | Under `.slo` an output parameter does not reach the AOV of the same name. | Before 045's JIT phase: class shaders deliver outputs. |
 | 4 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
 | 5 | [#325](https://github.com/juvenal/openrender/issues/325) | JIT `smoothstep()` with equal edges answers 0 everywhere (`uberlight` black under `.slo`). | Before 045's JIT phase: format parity. |
@@ -52,6 +52,7 @@ Updated 2026-12-31, master `4b5fa6ce`.
 | 25 | [#460](https://github.com/juvenal/openrender/issues/460) | `orender -s` is killed by SIGPIPE when the server hangs up at once. | A crash with no message. |
 | 26 | [#486](https://github.com/juvenal/openrender/issues/486) | A start-up cancelled during `connect()` reports `Interrupted system call` and `Failed to connect`. | Low priority: the status is right (130, no frame); only the message is misleading. |
 | 27 | [#534](https://github.com/juvenal/openrender/issues/534) | A `-P:N` server sends an unset word after `NET_NACK`. | Held until spec 064 merges: it moves 064's recorded `net-reyes.bin`; the 045 session sees the diff first. |
+| 28 | [#540](https://github.com/juvenal/openrender/issues/540) | `dispatchReyes` reads `jobAssignment` one row past its end after the last bucket. | Low priority: the value is discarded, no image changes; found with #312. |
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
 to #370 added on 2026-12-17, gives #294, #157, #167, #279 and #107 (all five are fixed). #367, #146, #330
@@ -115,3 +116,4 @@ Not yet placed; the maintainer decides where they go:
 - [#505](https://github.com/juvenal/openrender/issues/505), fixed by the change that removes it from this queue.
 - [#511](https://github.com/juvenal/openrender/issues/511), fixed by the change that removes it from this queue.
 - [#312](https://github.com/juvenal/openrender/issues/312), fixed by the change that removes it from this queue.
+- [#536](https://github.com/juvenal/openrender/issues/536), fixed by the change that removes it from this queue.

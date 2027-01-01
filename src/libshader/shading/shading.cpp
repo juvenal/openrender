@@ -6236,8 +6236,9 @@ bool CShadingContext::gatherEndAdvance(CGatherBundle *&lastGather, int *&tags, i
         return true;
     }
     else {
+        CGatherBundle *outer = lastGather->outer;
         delete lastGather;
-        lastGather = nullptr;
+        lastGather = outer;
         return false;
     }
 }
@@ -6259,6 +6260,7 @@ CGatherBundle *CShadingContext::gatherHeaderBegin(const CGatherLookup *lookup, c
     CShadingScratch *scratch = &(currentShadingState->scratch);
 
     CGatherBundle *lastGather = new CGatherBundle(*this);
+    lastGather->outer = currentShadingState->currentGather; // a gather inside another's block: the end gives the slot back (GitHub #536)
     lastGather->numOutputs = lookup->numOutputs;
     lastGather->numNonShadeOutputs = lookup->numNonShadeOutputs;
     lastGather->outputs = (float **)ralloc((lookup->numOutputs + lookup->numNonShadeOutputs) * sizeof(float *), threadMemory);
