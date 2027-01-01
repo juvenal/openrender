@@ -74,10 +74,12 @@ namespace {
         writes(dir, "a", "Translate 0 127 128\nTranslate -1 -129 32767\nTranslate -32768 32768 -2147483648\n", e, "IntegerBytes");
     }
 
-    // `%d` takes the same tokens, up to 2^31 - 1 (a float cannot hold 2^31 - 1, so FrameBegin carries the top of the range)
+    // `%d` takes the same tokens, up to 2^31 - 1 (a float cannot hold 2^31 - 1: the scene carries the largest float below 2^31 and the two ends go to the encoder directly)
     void integerRange() {
         const std::string dir = rbh::workDir("WriterPolicy_IntegerRange");
-        const int values[] = {0, -1, 127, 128, -129, 32767, 2147483647, -2147483647 - 1};
+        // A text scene carries its numbers as floats (the grammar reads `FrameBegin n` as `(int)` of a float), so the values here are the ones a float holds
+        // exactly: 2^31-1 is 2^31 as a float, and the cast of that is undefined (INT_MAX on ARM, INT_MIN on x86). 2147483520 is the largest float below 2^31.
+        const int values[] = {0, -1, 127, 128, -129, 32767, 32768, 16777216, 2147483520, -2147483647 - 1};
         std::string scene;
         wu::Expect e;
         for (int v : values) {
@@ -85,8 +87,15 @@ namespace {
             e.req("FrameBegin").integer(v).req("FrameEnd");
         }
         writes(dir, "a", scene, e, "IntegerRange");
-        // the last two by hand
-        RB_CHECK_EQ(ribvec::integer(2147483647), std::string("\203\177\377\377\377", 5), "2^31-1 is a four-byte integer token");
+        // 2^31-1 and -2^31 as an int reach the encoder through the API, not through a float
+        const auto bytesOf = [](int v) {
+            Enc enc;
+            enc.f("%d ", v);
+            return enc.finish();
+        };
+        RB_CHECK_EQ(bytesOf(2147483647), std::string("\203\177\377\377\377", 5), "2^31-1 is a four-byte integer token");
+        RB_CHECK_EQ(bytesOf(-2147483647 - 1), ribvec::integer(-2147483647 - 1), "-2^31 is a four-byte integer token");
+        RB_CHECK_EQ(ribvec::integer(2147483647), std::string("\203\177\377\377\377", 5), "the reference's 2^31-1");
     }
 
     // A scalar that is not an integer in range is a single, never a double
