@@ -113,6 +113,16 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   `color[2]` and a `float[16]` fills a matrix. A uniform array variable read inside a varying loop no longer reads
   past its end. A `.slo` shader that calls `lightsource()` into an array must be recompiled to get the new
   behaviour. No shipped shader or scene is affected (#505).
+- An element of an array, such as `ca[0]`, can now receive an output of `gather()` (`"surface:Ci"`, `"ray:origin"`,
+  `"ray:direction"`, `"ray:length"`) in an RSL 1 shader. It used to fail to compile. The element gets the value from
+  every pass of the loop as a plain variable does: the `ray:` outputs on a hit or a miss, the `surface:` outputs on a
+  hit only. A whole array given as an output used to compile and lose the value silently; it is now a compile error.
+  `oshader` now warns when `gather()` makes a uniform variable or array varying, which it always did without a word.
+  No shipped shader is affected (#511).
+- A `gather()` inside the hit or miss block of another `gather()` now works, as RISpec 3.3 allows. The inner loop
+  used to undo the outer one's state: a `.rslo` shader crashed the renderer and a `.slo` shader ended the outer loop
+  after one pass with wrong values. One limit remains: a `gather()` takes its sample count from the first point of the
+  batch, so inside a branch that point does not take it can run no samples (#536, #541).
 
 ## [1.4.15] - 2026-12-25
 
