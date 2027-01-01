@@ -29,8 +29,8 @@ openRender follows Semantic Versioning. Each minor version is the merge of one s
 | 1.8 | 051 | Full runtime plug-in loading |
 
 Each of 1.0 to 1.4 has a release line, made from its spec's merge commit, and every one is published on the releases
-page: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0 and 1.4.15. 1.4.1 to 1.4.14 are not published: a fix ported to a line
-raises its patch version, and only the version at the line's tip is tagged. openRender's version is independent of the versions of its plug-in interfaces,
+page: 1.0.0, 1.0.5, 1.1.0, 1.1.5, 1.2.0, 1.2.5, 1.3.0, 1.3.5, 1.4.0 and 1.4.15. The versions between them are not
+published: a fix ported to a line raises its patch version, and only the version at the line's tip is tagged. openRender's version is independent of the versions of its plug-in interfaces,
 shader formats, saved files and network protocol.
 
 ## openRender 1.4.15 (25 December 2026)
@@ -55,6 +55,19 @@ and passed that commit's full test suite.
 | 1.4.13 | [#442](https://github.com/juvenal/openrender/issues/442) | `sloinfo --rslo` fails on a file that is not a readable `.rslo` |
 | 1.4.14 | [#418](https://github.com/juvenal/openrender/issues/418) | a test of per-thread shadeop data checks each render |
 | 1.4.15 | [#279](https://github.com/juvenal/openrender/issues/279) | cell shading traces only from points a camera ray sees |
+
+## openRender 1.0.5, 1.1.5, 1.2.5 and 1.3.5 (1 January 2027)
+
+Each is its line's `.0` version with the same five fixes from `master`, each raising the patch version by one. They are
+built from `release/1.0` to `release/1.3` and passed each commit's full test suite. 1.4.15 stays the current version.
+
+| Version | Issue | Fix |
+|---|---|---|
+| X.Y.1 | [#360](https://github.com/juvenal/openrender/issues/360) | `orender -v` and `oshader -v` print a version that can carry a pre-release marker |
+| X.Y.2 | [#368](https://github.com/juvenal/openrender/issues/368) | `orender` reads gzip-compressed RIB files, and the RIB writer writes them |
+| X.Y.3 | [#369](https://github.com/juvenal/openrender/issues/369) | a syntax error in a RIB file is an error, and `orender` exits with status 255 |
+| X.Y.4 | [#298](https://github.com/juvenal/openrender/issues/298) | the RIB writer writes every `Option` the renderer accepts |
+| X.Y.5 | [#370](https://github.com/juvenal/openrender/issues/370) | RIB strings take RISpec 3.2's escape sequences, so a Windows path is written `"C:\\dir"` |
 
 ## openRender 1.4.0 (24 December 2026)
 

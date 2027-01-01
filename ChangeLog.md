@@ -209,6 +209,21 @@ The `direct` integrator milestone, made from `master` of 17 December 2026 (spec 
 - The light cache no longer reads released memory (#273).
 - A Debug build with the JIT links (#299).
 
+## [1.3.5] - 2026-12-30
+
+1.3.0 with five fixes ported from `master`, each raising the patch version by one. Only 1.3.0 and 1.3.5 are published.
+
+### Changed
+
+- `orender -v` and `oshader -v` print a version that can carry a pre-release marker, so builds can be told apart and ordered (#360).
+
+### Fixed
+
+- `orender` reads gzip-compressed RIB files, and the RIB writer writes them (#368).
+- A syntax error in a RIB file is reported as an error, and `orender` exits with status 255; the frame is still rendered (#369).
+- The RIB writer writes every `Option` the renderer accepts; seven kinds of option were dropped, so a scene written back, or sent to a network render server, could render differently (#298).
+- RIB strings follow the escape sequences of RISpec 3.2 when read and written, so a string can hold a quote; a backslash before any other character is dropped, so a Windows path is written `"C:\\dir"` (#370).
+
 ## [1.3.0] - 2026-12-25
 
 The milestone of one shading rate on every hider, made from `master` of 29 November 2026 (spec 054).
@@ -270,6 +285,21 @@ The milestone of one shading rate on every hider, made from `master` of 29 Novem
 - The renderer builds without LLVM again (#16, #201).
 - One-channel textures are no longer read past the end of their data (#297).
 
+## [1.2.5] - 2026-12-30
+
+1.2.0 with five fixes ported from `master`, each raising the patch version by one. Only 1.2.0 and 1.2.5 are published.
+
+### Changed
+
+- `orender -v` and `oshader -v` print a version that can carry a pre-release marker, so builds can be told apart and ordered (#360).
+
+### Fixed
+
+- `orender` reads gzip-compressed RIB files, and the RIB writer writes them (#368).
+- A syntax error in a RIB file is reported as an error, and `orender` exits with status 255; the frame is still rendered (#369).
+- The RIB writer writes every `Option` the renderer accepts; six kinds of option were dropped, so a scene written back, or sent to a network render server, could render differently (#298).
+- RIB strings follow the escape sequences of RISpec 3.2 when read and written, so a string can hold a quote; a backslash before any other character is dropped, so a Windows path is written `"C:\\dir"` (#370).
+
 ## [1.2.0] - 2026-12-25
 
 The hider table milestone, made from `master` of 12 November 2026 (spec 030).
@@ -321,6 +351,21 @@ The hider table milestone, made from `master` of 12 November 2026 (spec 030).
 - A one-argument `illuminance(P)` in a `.slo` surface gathers light (#126).
 - One-channel textures are no longer read past the end of their data (#297).
 
+## [1.1.5] - 2026-12-30
+
+1.1.0 with five fixes ported from `master`, each raising the patch version by one. Only 1.1.0 and 1.1.5 are published.
+
+### Changed
+
+- `orender -v` and `oshader -v` print a version that can carry a pre-release marker, so builds can be told apart and ordered (#360).
+
+### Fixed
+
+- `orender` reads gzip-compressed RIB files, and the RIB writer writes them (#368).
+- A syntax error in a RIB file is reported as an error, and `orender` exits with status 255; the frame is still rendered (#369).
+- The RIB writer writes every `Option` the renderer accepts; six kinds of option were dropped, so a scene written back, or sent to a network render server, could render differently (#298).
+- RIB strings follow the escape sequences of RISpec 3.2 when read and written, so a string can hold a quote; a backslash before any other character is dropped, so a Windows path is written `"C:\\dir"` (#370).
+
 ## [1.1.0] - 2026-12-25
 
 The sampling milestone, made from `master` of 22 October 2026 (spec 039).
@@ -349,6 +394,21 @@ The sampling milestone, made from `master` of 22 October 2026 (spec 039).
   buffers.
 - Illumination hooks receive the values their operands were given.
 - A no-argument `solar()` light emits photons from a fresh state.
+
+## [1.0.5] - 2026-12-30
+
+1.0.0 with five fixes ported from `master`, each raising the patch version by one. Only 1.0.0 and 1.0.5 are published.
+
+### Changed
+
+- `orender -v` and `oshader -v` print a version that can carry a pre-release marker, so builds can be told apart and ordered (#360).
+
+### Fixed
+
+- `orender` reads gzip-compressed RIB files, and the RIB writer writes them (#368).
+- A syntax error in a RIB file is reported as an error, and `orender` exits with status 255; the frame is still rendered (#369).
+- The RIB writer writes every `Option` the renderer accepts; six kinds of option were dropped, so a scene written back, or sent to a network render server, could render differently (#298).
+- RIB strings follow the escape sequences of RISpec 3.2 when read and written, so a string can hold a quote; a backslash before any other character is dropped, so a Windows path is written `"C:\\dir"` (#370).
 
 ## [1.0.0] - 2026-12-24
 
