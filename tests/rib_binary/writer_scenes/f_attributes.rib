@@ -1,0 +1,9 @@
+WorldBegin
+Bound [0 1 0 1 0 1]
+Resource "saved" "attributes" "string operation" ["save"] "string subset" ["shading"]
+ResourceBegin
+ResourceEnd
+TextureCoordinates 0 0 1 0 0 1 1 1
+Curves "linear" [4 4] "nonperiodic" "P" [0 0 0 1 0 0 2 0 0 3 0 0 0 1 0 1 1 0 2 1 0 3 1 0]
+PointsGeneralPolygons [1] [3] [0 1 2] "P" [0 0 0 1 0 0 0 1 0]
+WorldEnd

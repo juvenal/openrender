@@ -174,6 +174,7 @@ set(ri_sources
 	parse/riServices.cpp
 	parse/ribInputFilter.cpp
 	output/ribOut.cpp
+	output/ribBinaryEncoder.cpp
 #	sl.cpp
 	geometry/subdivision.cpp
 	geometry/subdivisionCreator.cpp
@@ -597,6 +598,7 @@ install(TARGETS ribVector_static EXPORT openRenderStaticTargets
 # Core file in the list or on a Core include, so unlike ribVector it has no residual list.
 set(ribOut_sources
     output/ribOut.cpp
+    output/ribBinaryEncoder.cpp
     parse/error.cpp
     parse/ri.cpp
     parse/riInterface.cpp

@@ -287,6 +287,8 @@ RI_SEARCHPATH,
     RI_HIDER,
     RI_STATISTICS,
     RI_COMPRESSION,
+    RI_FORMAT,     // spec 073: Option "rib" "format"
+    RI_ASCIISTYLE, // spec 073: Option "rib" "asciistyle"
     RI_RIB,
     RI_SHUTTER,
     RI_USER,

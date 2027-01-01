@@ -7,7 +7,7 @@
  *   Spec 073 (binary RIB), T015 (FR-027, SC-004): a text file reads exactly as it did before the spec. The records of Phase 0
  *   (tests/rib_binary/baseline: captured on the tree before any source edit of the spec, on macOS) are compared with a fresh
  *   parse: for every one of the 1386 scenes the status, the SHA-256 and the size of the call log and of the bytes CRibOut writes
- *   (the two scenes that write a pointer, GitHub #528, are compared on their calls only); for the 50 full scenes the records in
+ *   (the two scenes that wrote a pointer, GitHub #528, have a record of their written bytes since spec 073 Phase 2 fixed it: no record is "unstable" any more); for the 50 full scenes the records in
  *   full; for each byte 0x00 to 0xff in six positions the status and the log. The records are captured on macOS: on another
  *   platform the program ends with the skip status of ctest.
  *
@@ -83,6 +83,10 @@ namespace {
                 if (chdir(file.parent_path().c_str()) != 0)
                     return std::string("no directory");
                 setenv("ORENDERHOME", RB_SOURCE_ROOT, 1);
+                // spec 073 Phase 2: the writer's controls are not set, so that "no option and no variable" is what is compared
+                unsetenv("RIFORMAT");
+                unsetenv("RICOMPRESSION");
+                unsetenv("RIASCIISTYLE");
                 if (FILE *quiet = std::freopen("/dev/null", "w", stderr))
                     (void)quiet;
                 if (calls)
@@ -109,7 +113,7 @@ namespace {
             }
             ++compared;
             if (e.writtenStatus == "unstable")
-                continue; // a pointer is written (GitHub #528): the bytes are not a function of the file
+                continue; // the bytes are not a function of the file (none is, since GitHub #528 was fixed in spec 073 Phase 2)
             const Pass written = pass(e.path, false, work);
             ++writtenCompared;
             if (!(written.status == e.writtenStatus && ribbinary::sha256Hex(written.text) == e.writtenSha && std::to_string(written.text.size()) == e.writtenBytes)) {

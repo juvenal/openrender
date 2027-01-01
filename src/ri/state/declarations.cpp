@@ -76,6 +76,10 @@ void CDeclarations::acquire() {
     //
     ////////////////////////////////////////////////////////////////////////////////////////////
     // Define the options
+    // Option "rib" "format" and "asciistyle" (spec 073): declared before everything else, so that they are the last two of the table (the newest is listed first) and no recorded
+    // variable changes its position: the declared-set reference gains two lines at its end, "asciistyle" the last
+    declare(RI_ASCIISTYLE, "string");
+    declare(RI_FORMAT, "string");
     // Option / Attribute "shade" "surfacefallback" (spec 042): declared first of the three, so that it is the last in the table (the newest is listed first) and no recorded variable
     // changes its position: the declared-set reference gains one line, the last
     declare(RI_SURFACEFALLBACK, "string");

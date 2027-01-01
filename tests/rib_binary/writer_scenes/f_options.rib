@@ -1,0 +1,12 @@
+Perspective 45
+PixelVariance 0.01
+ClippingPlane 0 0 0 0 0 1
+ColorSamples [0.3 0.6 0.1 0.3 0.6 0.1] [0.3 0.6 0.1 0.3 0.6 0.1]
+RelativeDetail 1.5
+GeometricRepresentation "lines"
+Detail [0 1 0 1 0 1]
+DetailRange 0 0 1 1
+Deformation "bend" "float angle" [1]
+ReadArchive "archives/a.rib"
+Option "searchpath" "string archive" ["."]
+Hider "hidden" "int jitter" [1]

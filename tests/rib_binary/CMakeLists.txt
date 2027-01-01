@@ -103,3 +103,29 @@ rb_cases(test_rib_binary_readarchive_name test_readarchive_name.cpp ReadArchiveN
 
 # GitHub #538: a text string that starts with a NUL byte writes nothing before its block
 rb_cases(test_rib_binary_nul_string test_nul_string.cpp NulString 300 CASES First AfterText Ordinary)
+
+# --- Phase 2: the writer (T033 to T041) ------------------------------------------------------------------------------------------
+# Green since T050: the writer (T042 to T048) is in the tree, so these tests are registered outright.
+rb_cases(test_rib_binary_writer_roundtrip test_writer_roundtrip.cpp WriterRoundtrip 900
+         CASES Corpus_0 Corpus_1 Corpus_2 Corpus_3 Corpus_4 Corpus_5 Corpus_6 Corpus_7 Gzip Families Coverage)
+rb_cases(test_rib_binary_writer_policy test_writer_policy.cpp WriterPolicy 900
+         CASES IntegerBytes IntegerRange NonIntegral FloatBits Arrays ArrayLengthFields StringForms RequestCodes RequestNamesNotLetters
+               StringTokens TokenNamespaces TokenTableFull FreshTables TypeMismatch)
+rb_cases(test_rib_binary_writer_large test_writer_large.cpp WriterLarge 600 CASES LongString BigArray ManyParameters)
+rb_cases(test_rib_binary_writer_special test_writer_special.cpp WriterSpecial 900 CASES Comments RawRecords ArchiveBegin GzipBinary GzNames SizeRatio)
+rb_cases(test_rib_binary_controls test_controls.cpp Controls 300
+         CASES Precedence EnvUnknown OptionUnknown ReadAtCreation OptionBeforeAndInside RunProgramEnv)
+# the renderer itself: the scene's Option "rib" is still an unknown option there (R13)
+add_test(NAME RibBinary_Controls_OrenderUnknownOption COMMAND test_rib_binary_controls OrenderUnknownOption $<TARGET_FILE:orender>)
+set_tests_properties(RibBinary_Controls_OrenderUnknownOption PROPERTIES TIMEOUT 300 LABELS "rib_binary" ENVIRONMENT "${RB_ENV}")
+add_dependencies(test_rib_binary_controls orender)
+rb_cases(test_rib_binary_vocabulary test_vocabulary.cpp Vocabulary 300 CASES Tokens Declared WriterDeclared)
+
+# ribOutFormats.h in two translation units, one with HAVE_ZLIB and one without
+rb_executable(test_rib_binary_format_list test_format_list.cpp)
+target_sources(test_rib_binary_format_list PRIVATE format_list_zlib.cpp format_list_nozlib.cpp)
+target_include_directories(test_rib_binary_format_list PRIVATE ${CMAKE_SOURCE_DIR}/src/ri/output)
+foreach(case Zlib NoZlib)
+    add_test(NAME RibBinary_FormatList_${case} COMMAND test_rib_binary_format_list ${case})
+    set_tests_properties(RibBinary_FormatList_${case} PROPERTIES TIMEOUT 60 LABELS "rib_binary")
+endforeach()

@@ -1,0 +1,6 @@
+MakeTexture "in.tif" "out.tx" "periodic" "clamp" "box" 1 1
+MakeBump "in.tif" "out.bump" "periodic" "periodic" "box" 1 1
+MakeShadow "in.z" "out.shd"
+MakeLatLongEnvironment "in.tif" "out.env" "box" 1 1
+MakeCubeFaceEnvironment "px.tif" "nx.tif" "py.tif" "ny.tif" "pz.tif" "nz.tif" "out.env" 90 "box" 1 1
+MakeBrickMap ["a.pc" "b.pc"] "out.bkm"

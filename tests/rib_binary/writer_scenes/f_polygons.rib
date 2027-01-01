@@ -1,0 +1,16 @@
+WorldBegin
+AttributeBegin
+Color [0.25 0.5 0.75]
+Opacity [1 1 1]
+Polygon "P" [0 0 0 1 0 0 0 1 0]
+PointsPolygons [3 4] [0 1 2 0 2 3 4] "P" [0 0 0 1 0 0 1 1 0 0 1 0 2 2 2]
+GeneralPolygon [4 3] "P" [0 0 0 4 0 0 4 4 0 0 4 0 1 1 0 2 1 0 1 2 0]
+Sphere 1 -1 1 360
+Cone 1 1 360
+Cylinder 1 0 1 360
+Torus 2 0.5 0 360 360
+Disk 0 1 360
+Hyperboloid 1 0 0 1 1 1 360
+Paraboloid 1 0 1 360
+AttributeEnd
+WorldEnd

@@ -81,3 +81,69 @@ Mutation 4 is caught by one test only (`Errors_BadToken`, the run of reserved by
 - After the fix, with flex 2.7.26: `ribRender_obj` and `ribVector_obj` compile. With the system flex 2.6.4 (the version of Ubuntu 24.04): the whole tree builds. In the preprocessed `rib_generated.cpp` of both flex versions the scanner reads `rib_create_buffer( ribin, 16384 )` (the start of a file and the three other sites) and `if ( num_to_read > 1048576 )` (the read). The preprocessed files are `flex27/out/pp27.cpp` and `pp264.cpp` in the scratchpad.
 - On the 2.6.4 build: `ctest -L 'rib_binary|rib_parse'` 92 of 92 (`RibBinary_Limits_FullSize` 18.9 s, so the 1 MiB read is in effect) and `ctest -L architecture` 55 of 55.
 - Not run: the Apple system flex of an older macOS (2.5.35 on some releases) was not available; the `#undef` form needs nothing from flex and is valid for a macro that is not defined.
+
+## Phase 2: the writer (T033 to T053; US3, US4, US7, US8)
+
+### Red (T041)
+
+- Configure: `-DOPENRENDER_073_RED_TESTS=ON`. First build: `test_rib_binary_writer_policy`, `test_rib_binary_vocabulary` and `test_rib_binary_format_list` did not compile (`ribBinaryEncoder.h`, `ribOutFormats.h`, `RI_FORMAT` and `RI_ASCIISTYLE` did not exist). The other four programs built and their 46 registered tests ran: 44 failed or did not run, 2 passed.
+  - Failed: the eight corpus shards ("the file holds no binary token"), `Gzip`, `Families`, `Coverage` (one uncovered request, `ReadArchiveV`: a test exemption, see below), `BigArray`, `LongString`, `ManyParameters` (after the `anyBinary` check was added to the helper; before it, it passed because it compared ASCII round trips), `Comments`, `RawRecords`, `ArchiveBegin`, `GzipBinary`, `GzNames`, `SizeRatio`, the six `Controls_*` tests.
+  - Not run (no program): every `WriterPolicy_*`, `Vocabulary_*` and `FormatList_*` test.
+  - Green on arrival: `RibBinary_Controls_OrenderUnknownOption` (R13 holds on the starting tree: `orender` says `Unknown option: "rib"`; `rendererContext.cpp` is not edited) and `RibBinary_WriterPolicy_*` none.
+- A test-side correction after the first green attempt, not a weakening: the text writer is not call-exact itself. It renumbers `LightSource` ids from 1, splits `Attribute "visibility" "specular" "transmission"` into two statements, does not round-trip `DisplayChannel`, `MakeLatLongEnvironment` or `Attribute "shade" "shaderformat"` in some scenes, and prints numbers with `%g` (six digits). The round-trip test therefore writes each scene in text as well and requires: (1) the binary file reads back to what the text file reads back to, the numbers compared as the text prints them; (2) where the text file reads back to the original (to the six digits), the binary file reads back to the original exactly, bit for bit, and a line of the binary file's calls that equals an original line to the printed digits but not to the bit fails; (3) otherwise the scene is counted and printed as a text-writer limit. Of the 1386 scenes, 568 are in (3): first differing request AttributeV 347 (a multi-parameter statement is split), LightSourceV 186 (handle renumbering), SurfaceV 23, Procedural 5, ImagerV 4, OptionV 2, PolygonV 1. The existing text writer is unchanged in these respects (FR-027); none is filed new here, they are limits of the text writer that the binary writer inherits by sharing its call sequence.
+
+### Green (T050)
+
+- `cpujob 073-p2-green ctest -L 'rib_binary|rib_parse|scene_interface|common|state' -j4`: 288 of 288 pass, with `RibBinary_TextUnchanged_*` (11), `SceneInterface_WriterText`, `SceneInterface_Services`, `RibOut_CreationDateStraddle`, `Common_VocabularyConsistency`, `Common_VariableDeclarations`, and all 46 Phase 2 tests (`WriterRoundtrip` 11, `WriterPolicy` 14, `WriterLarge` 3, `WriterSpecial` 6, `Controls` 7, `Vocabulary` 3, `FormatList` 2). `Direct_DocPaths` and `Direct_DocPaths_Mutation` (they read `declared_set.txt`) pass.
+- The Phase 2 tests are out of the red guard in `tests/rib_binary/CMakeLists.txt`; the tree is configured with `OPENRENDER_073_RED_TESTS=OFF`.
+
+### Mutations (T051)
+
+Each patch was applied to the staged source, built with `cpujob`, run against the Phase 2 labels and reverted (`git diff -- src` is empty afterwards). Every one fails a named test:
+
+| # | Mutation | Failing tests |
+|---|---|---|
+| 1 | a double (`0245`) for a non-integral value | `WriterPolicy_NonIntegral`, `WriterPolicy_FloatBits` |
+| 2 | no negative-zero rule | `WriterPolicy_NonIntegral`, `WriterPolicy_FloatBits` |
+| 3 | a string defined at its first use | `WriterPolicy_StringTokens`, `_TokenNamespaces`, `_TokenTableFull`, `_StringForms`, `_Arrays`, `_ArrayLengthFields` |
+| 4 | request table shared by all writers | `WriterPolicy_FreshTables` |
+| 5 | no 1-byte to 2-byte token switch | `WriterPolicy_TokenTableFull`, `_TokenNamespaces` |
+| 6 | the `out()` binary branch falls into the ASCII body | 27 tests (the eight corpus shards, `Gzip`, `Families`, most `WriterPolicy_*`, `WriterLarge_*`, `WriterSpecial_*`, `RunProgramEnv`) |
+| 7 | `RIFORMAT` ignored | 31 tests, among them `Controls_Precedence`, `_EnvUnknown`, `_ReadAtCreation`, `_RunProgramEnv` and the corpus shards |
+| 8 | the environment read before the option | `Controls_Precedence` |
+| 9 | a string truncated at 1000 bytes in binary | `WriterLarge_LongString`, `WriterPolicy_StringForms` |
+| 10 | `gzip` listed with `HAVE_ZLIB` undefined | `FormatList_NoZlib` |
+
+### Architecture (T052)
+
+`ctest -L architecture`: 55 of 55 pass; `-L plugin_abi`: 74 of 74. No allowlist, domain-map or metrics line moved: `ribBinaryEncoder.cpp` includes `common/` and the standard library only (`SceneInterface_RibOutNoCore`), and is in both `ri_sources` and `ribOut_sources` (`libRIBVector` compiles it).
+
+### Size (SC-007; `RibBinary_WriterSpecial_SizeRatio`, asserted at 0.60 for the largest)
+
+| Scene | source | text | binary | binary / text |
+|---|---|---|---|---|
+| `examples/rib/tests/subdiv-rolling-teapot-large.rib` | 658,733 | 568,512 | 305,666 | 0.538 |
+| `examples/rib/tests/subdiv-large-mesh-raytrace.rib` | 83,893 | 83,742 | 66,246 | 0.791 |
+| `examples/rib/tests/subdiv-large-mesh-reyes.rib` | 83,887 | 83,736 | 66,240 | 0.791 |
+
+### GitHub #528 (decided 2026-12-31; fixed here; `Closes #528` on the Phase 2 commit)
+
+- Cause: `RiAttributeV` and `RiOptionV` in `ribOut.cpp` have 26 fallback sites that strip a token's inline type and call `RiAttribute`/`RiOption` with the bare name; the bare name reaches a branch written for the declared type (`transmission` is an `int`, so a string's address was printed).
+- Fix: one helper, `writeInlineMismatch(statement, name, token, param)`, called at the 26 sites. When the inline type or count differs from the declared one it writes `<statement> "<name>"` and then the inline token through `writePL` (text and binary writers alike); otherwise it returns false and the old path runs, so the text is byte-identical wherever the types agree (`"integer"` equals `"int"`). It returns false too when the token is bare or the name is not declared: **still open: #544** (an inline-declared name that is declared nowhere still gets the `Unknown ... option` error).
+- Test: `RibBinary_WriterPolicy_TypeMismatch`; both shadow scenes are in the round-trip corpus with no exclusion.
+- Baseline: the two lines of `tests/rib_binary/baseline/manifest.txt` for `tests/shadow/scenes/four_maxdepth_surface_{raytrace,reyes}_rslo.rib` moved from `unstable` to recorded values, captured with `baseline_capture` on this tree into a scratch directory (no other line, and neither `full/` nor `byteclass/` file, was copied from it; the call-log columns are as before):
+  - `four_maxdepth_surface_raytrace_rslo.rib`: written `exit 0`, sha256 `ead6e1491b7694eb3e7a6c2f065715c16488b7bf94150a4e9114e77acacfcf10`, 908 bytes.
+  - `four_maxdepth_surface_reyes_rslo.rib`: written `exit 0`, sha256 `f1965de13c88f7839427c50eb9eabf5c61945a1af52c2dbf8dc96e95523808fe`, 902 bytes.
+  - The scratch capture differed from the committed `baseline/` in those two manifest lines and, besides, in two `byteclass/` files (`array.txt`, `between.txt`: some lines `WorldEnd` and `Translate ...` absent in the scratch copy). Not copied and not investigated further: the committed files are the record, and `RibBinary_TextUnchanged_ByteClass` (the tree's parse against the committed files) passes. A question for the maintainer: is it worth finding out why a second capture differs there (it looks like a dependence on the work directory's leftovers)?
+- `test_text_unchanged.cpp`: the comment of the header and the comment on the `unstable` skip are updated; the code of the skip is unchanged. The approved T040 edit is three `unsetenv` lines in the child of `pass()`.
+- The 8 `examples/rib/tests/transmission-dest-*` scenes use `"integer transmission"` (the same type) and do not move; no image or oracle record moves. NEWS.md has the line; spec.md FR-027 lists #528 as the second exception; T041a is in tasks.md.
+
+### The declared set (T049; approved)
+
+`tests/unit/scene_interface/reference/declared_set.txt`: `variables 127` became `variables 129` and two rows were appended, `v 127 format type=9 container=1 storage=0 entry=- numFloats=1 numItems=1 marker=0x0` and `v 128 asciistyle ...` (same fields). Regenerated with the capture program (no `--recapture`); the diff against the committed file is exactly those two rows and the count. Discrepancy note: the declared set was 127 to 129, not 125 to 127 as the task text had it (gotcha 50 still says 125: text written at spec 054, not a fact of this tree).
+
+### Other findings of the phase
+
+- `RibBinary_WriterRoundtrip_Coverage` exempts `ReadArchiveV` with the reason that the reader expands a `ReadArchive` statement into the archive's own statements, so the writer is reached only by an API call (covered by `WriterSpecial_ArchiveBegin`).
+- A warning (`warning()`) goes to standard output and an error to standard error; the controls test redirects the child's standard output to its standard error to count the one `CODE_BADTOKEN` warning.
+- New files: `ribBinaryEncoder.{h,cpp}`, `ribOutFormats.h`, the tests and scenes of `tests/rib_binary/` listed by `git status`; changed: the token triple, `declarations.cpp`, `ribOut.{h,cpp}`, `ri.cpp`, `src/ri/CMakeLists.txt`.

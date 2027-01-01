@@ -37,6 +37,7 @@
 #endif
 
 class CVariable;
+class CRibBinaryEncoder;
 
 extern const int ribOutScratchSize;
 
@@ -238,7 +239,10 @@ class CRibOut : public CRiInterface {
         void writePL(int numVertex, int numVarying, int numFaceVarying, int numUniform, int, const char *[], const void *[]);
         void declareVariable(const char *, const char *);
         void declareDefaultVariables();
-        void completeInit();
+        void completeInit(bool binaryFormat);
+        bool writeInlineMismatch(const char *statement, const char *name, const char *token, const void *param);
+        void binaryOut(const char *mes, va_list args);
+        void writeBytes(const char *bytes, size_t count);
 
         const char *outName;
         FILE *outFile;
@@ -251,6 +255,8 @@ class CRibOut : public CRiInterface {
         int colorSamples = 3;      // The ColorSamples count: the floats of a Color or Opacity
         int savedColorSamples = 3; // The count FrameBegin found, which FrameEnd restores
         char *scratch;
+        bool binary = false;                    // spec 073: the statements are encoded as Appendix C binary, not formatted as text
+        CRibBinaryEncoder *encoder = nullptr;   // the binary writer's encoder (its tables are this writer's own)
 
         ///////////////////////////////////////////////////////////////////////
         // Class				:	CRibOut
@@ -259,6 +265,10 @@ class CRibOut : public CRiInterface {
         // Return Value			:	-
         // Comments				:
         void vout(const char *mes, va_list args) {
+            if (binary) {
+                binaryOut(mes, args);
+                return;
+            }
             const int l = vsnprintf(scratch, ribOutScratchSize, mes, args);
 
 #ifdef HAVE_ZLIB
@@ -281,6 +291,12 @@ class CRibOut : public CRiInterface {
             va_list args;
 
             va_start(args, mes);
+
+            if (binary) {
+                binaryOut(mes, args);
+                va_end(args);
+                return;
+            }
 
             const int l = vsnprintf(scratch, ribOutScratchSize, mes, args);
 

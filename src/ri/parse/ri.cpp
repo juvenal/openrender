@@ -922,24 +922,12 @@ RiOptionV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
 
     // This section allows us to parse RibOut options before RiBegin, to match the standard
     if (renderMan == NULL) {
-        extern int preferCompressedRibOut;
+        // the controls of Option "rib" (format, compression, asciistyle) are kept for the writers created after this statement (ribOut.cpp)
+        extern bool ribOutControlOption(const char *token, const void *param);
 
-        // Check the rib format options
         if (strcmp(name, RI_RIB) == 0) {
-            for (int i = 0; i < n; i++) {
-                if (strcmp(tokens[i], RI_COMPRESSION) == 0) {
-                    char *val = ((char **)params[i])[0];
-                    if (strcmp(val, "gzip") == 0) {
-                        preferCompressedRibOut = TRUE;
-                    }
-                    else if (strcmp(val, "none") == 0) {
-                        preferCompressedRibOut = FALSE;
-                    }
-                    else {
-                        error(CODE_BADTOKEN, "Unknown compression type \"%s\"\n", val);
-                    }
-                }
-            }
+            for (int i = 0; i < n; i++)
+                ribOutControlOption(tokens[i], params[i]);
         }
         return;
     }
