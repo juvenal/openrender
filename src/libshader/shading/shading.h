@@ -1198,6 +1198,8 @@ class CShadingContext final {
         // (RISpec 3.2 section 15.8); not found or refused leaves `dest` untouched.
         void jitLightsourceParameter(float *dst, int sd, const char *const *name,
                                      void *dest, int sDest, int n, const int *tags, int resultKind);
+        void jitLightsourceParameter(float *dst, int sd, const char *const *name,
+                                     void *dest, int sDest, int n, const int *tags, int resultKind, int destBytes); // an array destination (GitHub #505)
 
         // textureinfo() (spec 017-jit-builtin-function-coverage, US5):
         // byte-faithful transcription of TEXTUREINFO_PRE/F/V/S/M
@@ -1557,9 +1559,9 @@ class CShadingContext final {
         // the accessor method (surfaceParameter/etc.), broadcast-copies the
         // resolved value per vertex, transcribing PARAMETEREXPR_PRE's
         // cVar/storage/container redirect logic exactly. `numFloatsPerItem`
-        // is -1 for the string form (char* copy), else 1/3/16.
+        // is -1 for the string form (char* copy), else 1/3/16; destBytes is the destination's size, an array's whole (GitHub #505).
         void jitParameterFinish(float *dst, int sd, void *dest, int sDest, int n, const int *tags,
-                                int numFloatsPerItem, float found, CVariable *cVar, int accessor);
+                                int numFloatsPerItem, int destBytes, float found, CVariable *cVar, int accessor);
 
         // Shared body for jitOcclusion/jitIndirectDiffuse (spec 017-jit-
         // builtin-function-coverage, US1) -- see shading.cpp.
@@ -1581,7 +1583,7 @@ class CShadingContext final {
         int queryServiceAttribute(openrender::shading::AttributeScope scope, void *dest, const char *name, openrender::shading::QueryType expected, size_t destBytes = 0);
         int queryMessage(openrender::shading::MessageSource source, const char *builtin, openrender::shading::ShaderHandle light, bool wantVariable, void *dest, const char *name,
                          CVariable **var, int *globalIndex, openrender::shading::QueryType expected, size_t destBytes = 0);
-        int lightParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected); // lightsource() in an illuminance loop
+        int lightParameter(void *dest, const char *name, CVariable **var, int *globalIndex, openrender::shading::QueryType expected, size_t destBytes = 0); // lightsource() in an illuminance loop
         const char *shaderName();
         const char *shaderName(const char *type);
 

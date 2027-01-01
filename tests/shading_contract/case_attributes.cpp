@@ -14,7 +14,8 @@
  *   - the builtin returns the double's answer: the float, the triple, the matrix element and the string
  *     reach the shader;
  *   - NotFound leaves the destination untouched and returns 0;
- *   - a stored value smaller than the destination is copied as on master (the first float) and returns 1.
+ *   - a stored value smaller than the destination is refused (GitHub #504; it was copied in part and returned 1): the
+ *     destination is untouched and the builtin returns 0.
  * The refusal of an unsafe TypeMismatch is tested in Phase 5 (ShadingContract_TypeMismatch_Attribute*).
  */
 #include "cases.h"
@@ -66,12 +67,12 @@ namespace {
             CT_EXPECT_NEAR(r.ciAt(i, 0), q.floatValue);
             CT_EXPECT_NEAR(r.ciAt(i, 1), 0.25f); // xcomp of the triple
             CT_EXPECT_NEAR(r.ciAt(i, 2), 7.0f);  // comp(matrix, 1, 1)
-            // r1 + 2 r2 + 4 r3 + 8 r4 + 16 r5 + 32 r6: found, found, found, found, NOT found, found
-            CT_EXPECT_NEAR(r.oiAt(i, 0), 1 + 2 + 4 + 8 + 0 + 32);
+            // r1 + 2 r2 + 4 r3 + 8 r4 + 16 r5 + 32 r6: found, found, found, found, NOT found, refused (the value is smaller)
+            CT_EXPECT_NEAR(r.oiAt(i, 0), 1 + 2 + 4 + 8 + 0 + 0);
             // string set (1) + the missing name left its destination untouched (2) + the short value
             // left the vector's tail untouched (4)
             CT_EXPECT_NEAR(r.oiAt(i, 1), 1 + 2 + 4);
-            CT_EXPECT_NEAR(r.oiAt(i, 2), 0.5f); // the one float of the short value
+            CT_EXPECT_NEAR(r.oiAt(i, 2), -1.0f); // the short value was refused: the vector keeps its first component
         }
     }
 

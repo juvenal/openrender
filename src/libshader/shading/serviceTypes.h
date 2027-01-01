@@ -124,9 +124,14 @@ namespace openrender::shading {
             // into `dest` for it; otherwise (or when false) `dest` receives the default value.
             bool wantVariable;
             // The size of `dest` in bytes (services 2.4.0). 0, the default, means unbounded: today's behaviour, where the caller's
-            // expectation (`expected`) is what keeps a write inside `dest`. When non-zero and the stored value needs more bytes
-            // (floats, or char * slots for a string), the answer is TypeMismatch and nothing is written, for every source including
-            // Light. Only op_lightsource_f, which a .slo compiled before GitHub #115 still calls, asks with its 64-byte scratch.
+            // expectation (`expected`) is what keeps a write inside `dest`. When non-zero, it is the destination's exact size:
+            // for the five object sources a stored value that needs any other number of bytes (floats, or char * slots for a
+            // string) is answered TypeMismatch and nothing is written, one that needs more (services 2.4.0) or fewer (2.10.1,
+            // GitHub #504), RISpec 3.2 section 15.8. For Light (2.10.2, GitHub #505) a non-zero value means an
+            // array destination and the exact size and the class decide, as for the other sources; a scalar lightsource()
+            // states 0 and keeps its exact type rule (GitHub #115). A numeric destination of more than one item of its kind (a
+            // float[3], a color[2]) is asked with expected Float, so destBytes alone decides: same class and same total count,
+            // tags ignored.
             size_t destBytes = 0;
     };
 

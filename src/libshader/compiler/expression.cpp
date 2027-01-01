@@ -1195,8 +1195,9 @@ namespace {
 
     class CElementActual {
         public:
-            // True when `actual` is such an element and the register `temp` now holds it
-            bool begin(FILE *out, CExpression *actual) {
+            // True when `actual` is such an element and the register `temp` now holds it. `varyingTemp`: the register is varying whatever the element's uniformity
+            // (a gather() output, GitHub #511, is written for every shading point)
+            bool begin(FILE *out, CExpression *actual, bool varyingTemp = false) {
                 element = dynamic_cast<CArrayExpression *>(actual);
                 if (element == nullptr)
                     return false;
@@ -1204,11 +1205,18 @@ namespace {
                 // lock() convert it and release the register)
                 index = rslo->lockRegister(SLC_FLOAT | (element->type & SLC_UNIFORM));
                 getContainer(out, index, element->item);
-                temp = rslo->lockRegister(element->type);
+                temp = rslo->lockRegister(varyingTemp ? (element->type & ~SLC_UNIFORM) : element->type);
+                reload(out);
+                return true;
+            }
+
+            // The element's current value into the register again (gather() does it at the top of every pass)
+            void reload(FILE *out) {
+                if (element == nullptr)
+                    return;
                 CExpression *load = new CArrayExpression(element->array, new CTerminalExpression(index));
                 load->getCode(out, temp);
                 delete load;
-                return true;
             }
 
             void end(FILE *out) {
@@ -1238,6 +1246,42 @@ namespace {
     bool isElementActual(CExpression *e) {
         return dynamic_cast<CArrayExpression *>(e) != nullptr;
     }
+
+    // GitHub #511: the elements given to a gather() as outputs. The gather header names a register for each, the engine writes it in every pass, and the register
+    // goes back into the element at the top of the hit block and of the else block (the index was evaluated once, before the loop)
+    class CGatherElements {
+        public:
+            // The register the header names for the output `value`, or nullptr when it is not an element of an array
+            CVariable *bind(FILE *out, CExpression *value) {
+                CElementActual element;
+                if (!element.begin(out, value, true))
+                    return nullptr;
+                elements.push_back(element);
+                return element.temp;
+            }
+
+            bool any() const { return !elements.empty(); }
+
+            // At the top of each pass: the element's value into the register, so a point the pass does not write keeps it
+            void reload(FILE *out) {
+                for (CElementActual &element : elements)
+                    element.reload(out);
+            }
+
+            // At the top of a block: the register into the element (under the points the block runs for)
+            void store(FILE *out) {
+                for (CElementActual &element : elements)
+                    element.end(out);
+            }
+
+            void giveBack() {
+                for (CElementActual &element : elements)
+                    element.giveBack();
+            }
+
+        private:
+            std::vector<CElementActual> elements;
+    };
 
 } // namespace
 
@@ -2615,6 +2659,39 @@ void CIfThenElse::getCode(FILE *out, CVariable *dest) {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	checkGatherOutputs
+// Description			:	GitHub #511. Called when the header of a gather() has been read (before its blocks, so they see the arrays as they will be): the output
+//							of a "name:X", value pair cannot be a whole array (an error, as for every other use of a whole array as one value), and an element
+//							of a uniform array makes the array varying, as a plain output variable does (the ctor of CGatherThenElse), with a warning; a uniform
+//							plain variable gets the same warning (the ctor makes it varying)
+// Return Value			:	-
+// Comments				:
+void checkGatherOutputs(CList<CExpression *> *pl) {
+    std::vector<const CVariable *> warned; // one warning per variable and header
+    for (int i = 5; i + 1 < pl->numItems; i += 2) {
+        CExpression *value = pl->array[i + 1];
+        if (refuseWholeArrayValue(value, "gather"))
+            continue;
+        CArrayExpression *element = dynamic_cast<CArrayExpression *>(value);
+        if (element != nullptr) {
+            if (element->array->type & SLC_UNIFORM) {
+                rslo->warning("gather() makes the uniform array \"%s\" varying: its elements are written for every shading point\n", element->array->symbolName);
+                element->array->type &= ~SLC_UNIFORM;
+            }
+            continue;
+        }
+        // a plain variable: the ctor of CGatherThenElse makes it varying (silently until now); only the warning is new, and only for an output
+        // ("surface:Ci", "ray:length", ...), not for the variable of an optional parameter ("maxdist", ...)
+        const CConstantTerminalExpression *name = dynamic_cast<CConstantTerminalExpression *>(pl->array[i]);
+        const CVariable *v = value->getVariable();
+        if (v != nullptr && (v->type & SLC_UNIFORM) && name != nullptr && strchr(name->constant, ':') != nullptr && std::find(warned.begin(), warned.end(), v) == warned.end()) {
+            rslo->warning("gather() makes the uniform variable \"%s\" varying: it is written for every shading point\n", v->symbolName);
+            warned.push_back(v);
+        }
+    }
+}
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CGatherThenElse
 // Method				:	CGatherThenElse
 // Description			:	Ctor
@@ -2676,6 +2753,7 @@ void CGatherThenElse::getCode(FILE *out, CVariable *dest) {
     int i;
     CVariable **vars;
     char **varNames;
+    CGatherElements elements;
 
     if (dest != nullptr) {
         rslo->error("Gather assignment to a variable\n");
@@ -2715,6 +2793,8 @@ void CGatherThenElse::getCode(FILE *out, CVariable *dest) {
 
         parameters[i + 1] = parameters[i + 1];
         vars[i + 1] = parameters[i + 1]->getVariable();
+        if (vars[i + 1] == nullptr)
+            vars[i + 1] = elements.bind(out, parameters[i + 1]); // GitHub #511: an element of an array
         if (vars[i + 1] == nullptr) {
             varNames[i + 1] = new char[32];
             if (parameters[i + 1]->value(varNames[i + 1]) == FALSE) {
@@ -2772,8 +2852,9 @@ void CGatherThenElse::getCode(FILE *out, CVariable *dest) {
     out_printf(out, "\n");
 
     out_printf(out, "%s:\n", beginLabel);
+    elements.reload(out);
 
-    if (second != nullptr) {
+    if (second != nullptr || elements.any()) {
         out_printf(out, "%s %s\n", opcodeGather, elseLabel);
     }
     else {
@@ -2782,15 +2863,18 @@ void CGatherThenElse::getCode(FILE *out, CVariable *dest) {
 
     {
         CVaryingRegion region; // each ray's hit runs the body for its own points (language.md section 7)
+        elements.store(out);
         first->getCode(out, nullptr);
     }
 
-    if (second != nullptr) {
+    if (second != nullptr || elements.any()) {
         out_printf(out, "%s:\n", elseLabel);
         out_printf(out, "%s\t%s\n", opcodeGatherElse, endLabel);
 
         CVaryingRegion region;
-        second->getCode(out, nullptr);
+        elements.store(out);
+        if (second != nullptr)
+            second->getCode(out, nullptr);
     }
 
     out_printf(out, "%s:\n", endLabel);
@@ -2798,6 +2882,7 @@ void CGatherThenElse::getCode(FILE *out, CVariable *dest) {
 
     delete[] varNames;
     delete[] vars;
+    elements.giveBack();
 
     release(samples);
     release(sampleCone);

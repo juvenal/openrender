@@ -42,9 +42,75 @@
     pre.parentNode.insertBefore(box, pre); box.appendChild(bar); box.appendChild(pre);
   });
 
-  /* ---- Sidebar: closed by default on narrow screens ---- */
+  /* ---- Sidebar: closed by default on narrow screens, opened by the button on the crumbs line ---- */
   var side = document.querySelector('details.side');
-  if (side && window.matchMedia('(max-width: 860px)').matches) side.open = false;
+  var narrow = window.matchMedia('(max-width: 860px)');
+  if (side && narrow.matches) side.open = false;
+  document.querySelectorAll('.pages-toggle').forEach(function (btn) {
+    function sync() { btn.setAttribute('aria-expanded', side && side.open ? 'true' : 'false'); }
+    if (!side) { btn.hidden = true; return; }
+    sync();
+    side.addEventListener('toggle', sync);
+    btn.addEventListener('click', function () {
+      side.open = !side.open;
+      if (side.open) {
+        var here = side.querySelector('[aria-current]') || side;
+        here.scrollIntoView({ block: 'center' });
+      }
+    });
+  });
+
+  /* ---- Phones: the menu row scrolls sideways; start it with the current entry in view ---- */
+  var menu = document.querySelector('.mainnav');
+  var marked = menu && menu.querySelector('[aria-current]');
+  if (marked && menu.scrollWidth > menu.clientWidth) {
+    menu.scrollLeft = Math.max(0, marked.offsetLeft - menu.offsetLeft - 20);
+  }
+
+  /* ---- Header on tablets and phones: search behind a button, away while scrolling down ---- */
+  var header = document.querySelector('.site-header');
+  var compact = window.matchMedia('(max-width: 1100px)');
+  var toggle = document.querySelector('.search-toggle');
+  var closeBtn = document.querySelector('.search-close');
+  function openSearch() {
+    header.classList.add('searching'); header.classList.remove('away');
+    toggle.setAttribute('aria-expanded', 'true');
+    var field = document.getElementById('site-search'); if (field) field.focus();
+  }
+  function closeSearch(refocus) {
+    if (!header.classList.contains('searching')) return;
+    header.classList.remove('searching'); toggle.setAttribute('aria-expanded', 'false');
+    var field = document.getElementById('site-search');
+    var results = document.getElementById('site-search-results');
+    if (field) { field.value = ''; field.setAttribute('aria-expanded', 'false'); }
+    if (results) { results.hidden = true; results.innerHTML = ''; }
+    if (refocus) toggle.focus();
+  }
+  if (header && toggle) {
+    toggle.addEventListener('click', openSearch);
+    if (closeBtn) closeBtn.addEventListener('click', function () { closeSearch(true); });
+    header.addEventListener('keydown', function (e) { if (e.key === 'Escape' && compact.matches) closeSearch(true); });
+    document.addEventListener('click', function (e) {
+      if (compact.matches && !e.target.closest('.search') && !e.target.closest('.search-toggle')) closeSearch(false);
+    });
+  }
+  if (header) {
+    var lastY = window.scrollY, ticking = false;
+    window.addEventListener('scroll', function () {
+      if (ticking) return; ticking = true;
+      window.requestAnimationFrame(function () {
+        var y = window.scrollY, h = header.offsetHeight;
+        if (!compact.matches || header.classList.contains('searching') || header.contains(document.activeElement) || y <= h) {
+          header.classList.remove('away');
+        } else if (y > lastY + 4) {
+          header.classList.add('away');
+        } else if (y < lastY - 4) {
+          header.classList.remove('away');
+        }
+        lastY = y; ticking = false;
+      });
+    }, { passive: true });
+  }
 
   /* ---- Search page titles ---- */
   var input = document.getElementById('site-search');
@@ -99,6 +165,9 @@
   });
   document.addEventListener('keydown', function (e) {
     var t = e.target.tagName;
-    if (e.key === '/' && t !== 'INPUT' && t !== 'TEXTAREA' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); input.focus(); }
+    if (e.key === '/' && t !== 'INPUT' && t !== 'TEXTAREA' && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      if (header && toggle && compact.matches) openSearch(); else input.focus();
+    }
   });
 })();

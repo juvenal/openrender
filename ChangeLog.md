@@ -88,12 +88,31 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   after `put(a[1])`, `a[1]` holds what `put` wrote, where it used to keep its old value. This works in `.rslo` and
   `.slo`, and no shipped shader is affected. The write is still lost when the element is uniform and the parameter
   varying (#407).
+- In an RSL 1 shader, an array element can be the output of a builtin, such as `fresnel(I, N, eta, fa[0], fa[1])`,
+  `setcomp(ca[1], 0, x)`, `setxcomp()`, `textureinfo()`, `rendererinfo()`, `option()`, `attribute()` or
+  `lightsource()`. These calls used to fail with `Varying to uniform assignment` unless the shader was compiled as
+  RSL 2.0, and with a uniform element, or a string element filled by `rendererinfo()`, the call compiled but the
+  element kept its old value. The element now takes the value the builtin writes, in `.rslo` and `.slo`, and the
+  shader is still an RSL 1 shader. No shipped shader is affected (#503).
 - `attribute()`, `option()`, `rendererinfo()`, `surface()`, `displacement()`, `atmosphere()`, `incident()` and
   `opposite()` no longer write past the end of the variable they fill. A value too big for the variable, such as a
   color read into a float, used to overwrite the shader's other variables; it is now refused, as RISpec 3.2 says: the
   variable keeps its value, the call returns 0 and one warning is printed. An array variable still takes an array
   value. A `.slo` shader must be recompiled to read an array value into an array, and once recompiled it does not
   load in an older openRender (#121).
+- The same builtins (`attribute()`, `option()`, `rendererinfo()`, `surface()`, `displacement()`, `atmosphere()`,
+  `incident()` and `opposite()`) now also refuse a value too small for the variable, such as a float read into a
+  color or a matrix, or one string read into a string array. Such a value used to fill part of the variable and the
+  call returned 1; now the variable keeps its value and the call returns 0, as RISpec 3.2 says. A value fits when it
+  has the variable's size: a color, point, vector or normal takes three floats, so a stored `float[3]` still fills a
+  color. `lightsource()` is unchanged. No shipped shader or scene is affected (#504).
+- `surface()`, `displacement()`, `atmosphere()`, `incident()`, `opposite()`, `attribute()` and `lightsource()` now
+  fill a whole array variable. They used to copy only its first element and still return 1, and they refused an
+  array of colors, points or matrices outright. A value fits by the same rule as above: numbers into numbers or
+  strings into strings, with the same total size, so a stored color fills a `float[3]`, a `float[6]` fills a
+  `color[2]` and a `float[16]` fills a matrix. A uniform array variable read inside a varying loop no longer reads
+  past its end. A `.slo` shader that calls `lightsource()` into an array must be recompiled to get the new
+  behaviour. No shipped shader or scene is affected (#505).
 
 ## [1.4.15] - 2026-12-25
 
