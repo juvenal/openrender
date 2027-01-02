@@ -1449,7 +1449,9 @@ class CMadeTexture : public CTexture {
                 diag = d;
             }
 
-            diag += opt.blur * opt.blur * width * height;
+            // One level serves both directions, so it covers the wider blur (GitHub #561); with neither "sblur" nor "tblur" given both are "blur"
+            const float levelBlur = std::max(opt.sblur, opt.tblur);
+            diag += levelBlur * levelBlur * width * height;
 
             // Find the layer that we want to probe
             l = (logf(diag) * 0.5f * (1 / logf(2.0f)));
@@ -1648,11 +1650,14 @@ class CRegularTexture : public CTexture {
                 const float contribution = opt.filter(x - 0.5f, y - 0.5f, 1, 1);
                 totalContribution += contribution;
 
-                if (opt.blur > 0) {
+                // The blur of each direction (GitHub #561): "sblur" and "tblur" of the call, else "blur"; the draw is taken when either applies, as it was for "blur"
+                if (opt.sblur > 0 || opt.tblur > 0) {
                     opt.stream.next2(r);
 
-                    s += opt.blur * (x - 0.5f);
-                    t += opt.blur * (y - 0.5f);
+                    if (opt.sblur > 0)
+                        s += opt.sblur * (x - 0.5f);
+                    if (opt.tblur > 0)
+                        t += opt.tblur * (y - 0.5f);
                 }
 
                 // Do the s mode
@@ -2172,7 +2177,9 @@ class CCubicEnvironment : public CEnvironment {
 
             // Blur the directions if needed
             vector tmp[4];
-            if (opt.blur > 0) {
+            // A cube map has no s or t before the face is chosen: the wider of "sblur" and "tblur" (both are "blur" when neither is given) blurs the direction (GitHub #561)
+            const float dirBlur = std::max(opt.sblur, opt.tblur);
+            if (dirBlur > 0) {
                 vector middle;
 
                 // First, compute the mid point
@@ -2184,25 +2191,25 @@ class CCubicEnvironment : public CEnvironment {
                 // Scale the directions along the mid point with the blur
                 subvv(tmp[0], D0, middle);
                 normalizevf(tmp[0]);
-                mulvf(tmp[0], opt.blur * lengthv(D0) * 2);
+                mulvf(tmp[0], dirBlur * lengthv(D0) * 2);
                 addvv(tmp[0], D0);
                 D0 = tmp[0];
 
                 subvv(tmp[1], D1, middle);
                 normalizevf(tmp[1]);
-                mulvf(tmp[1], opt.blur * lengthv(D1) * 2);
+                mulvf(tmp[1], dirBlur * lengthv(D1) * 2);
                 addvv(tmp[1], D1);
                 D1 = tmp[1];
 
                 subvv(tmp[2], D2, middle);
                 normalizevf(tmp[2]);
-                mulvf(tmp[2], opt.blur * lengthv(D2) * 2);
+                mulvf(tmp[2], dirBlur * lengthv(D2) * 2);
                 addvv(tmp[2], D2);
                 D2 = tmp[2];
 
                 subvv(tmp[3], D3, middle);
                 normalizevf(tmp[3]);
-                mulvf(tmp[3], opt.blur * lengthv(D3) * 2);
+                mulvf(tmp[3], dirBlur * lengthv(D3) * 2);
                 addvv(tmp[3], D3);
                 D3 = tmp[3];
             }

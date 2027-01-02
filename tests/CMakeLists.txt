@@ -136,6 +136,7 @@ option(OPENRENDER_054_RED_TESTS "Spec 054: configure the cellshading tests that 
 
 add_subdirectory(cellshading)           # spec 054: ShadingRate in every hider (label cellshading)
 add_subdirectory(shadow)                # spec 060: one traced shadow() for every shader type (labels shadow276, shadow060)
+add_subdirectory(texture_blur561)         # GitHub #561: "sblur" and "tblur" of texture() and environment() (label texture_blur561)
 add_subdirectory(fresnel)               # GitHub #157: fresnel() under the JIT (label fresnel157)
 add_subdirectory(void_args)             # GitHub #403: oshader passes and the arguments of the void builtins (label voidargs403)
 add_subdirectory(array_args)            # GitHub #405, #408: whole arrays under RSL 1 (label arrays405)

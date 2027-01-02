@@ -1,0 +1,33 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #561, written by tests/texture_blur561/CMakeLists.txt (do not edit). Frame 1 renders stripes into a float TIFF (a plain TIFF is a regular texture:
+# its blur is a jitter of the sample), frame 2 looks that file up.
+version 3.03
+Hider "@HIDER@" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+ShadingRate 1
+Option "shaderformat" "default" ["@FORMAT@"]
+Option "limits" "numthreads" [1]
+Quantize "rgba" 0 0 0 0
+FrameBegin 1
+Display "@NAME@_src.tif" "file" "rgba"
+Format 64 64 1
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Translate 0 0 1
+WorldBegin
+  Surface "tb561_src" "uniform float axis" [@AXIS@]
+  Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
+WorldEnd
+FrameEnd
+FrameBegin 2
+Display "@NAME@.tif" "file" "rgba"
+Format 32 32 1
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Translate 0 0 1
+WorldBegin
+  Surface "@SHADER@" "uniform string map" ["@NAME@_src.tif"] "uniform float b" [@B@] "uniform float sb" [@SB@] "uniform float tb" [@TB@]
+  Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
+WorldEnd
+FrameEnd

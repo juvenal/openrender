@@ -79,6 +79,7 @@ static TextureOpt makeOpt(float samples, float traceSamples, float blur) {
     TextureOpt opt = {};
     opt.filter = RiBoxFilter;
     opt.blur = blur;
+    opt.sblur = opt.tblur = blur; // the lookups read the per-direction values (GitHub #561)
     opt.width = opt.swidth = opt.twidth = 1;
     opt.fill = 0;
     opt.samples = samples;

@@ -265,6 +265,12 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   (`RtFloat[3]`, `RtFloat[3]`, `RtFloat[4]`) and in `common/riVocabulary.h`, the
   second copy of the type block (GitHub #563). `Common_RiVectorTypes*`.
 
+- [x] **`"sblur"` and `"tblur"` of `texture()` and `environment()` (Table 15.1, GitHub #561).** Both builtins accept them, as `shadow()` has since spec 060. A given
+  `"sblur"` or `"tblur"` replaces `"blur"` for its direction, otherwise `"blur"` applies (`CShadingContext::textureOptions()`); with neither given every lookup
+  is bit for bit what it was. A regular texture (a plain TIFF) and a lat-long environment map jitter each sample by the blur of its direction. A made (mipmapped)
+  texture has one level per lookup and only `"blur"` ever moved it, so the level covers the wider of the two (`max(sblur, tblur)`). A cube environment map blurs
+  the direction before it picks a face, so it has no s or t to blur apart: it takes `max(sblur, tblur)` for that blur. `TextureBlur561_*`.
+
 ## How to re-check this file
 
 Statuses rot silently, and three of the entries above were wrong for a year
