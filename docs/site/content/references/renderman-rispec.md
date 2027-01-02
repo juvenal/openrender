@@ -50,8 +50,7 @@ quantization, RGB, alpha and depth output, the primitives and the shading langua
 fourteen: `bumpy` is missing (Appendix A).
 
 **Section 2, Language binding.** The C binding (the header `ri.h`) and the byte stream (RIB). openRender declares every procedure
-of the specification's procedure list in `ri.h`, but `ri.h` lacks three types that 3.2 added: `RtVector`, `RtNormal` and
-`RtHpoint`. `orender` reads ASCII RIB, compressed with gzip or not. It does not read the binary encoding of RIB.
+of the specification's procedure list in `ri.h`, and every type, `RtVector`, `RtNormal` and `RtHpoint` included. `orender` reads ASCII RIB, compressed with gzip or not. It does not read the binary encoding of RIB.
 
 **Section 3, Relationship to the Shading Language.** How shaders and the interface meet: parameter lists, and declaring the type
 of a token. Both `Declare` and inline declarations such as `"float Kd"` work.
@@ -196,7 +195,6 @@ What a 3.2.1 scene or shader can ask for that openRender does not do:
 - **`"XYZ"` and `"YIQ"`.** openRender knows the colour spaces `"xyz"` and `"yiq"` only, and a name it does not know
   is silently taken as `"rgb"` (GitHub #562).
 - **`bumpy`.** The one missing standard shader (GitHub #232).
-- **`RtVector`, `RtNormal`, `RtHpoint`.** Missing from `ri.h` (GitHub #563).
 
 ## Features only 3.1 had
 

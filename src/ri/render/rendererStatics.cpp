@@ -86,6 +86,10 @@ const char *colorXyzSystem = "xyz";
 const char *colorYiqSystem = "yiq";
 const char *colorXyySystem = "xyy";
 const char *colorCieSystem = "cie";
+// RISpec 3.2 section 11 spells two of the names in capitals ("XYZ", "YIQ") and xyY as the CIE does; the lower-case spellings above stay (GitHub #562)
+const char *colorXyzUpperSystem = "XYZ";
+const char *colorYiqUpperSystem = "YIQ";
+const char *colorXyyMixedSystem = "xyY";
 
 /////////////////////////////////////////////////////////////////////
 //
