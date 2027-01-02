@@ -146,9 +146,13 @@ void CCurve::interpolate(int numVertices, float **varying, float ***locals) cons
         size = varying[VARIABLE_WIDTH];
         sizeStep = 1;
     }
-    else {
-        assert(base->sizeEntry == VARIABLE_CONSTANTWIDTH);
+    else if (base->sizeEntry == VARIABLE_CONSTANTWIDTH) {
         size = varying[VARIABLE_CONSTANTWIDTH];
+        sizeStep = 0;
+    }
+    else {
+        // Neither "width" nor "constantwidth" was given: the width is 1 (GitHub #258)
+        size = &base->defaultWidth;
         sizeStep = 0;
     }
 
@@ -759,9 +763,8 @@ void CCurveMesh::create(IRayContext &context) {
     pl->collect(vertexSize, vertex, CONTAINER_VERTEX, context.scratch()); // Obtain the vertex data
 
     // Multiply the curve width by the expansion in the coordinate system
+    const float expansion = powf(fabsf(determinantm(xform->from)), 1.0f / 3.0f);
     {
-        const float expansion = powf(fabsf(determinantm(xform->from)), 1.0f / 3.0f);
-
         for (i = 0; i < pl->numParameters; i++) {
             const CVariable *cVar = pl->parameters[i].variable;
 
@@ -816,7 +819,8 @@ void CCurveMesh::create(IRayContext &context) {
                 variables->attach();
                 base->maxSize = maxSize;
                 base->variables = variables;
-                base->sizeEntry = sizeVariable->entry;
+                base->sizeEntry = (sizeVariable != NULL) ? sizeVariable->entry : -1;
+                base->defaultWidth = expansion;
                 base->parameters = parameters;
                 base->vertex = new float[vertexSize * 4];
                 memcpy(base->vertex + 0 * vertexSize, v0, vertexSize * sizeof(float));
@@ -858,7 +862,8 @@ void CCurveMesh::create(IRayContext &context) {
                 variables->attach();
                 base->maxSize = maxSize;
                 base->variables = variables;
-                base->sizeEntry = sizeVariable->entry;
+                base->sizeEntry = (sizeVariable != NULL) ? sizeVariable->entry : -1;
+                base->defaultWidth = expansion;
                 base->parameters = parameters;
                 base->vertex = new float[vertexSize * 2];
                 memcpy(base->vertex + 0 * vertexSize, v0, vertexSize * sizeof(float));

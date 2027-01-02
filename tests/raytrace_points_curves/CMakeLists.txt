@@ -66,3 +66,16 @@ endforeach()
 # the defect the close key is not scaled and the radius never reaches the probed pixel (it reads 0; it should read about 0.19).
 pc_probe(PointsCurves_PointsPrep_MovingVaryingWidth_x6y4 pc-points-motion-width 6 4 0.08 0.1875)
 pc_probe(PointsCurves_PointsPrep_MovingVaryingWidth_x1y4 pc-points-motion-width 1 4 0.08 0.2031)
+
+# GitHub #258: a Curves primitive with neither "width" nor "constantwidth" renders as "constantwidth" [1] (RISpec 3.2) instead of crashing, on
+# the three camera hiders, linear and cubic.
+foreach(hider reyes zbuffer raytrace)
+    foreach(shape linear cubic)
+        set(name PointsCurves_CurvesDefaultWidth-${hider}-${shape})
+        add_test(NAME ${name}
+            COMMAND ${CMAKE_COMMAND} -DORENDER=$<TARGET_FILE:orender> -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/${name}
+                    -DHIDER=${hider} -DSHAPE=${shape} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_curve_default_width.cmake)
+        set_tests_properties(${name} PROPERTIES TIMEOUT 120 LABELS "points_curves" ENVIRONMENT "${PC_ENV}")
+        add_dependencies(points_curves_shaders orender file openrender_shaders)
+    endforeach()
+endforeach()
