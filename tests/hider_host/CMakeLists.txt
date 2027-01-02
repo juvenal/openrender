@@ -11,6 +11,8 @@
 #                                order, the tile's floats equal the core's own, the threshold is the film's, a refused tile ends cleanly, the deep statics poisoned
 #   HiderHost_NoCoreReach        the same four with the statics of all the clusters poisoned (the set grew with the phases: work, send and ray flags, then the layout, the pixel filter and the deep shadow statics; final in phase 6)
 #   HiderHost_NoCoreSymbols      no hider object has an undefined CRenderer or CRendererContext symbol (phase 6; check_no_core_symbols.cmake; the starting tree's objects have 43)
+#   HiderHost_DocPaths           the guide DEVNOTES_DETAILS/HIDER_HOST.md against the headers, the architecture data, the registry and docs/constraints/064-hider-host-interface.txt (phase 8)
+#   HiderHost_DocPaths_Mutation  the same check on 29 scratch copies, each broken in one place; every one must fail with the message of its break
 #
 # The real hiders are built through their registered tables, wrapped (hostDouble.cpp) so that a double host sits around them. The scenes in scenes/
 # are copies of specs/064-hider-host-interface/tools/scenes (written by tools/gen_scenes.py: regenerate there and copy, never edit here).
@@ -77,3 +79,11 @@ add_test(NAME HiderHost_NoCoreSymbols
     COMMAND ${CMAKE_COMMAND} -DOBJECT_DIR=${CMAKE_BINARY_DIR}/src/ri/CMakeFiles/ribRender_obj.dir/hiders
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_no_core_symbols.cmake)
 set_tests_properties(HiderHost_NoCoreSymbols PROPERTIES TIMEOUT 120 LABELS "hider_host;unit")
+
+# HiderHost_DocPaths (phase 8, FR-018): the guide DEVNOTES_DETAILS/HIDER_HOST.md against the headers, the architecture data, the registry and the constraints file
+# docs/constraints/064-hider-host-interface.txt (check_doc_paths.cmake); HiderHost_DocPaths_Mutation runs it on 29 scratch copies, each broken in one place
+# (check_doc_paths_mutation.cmake; the scratch tree is under the build tree). Neither reads the build, a release file or anything under specs/.
+add_test(NAME HiderHost_DocPaths COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake)
+add_test(NAME HiderHost_DocPaths_Mutation COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+    -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/work/HiderHost_DocPaths_Mutation -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths_mutation.cmake)
+set_tests_properties(HiderHost_DocPaths HiderHost_DocPaths_Mutation PROPERTIES TIMEOUT 180 LABELS "hider_host;unit")

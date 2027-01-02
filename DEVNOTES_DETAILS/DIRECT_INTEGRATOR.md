@@ -15,7 +15,7 @@ and the sweep equal the starting tree's, `validation.md`).
   `photon` with `direct` is refused by the pair check with its existing `CODE_LIMIT` text and no frame starts.
 - It is a direct-lighting integrator: one visibility sample, every eligible light, no bounce. A glossy or mirror lobe shows the emitters it sees (the MIS companion direction), never the rest of the scene.
 - Colour in the new interfaces is `Spectrum` (three channels today); a closure-tree weight stays three channels (closure ABI 1.0.0).
-- Spec 064 (the film, deep and multi-sample output) and spec 062 (the environment light) extend it; section 13 lists what they may rely on.
+- Spec 064 (the hider host interface: the film's layout, filter and deep shadow output) extended the film at integrator interface 2.2.0 and spec 062 (the environment light) extends the lights; section 13 lists what they rely on.
 
 ## 2. Versions
 
@@ -199,11 +199,14 @@ cells, each an image with a stated property or a stated diagnostic, and the exte
 (`ctest -L '^direct$'`); `direct_mis` and `direct-cost` are sub-labels. The scenes of the sweep (36 entries, `DeterminismSweep_direct-<scene>-<hider>-<format>`) are in `tests/direct/sweep/` and
 `tests/direct/determinism-scenes.cmake`.
 
-## 13. Hand-off to specs 062 and 064
+## 13. Hand-off to specs 062 and 064 (064 done)
 
 - Spec 062 (#324) consumes the measure table of section 8 and `misContract.h` and tests its environment light against them with doubles; its sites are `0xFF40` to `0xFF4F`.
-- Spec 064 appends to `OrTransportFilm` (a commit, a layout query and the filter) as a later MINOR step of the integrator interface, and reads `OrRenderWork` and the frame view as 2.1.0 defines them. The film given to `render`
-  today is a staging buffer (colour and opacity per sample); the hider runs the atmosphere on it and writes the fragments or the hit.
+- Spec 064 (`DEVNOTES_DETAILS/HIDER_HOST.md`) appended three pointers to `OrTransportFilm` after `writeSamples`, as the MINOR step 2.2.0 of the integrator interface: `layout` (an `OrFilmLayout`), `filter` (an `OrFilmFilter`) and
+  `deepOutput` (an `OrFilmDeepOutput`), each read when `structSize` covers it. It changed spec 042's sentence here: the commit of a bucket is **not** a member of the film table, it is the Hiders' host's (`IHiderHost::commitBucket`,
+  `src/ri/hiders/hiderHost.h`). The layout and the filter are filled in every film; `deepOutput` is NULL in the film passed to an integrator's render (only the hiders' film of a frame with a deep shadow file holds it), and
+  filling it is a later MINOR step (spec 050). `OrRenderWork` and the frame view are as 2.1.0 defines them, and the `OrIntegratorFrame` layout members are filled from the same film description. The film given to `render`
+  today is still a staging buffer (colour and opacity per sample); the hider runs the atmosphere on it and writes the fragments or the hit.
 - Neither needs a change of the cell rules: a new integrator is a new row of the `ClosureFrame::transport` column.
 
 ## 14. Cost (SC-010)

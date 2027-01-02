@@ -118,85 +118,6 @@ includes `-L architecture`, on every pull request into master and every push to 
 
 ## Open
 
-### DB-011 — Hiders read renderer-core state (`CRenderer`)
-
-- **Rules**: the renderer-core rule (no domain may depend on the renderer core).
-- **Tracking**: remediation specs 028 ([#34](https://github.com/juvenal/openrender/issues/34)), 029 ([#35](https://github.com/juvenal/openrender/issues/35)), 030 ([#36](https://github.com/juvenal/openrender/issues/36)); spec 063 ([#344](https://github.com/juvenal/openrender/issues/344)) took the frame's options out of it; what remains is spec 064 ([#345](https://github.com/juvenal/openrender/issues/345)), which resolves it
-- **Evidence**:
-  - Files under `src/ri/hiders/` make 78 `CRenderer::` references in 7 files (the archcheck metric after spec 063, `metrics-baseline.txt`: 78 references, 23 members;
-    `stochastic.cpp` 29, `raytracer.cpp` 28, `reyes.cpp` 9, `compositor.cpp` 5, `photon.cpp` 5, `zbuffer.cpp` 1, `pixelFilter.h` 1). What is left is what spec 064
-    inherits (`DEVNOTES_DETAILS/HIDER_FRAME.md`): the film's channel layout (`sampleDefaults`, `compChannelOrder`, `nonCompChannelOrder`, `sampleOrder`,
-    `numExtra*Channels`), the pixel filter, work dispatch and commit (`CJob`, `dispatchJob`, `commit`), the `-P:N` send, the deep-shadow output and the two
-    writes of `raytracingFlags`. The 45 other members the hiders read (the frame's options, the bucket grid, the scene, the camera's image plane and the sampling
-    counts) are read through `hiderFrameValue()` and `frameParams()`; `HiderFrame_MovedNames` fails on a `CRenderer::` read of any of them.
-  - 6 files include `src/ri/render/renderer.h` (`compositor.cpp`, `occlusion.cpp`, `photon.cpp`, `pixelFilter.h`, `raytracer.cpp`, `reyes.h`; 9 before spec 032, 7 before spec 063).
-- **Size**: 49 DB-011 lines after spec 063 (6 include, 43 link; archcheck reports the same per platform); 142 edges per platform and 142 DB-011 lines after spec 054 (7 include, 135 link: the `CRenderer::inFrustrum` edge is gone); 143 after the fix for GitHub #198 (7 include, 136 link); 144 edges and 144 lines after specs 030, 031 and 032 (7 include, 137 link); 155 after specs 030 and 032 (7 include, 148 link); 158 after spec 032 alone
-  (7 include, 151 link) and 161 after spec 030 alone (9 include, 152 link); 164 after spec 029 (9 include, 155 link). After spec 028 it was 166 edges (9 include, 157 link) and 168 lines, because the thread-local
-  `CRenderer::activeContext`, referenced through Clang's TLS wrapper (`_ZTW…`) on macOS and directly
-  by GCC on Linux, had its 2 edges listed once per platform; before spec 028, 173 edges (9 include,
-  164 link) and 175 lines. The previous header and Size text said
-  182 lines and 180 edges; they were stale (the file held 175 lines at the start of spec 028).
-  Linux counted 173 edges before spec 028 and 166 after it (`specs/028-camera-and-motion-layer/validation.md`
-  §3 and §7), the same as macOS.
-- **Direction**: inject immutable `FrameParams` and per-thread contexts; the mutable flags become
-  capabilities on the injected interfaces. Each hider-side spec removes the statics it uses.
-- **History**: spec 063 (hider frame value), 2026-12-21: the hiders read 45 former `CRenderer` statics through a per-frame immutable `CHiderFrameValue` (35 members
-  installed by `beginFrame()`, 3 by `renderFrame()`; `hiderFrameValue()` never returns null) and `frameParams()` (7), in four phases after the value itself: `trace.cpp`, `photon.cpp` and `compositor.cpp`;
-  `raytracer.cpp`; `reyes.cpp` and the z-buffer files; the stochastic files and the generated `stochasticPrimitives.h` (its one `CRenderer::depthFilter` read, the one-line change
-  of `precomp.cpp`, the raw reference and the hash fixture approved by the maintainer). 93 DB-011 lines deleted (1 include: `trace.cpp -> renderer.h`; 92 link), none added: 142 to 49. The Hiders
-  metric fell from 503 to 78 references and from 68 to 23 members (the baseline of 488 had drifted: `metrics-baseline.txt` has the attribution). The statics stay in
-  `CRenderer` (the core and the other domains read them; spec 064 decides what is left). No image, file or hash changed (the byte oracle over the non-raytrace, raytrace and `-t:4` sets). The
-  entry stays Open: spec 064 resolves it.
-- **History**: fix for GitHub #198, 2026-11-23: `zbuffer.cpp` no longer reads `CRenderer::flags` (the point rasterizer tested the grid's `RASTER_*`
-  bits against the option flags and now reads `grid->flags`, as the quad rasterizer does); 144 to 143 DB-011 lines. The deleted allowlist line:
-  `zbuffer.cpp -> _ZN9CRenderer5flagsE`.
-- **History**: spec 028, 2026-10-29: the raytracer takes its camera from `ICamera` and the
-  per-frame `FrameParams` instead of the statics. 7 allowlist lines were deleted:
-  `raytracer.cpp -> CRenderer::imagePlane`, `projection`, `focaldistance`, `invImagePlane`,
-  `aperture`, `dxdPixel` and `dydPixel`. The Hiders `CRenderer::` metric fell from 567 to 558
-  references and 84 to 82 members.
-- **History**: spec 039, 2026-10-20: the hiders take every camera value from the sampler's
-  camera slots through an immutable per-frame `CSamplingConfig`, so the Legacy camera path's
-  reads went with it. Deleted allowlist lines: `raytracer.cpp` and `stochastic.cpp ->
-  CRenderer::correlatedSampleTable` (the correlated table, deleted), `stochastic.cpp ->
-  CRenderer::frame` (the seed of the deleted `apertureGenerator`), and `raytracer.cpp` and
-  `stochastic.cpp -> CRenderer::jitter`. The Hiders `CRenderer::` metric fell from 586 to 567
-  references and 87 to 84 members.
-- **History**: spec 030, 2026-11-11: the renderer core selects the frame's hider through the registry and the hiders' description bits
-  became declared capabilities, so three allowlist lines were deleted by key: `photon.cpp -> CRenderer::hiderFlags`
-  (the deleted `preDisplaySetup`), `zbuffer.cpp -> CRenderer::hiderFlags` (the deleted `preDisplaySetup`) and `reyes.cpp ->
-  CRenderer::contexts` (the sibling loop reads the frame's `CHiderPeers`): 164 DB-011 lines (164 before), 161 edges per platform.
-  The Hiders `CRenderer::` metric fell from 556 to 553 references and 81 to 79 members (`metrics-baseline.txt`). `CRenderer::contexts`
-  and `hiderFlags` themselves stay (`HIDER_BREAK` and `HIDER_DONE`; Geometry and the data viewer read them). `reyes.cpp`'s
-  `CRenderer::numThreads` line stays (spec 031). Merged with spec 032 (158 lines on master): the two specs deleted different lines, so the merged
-  allowlist keeps both sets of deletions, 155 lines, and the Hiders metric is 546 references and 76 members (TOTAL 594 and 84), as archcheck reported.
-- **History**: spec 029, 2026-11-04: the hiders no longer write `CRenderer::activeContext` (`reyes.cpp`, `raytracer.cpp`; the renderer core sets it in
-  `rendererDispatchThread` for every hider). 4 allowlist lines were deleted (the `_ZTW…` wrapper pair on macOS, the plain symbol pair on
-  Linux): 164 DB-011 lines (168 before), 164 edges per platform (166 before). The Hiders `CRenderer::` metric fell from 558 to 556 references
-  and 82 to 81 members.
-
-- **History**: spec 038 (2026-11-04), no allowlist change: `render/rendererStatics.cpp`, the file that
-  defines the `CRenderer` statics the hiders read, is one of the Core files `libRIBVector` still
-  compiles (`tests/architecture/ribvector-core-residual.txt`), needed by `hiders/compositor.cpp`,
-  `hiders/irradiance.cpp` and `hiders/photonMap.cpp` as well as by Geometry (DB-004) and the data
-  viewer (DB-024). It leaves the list when the hiders stop reading the statics (specs 029 to 031).
-  Since spec 032 it is needed by `hiders/compositor.cpp`, `dataviewer/dataLoad.cpp` and the inline Core `render/photonMap.h`
-  (the residual-list cell).
-- **History**: spec 032 (2026-11-10): the world bound and the world matrices are injected into the stores (`CIrradianceCache` takes
-  `worldBmin`/`worldBmax`, `CPhotonStore` takes the creator's `fromWorld`/`toWorld`) instead of read from `CRenderer`, and
-  `irradianceDispatch.cpp`, which included `renderer.h`, became the sampler without that include. 6 allowlist lines deleted:
-  `irradiance.cpp -> renderer.h`, `irradianceDispatch.cpp -> renderer.h`, `irradiance.cpp -> CRenderer::worldBmax` and `::worldBmin`,
-  `photonMap.cpp -> CRenderer::toWorld` and `::fromWorld`. 164 -> 158 lines. The Hiders `CRenderer::` metric fell from 556 to 549
-  references and 81 to 78 members (TOTAL 604 -> 597 and 89 -> 86).
-- **History**: spec 031, 2026-11-11: Reyes and the stochastic rasterizer read the aperture, lens, camera-rotation and camera-translation values from `FrameParams`
-  (`reyes.cpp -> CRenderer::aperture`, `cameraHasRotation`, `cocFactorSamples`, `cocFactorScreen`, `invFocaldistance`, `relRotQ`, `relTrans`; `stochastic.cpp -> CRenderer::cameraHasRotation`,
-  `cameraRotationOnly`, `relRotQ`, `relTrans`): 11 allowlist lines deleted, 155 to 144 on the merged tree. Spec 031 also moved the photon map's camera-matrix reads (`photonMap.cpp -> CRenderer::toWorld`
-  and `fromWorld`, 2 lines) to `FrameParams`; spec 032 moved that file into Texturing (`photonStore.cpp`, the matrices injected) and deleted the same two lines, and the merge keeps spec 032's version.
-- **History**: spec 031, lens phase, 2026-11-12, no allowlist change: the Reyes depth-of-field bounds and the lens scatter read the lens model and `FrameParams`
-  (`dSampledx`, `dSampledy`) instead of `CRenderer::dSampledx/y` and the `cocFactor*` statics (the statics are gone). On the merged tree the Hiders `CRenderer::` metric is 489 references
-  and 69 members, TOTAL 491 and 71 (archcheck's figures; 031's own steps were 556 to 499 to 495).
-
-
 ### DB-018 — Message passing reads `CAttributes` directly
 
 - **Rules**: 3 (Shading reaches other domains' data through services).
@@ -237,6 +158,7 @@ includes `-L architecture`, on every pull request into master and every push to 
     directory's include path (`src/libshader/shading/CMakeLists.txt`); see `specs/033-shading-system-backends/validation.md` section 4, F-7.)
   - `libRIBImageIO` is the first utility library built as its own target (spec 048).
   - DB-023 and `libRSLShade` (spec 052): a second Shading target. It compiles the Graphics State sources and the Texturing sources it needs privately, into its own objects with hidden visibility (`libRSLShade_state_obj`, `libRSLShade_texture_obj`), and exports only the `orRsls*` functions, so it adds no include or link edge that the allowed-dependency table forbids; `libRIBRender` and `libRSLRuntime` are not re-packaged. DB-024 is unchanged and no entry moves to Resolved.
+  - Since spec 064 (DB-011 Resolved) the hiders reach the renderer core only through `IHiderHost` (`hiders/hiderHost.h`), `hiderFilm()` and `hiderFrameValue()`: they name no `CRenderer` static and include no `renderer.h` (`HiderHost_NoCoreSymbols`), which is what a core-free build of the hiders (spec 065) needs.
 - **Size**: not a dependency edge; tracked by review and by the architecture check.
 - **Direction**: per-domain include visibility first, then per-domain OBJECT targets as each layer
   lands.
@@ -1051,7 +973,7 @@ includes `-L architecture`, on every pull request into master and every push to 
   - GitHub #289 item 1 (2026-12-29): `render/rendererFileSearch.cpp`, `render/rendererNetwork.cpp` and `render/rendererMutexes.cpp`
     left `libRIBVector` and the residual list (no ribVector file uses them since #27; `nm -u` over every image that links
     the library found no reference). `render/rendererStatics.cpp` stays: the world matrices and the film layout statics are read by
-    `hiders/compositor.cpp` and `dataviewer/dataLoad.cpp` (and the inline `render/photonMap.h`); spec 064 moves the film layout.
+    `hiders/compositor.cpp` and `dataviewer/dataLoad.cpp` (and the inline `render/photonMap.h`); spec 064 moved the film layout to the film (`hiders/hiderHost.h`) and, in its Phase 7, the data viewer's world bound and matrices to its callers: the row was removed and the file left `libRIBVector`.
     The five network and temporary-path statics in it are not split out.
   - Spec 031, 2026-11-11: 52 allowlist lines to 3, all of them `blobbyRepeller.cpp`'s (its `renderer.h` include, `CRenderer::locateFile`
     and `CRenderer::texturePath`, spec 038's residual). The frame limits and constants (`numThreads`, `maxGridSize`, `maxEyeSplits`,
@@ -1075,6 +997,94 @@ includes `-L architecture`, on every pull request into master and every push to 
   renderer core), and the Geometry `CRenderer::` metric is 0. `Blobby_Repeller`'s
   `the_depth_file_is_found_through_the_geometry_host` pins the routing (it failed on master: the direct call cannot see the
   host's mapping). No image or file changes.
+
+
+### DB-011 — Hiders read renderer-core state (`CRenderer`)
+
+- **Rules**: the renderer-core rule (no domain may depend on the renderer core).
+- **Tracking**: remediation specs 028 ([#34](https://github.com/juvenal/openrender/issues/34)), 029 ([#35](https://github.com/juvenal/openrender/issues/35)), 030 ([#36](https://github.com/juvenal/openrender/issues/36)); spec 063 ([#344](https://github.com/juvenal/openrender/issues/344)) took the frame's options out of it; spec 064 ([#345](https://github.com/juvenal/openrender/issues/345)) took what remained and resolves it
+- **Evidence** (at the start of spec 064, after spec 063):
+  - Files under `src/ri/hiders/` made 78 `CRenderer::` references in 7 files (the archcheck metric after spec 063, `metrics-baseline.txt`: 78 references, 23 members;
+    `stochastic.cpp` 29, `raytracer.cpp` 28, `reyes.cpp` 9, `compositor.cpp` 5, `photon.cpp` 5, `zbuffer.cpp` 1, `pixelFilter.h` 1): the film's channel layout (`sampleDefaults`,
+    `compChannelOrder`, `nonCompChannelOrder`, `sampleOrder`, `numExtra*Channels`), the pixel filter, work dispatch and commit (`CJob`, `dispatchJob`, `commit`), the `-P:N` send, the
+    deep-shadow output and the two writes of `raytracingFlags`: 23 names in all (`DEVNOTES_DETAILS/HIDER_HOST.md`). The 45 other members the hiders read (the frame's options, the bucket
+    grid, the scene, the camera's image plane and the sampling counts) are read through `hiderFrameValue()` and `frameParams()`; `HiderFrame_MovedNames` fails on a `CRenderer::` read of any of them.
+  - 6 files included `src/ri/render/renderer.h` (`compositor.cpp`, `occlusion.cpp`, `photon.cpp`, `pixelFilter.h`, `raytracer.cpp`, `reyes.h`; 9 before spec 032, 7 before spec 063).
+- **Size**: 0 references and 0 lines after spec 064 (the Hiders metric is 0 references and 0 members; the allowlist holds no line); 49 DB-011 lines after spec 063 (6 include, 43 link; archcheck reports the same per platform); 142 edges per platform and 142 DB-011 lines after spec 054 (7 include, 135 link: the `CRenderer::inFrustrum` edge is gone); 143 after the fix for GitHub #198 (7 include, 136 link); 144 edges and 144 lines after specs 030, 031 and 032 (7 include, 137 link); 155 after specs 030 and 032 (7 include, 148 link); 158 after spec 032 alone
+  (7 include, 151 link) and 161 after spec 030 alone (9 include, 152 link); 164 after spec 029 (9 include, 155 link). After spec 028 it was 166 edges (9 include, 157 link) and 168 lines, because the thread-local
+  `CRenderer::activeContext`, referenced through Clang's TLS wrapper (`_ZTW…`) on macOS and directly
+  by GCC on Linux, had its 2 edges listed once per platform; before spec 028, 173 edges (9 include,
+  164 link) and 175 lines. The previous header and Size text said
+  182 lines and 180 edges; they were stale (the file held 175 lines at the start of spec 028).
+  Linux counted 173 edges before spec 028 and 166 after it (`specs/028-camera-and-motion-layer/validation.md`
+  §3 and §7), the same as macOS.
+- **Direction**: inject immutable `FrameParams` and per-thread contexts; the mutable flags become
+  capabilities on the injected interfaces. Each hider-side spec removes the statics it uses. Done: specs 028 to 031, 039, 063 and 064.
+- **Resolved** by spec 064 (hider host interface, GitHub #345), 2027-01-02. The hiders ask the renderer core for their work, their commits, their ray flags and their film through
+  `IHiderHost` (`src/ri/hiders/hiderHost.h`), which Hiders owns and the core implements (`src/ri/render/rendererHost.cpp`), and read the layout, the filter and the deep shadow tile writer
+  from an extended `OrTransportFilm` (integrator interface 2.2.0), so no hider names a `CRenderer` static or includes `renderer.h`. The allowlist holds no line and the Hiders metric is 0
+  references and 0 members. The `CRenderer` statics stay (the core and the other domains read them); a hider outside the core is spec 065's (DB-023).
+- **History**: spec 064 (hider host interface), 2027-01-02: 49 DB-011 lines deleted, none added: 49 to 0 (6 include, 43 link). By phase: the work unit, the commit, the `-P:N` send and the ray
+  flags (`dispatchJob`, `commit`, `netClient`, `sendBucketDataChannels`, `raytracingFlags`, `CJob`) 11 lines; the film's channel layout 17; the pixel filter 11; the deep shadow tile 4; and the
+  six includes of `renderer.h` 6 (`compositor.cpp`, `occlusion.cpp`, `photon.cpp`, `pixelFilter.h`, `raytracer.cpp`, `reyes.h`). The Hiders `CRenderer::` metric fell from 78 to 0 references and
+  from 23 to 0 members. The last reads of `FILTER_MODE_PRECOMPUTED` are `COptions::FILTER_MODE_PRECOMPUTED`, its own definition. Phase 7 removed `render/rendererStatics.cpp` from
+  `libRIBVector` and from `tests/architecture/ribvector-core-residual.txt` (the compositor reads the film; `CPhotonMap` keeps the world matrices and `dataLoad.cpp` gives the cache a bound
+  of its own), so the residual list holds no Core file. No image, file, socket byte or hash changed (the byte oracle, the recorded work and commit sequences, the `-P:N` transcript).
+- **History**: spec 063 (hider frame value), 2026-12-21: the hiders read 45 former `CRenderer` statics through a per-frame immutable `CHiderFrameValue` (35 members
+  installed by `beginFrame()`, 3 by `renderFrame()`; `hiderFrameValue()` never returns null) and `frameParams()` (7), in four phases after the value itself: `trace.cpp`, `photon.cpp` and `compositor.cpp`;
+  `raytracer.cpp`; `reyes.cpp` and the z-buffer files; the stochastic files and the generated `stochasticPrimitives.h` (its one `CRenderer::depthFilter` read, the one-line change
+  of `precomp.cpp`, the raw reference and the hash fixture approved by the maintainer). 93 DB-011 lines deleted (1 include: `trace.cpp -> renderer.h`; 92 link), none added: 142 to 49. The Hiders
+  metric fell from 503 to 78 references and from 68 to 23 members (the baseline of 488 had drifted: `metrics-baseline.txt` has the attribution). The statics stay in
+  `CRenderer` (the core and the other domains read them; spec 064 then decided what was left). No image, file or hash changed (the byte oracle over the non-raytrace, raytrace and `-t:4` sets). The
+  entry stayed Open and spec 064 resolved it.
+- **History**: fix for GitHub #198, 2026-11-23: `zbuffer.cpp` no longer reads `CRenderer::flags` (the point rasterizer tested the grid's `RASTER_*`
+  bits against the option flags and now reads `grid->flags`, as the quad rasterizer does); 144 to 143 DB-011 lines. The deleted allowlist line:
+  `zbuffer.cpp -> _ZN9CRenderer5flagsE`.
+- **History**: spec 028, 2026-10-29: the raytracer takes its camera from `ICamera` and the
+  per-frame `FrameParams` instead of the statics. 7 allowlist lines were deleted:
+  `raytracer.cpp -> CRenderer::imagePlane`, `projection`, `focaldistance`, `invImagePlane`,
+  `aperture`, `dxdPixel` and `dydPixel`. The Hiders `CRenderer::` metric fell from 567 to 558
+  references and 84 to 82 members.
+- **History**: spec 039, 2026-10-20: the hiders take every camera value from the sampler's
+  camera slots through an immutable per-frame `CSamplingConfig`, so the Legacy camera path's
+  reads went with it. Deleted allowlist lines: `raytracer.cpp` and `stochastic.cpp ->
+  CRenderer::correlatedSampleTable` (the correlated table, deleted), `stochastic.cpp ->
+  CRenderer::frame` (the seed of the deleted `apertureGenerator`), and `raytracer.cpp` and
+  `stochastic.cpp -> CRenderer::jitter`. The Hiders `CRenderer::` metric fell from 586 to 567
+  references and 87 to 84 members.
+- **History**: spec 030, 2026-11-11: the renderer core selects the frame's hider through the registry and the hiders' description bits
+  became declared capabilities, so three allowlist lines were deleted by key: `photon.cpp -> CRenderer::hiderFlags`
+  (the deleted `preDisplaySetup`), `zbuffer.cpp -> CRenderer::hiderFlags` (the deleted `preDisplaySetup`) and `reyes.cpp ->
+  CRenderer::contexts` (the sibling loop reads the frame's `CHiderPeers`): 164 DB-011 lines (164 before), 161 edges per platform.
+  The Hiders `CRenderer::` metric fell from 556 to 553 references and 81 to 79 members (`metrics-baseline.txt`). `CRenderer::contexts`
+  and `hiderFlags` themselves stay (`HIDER_BREAK` and `HIDER_DONE`; Geometry and the data viewer read them). `reyes.cpp`'s
+  `CRenderer::numThreads` line stays (spec 031). Merged with spec 032 (158 lines on master): the two specs deleted different lines, so the merged
+  allowlist keeps both sets of deletions, 155 lines, and the Hiders metric is 546 references and 76 members (TOTAL 594 and 84), as archcheck reported.
+- **History**: spec 029, 2026-11-04: the hiders no longer write `CRenderer::activeContext` (`reyes.cpp`, `raytracer.cpp`; the renderer core sets it in
+  `rendererDispatchThread` for every hider). 4 allowlist lines were deleted (the `_ZTW…` wrapper pair on macOS, the plain symbol pair on
+  Linux): 164 DB-011 lines (168 before), 164 edges per platform (166 before). The Hiders `CRenderer::` metric fell from 558 to 556 references
+  and 82 to 81 members.
+
+- **History**: spec 038 (2026-11-04), no allowlist change: `render/rendererStatics.cpp`, the file that
+  defines the `CRenderer` statics the hiders read, is one of the Core files `libRIBVector` still
+  compiles (`tests/architecture/ribvector-core-residual.txt`), needed by `hiders/compositor.cpp`,
+  `hiders/irradiance.cpp` and `hiders/photonMap.cpp` as well as by Geometry (DB-004) and the data
+  viewer (DB-024). It leaves the list when the hiders stop reading the statics (specs 029 to 031).
+  Since spec 032 it is needed by `hiders/compositor.cpp`, `dataviewer/dataLoad.cpp` and the inline Core `render/photonMap.h`
+  (the residual-list cell).
+- **History**: spec 032 (2026-11-10): the world bound and the world matrices are injected into the stores (`CIrradianceCache` takes
+  `worldBmin`/`worldBmax`, `CPhotonStore` takes the creator's `fromWorld`/`toWorld`) instead of read from `CRenderer`, and
+  `irradianceDispatch.cpp`, which included `renderer.h`, became the sampler without that include. 6 allowlist lines deleted:
+  `irradiance.cpp -> renderer.h`, `irradianceDispatch.cpp -> renderer.h`, `irradiance.cpp -> CRenderer::worldBmax` and `::worldBmin`,
+  `photonMap.cpp -> CRenderer::toWorld` and `::fromWorld`. 164 -> 158 lines. The Hiders `CRenderer::` metric fell from 556 to 549
+  references and 81 to 78 members (TOTAL 604 -> 597 and 89 -> 86).
+- **History**: spec 031, 2026-11-11: Reyes and the stochastic rasterizer read the aperture, lens, camera-rotation and camera-translation values from `FrameParams`
+  (`reyes.cpp -> CRenderer::aperture`, `cameraHasRotation`, `cocFactorSamples`, `cocFactorScreen`, `invFocaldistance`, `relRotQ`, `relTrans`; `stochastic.cpp -> CRenderer::cameraHasRotation`,
+  `cameraRotationOnly`, `relRotQ`, `relTrans`): 11 allowlist lines deleted, 155 to 144 on the merged tree. Spec 031 also moved the photon map's camera-matrix reads (`photonMap.cpp -> CRenderer::toWorld`
+  and `fromWorld`, 2 lines) to `FrameParams`; spec 032 moved that file into Texturing (`photonStore.cpp`, the matrices injected) and deleted the same two lines, and the merge keeps spec 032's version.
+- **History**: spec 031, lens phase, 2026-11-12, no allowlist change: the Reyes depth-of-field bounds and the lens scatter read the lens model and `FrameParams`
+  (`dSampledx`, `dSampledy`) instead of `CRenderer::dSampledx/y` and the `cocFactor*` statics (the statics are gone). On the merged tree the Hiders `CRenderer::` metric is 489 references
+  and 69 members, TOTAL 491 and 71 (archcheck's figures; 031's own steps were 556 to 499 to 495).
 
 
 ## Specs that moved no entry

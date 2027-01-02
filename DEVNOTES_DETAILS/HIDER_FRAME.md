@@ -5,7 +5,7 @@ members of `CRenderer`. Spec 063 moves those reads to a per-frame immutable valu
 (`src/ri/hiders/hiderFrameValue.{h,cpp}`), and to `FrameParams`, the way Geometry reads its own frame value (`CGeometryFrame`,
 spec 031) and the raytracer its camera (`FrameParams`, spec 028). The statics stay in `CRenderer`: the renderer core and the
 other domains still read them (assumption A4 of the spec), and the value is a copy taken when the frame
-begins. Spec 064 inherits what is left (see "The hand-off" below). Every image, file and hash is identical to the tree before the
+begins. Spec 064 took what was left (see "The hand-off, closed" below and `DEVNOTES_DETAILS/HIDER_HOST.md`). Every image, file and hash is identical to the tree before the
 spec (the byte oracle, below).
 
 ## The value
@@ -95,7 +95,7 @@ function; `hiderAbi.h` and `OR_HIDER_ABI_VERSION` (2.0.0) did not change.
 4. A `FrameParams` member is not added to the value, and a hider does not read `geometryFrame()` for a member of the value: one
    source per member.
 5. `worldBmin`, `worldBmax` and `allLights` are read only from a rendering loop.
-6. `raytracingFlags` is not in the value; its two writes stay on the static for spec 064.
+6. `raytracingFlags` is not in the value; its two writes went to the hider host in spec 064 (`requirePrimaryVisibleRays`, `hiderHost.h`), and the hiders do not read it.
 
 `HiderFrame_MovedNames` (`ctest -L architecture`) enforces the first two: no file of `src/ri/hiders/`, comments included, names
 `CRenderer::<name>` for any of the 45 names of `tests/architecture/hider_frame_moved_names.txt`, and no file of `src/` or `tests/`
@@ -136,28 +136,20 @@ writes is now `hiderFrameValue().depthFilter`, which moved exactly two reference
 `tests/precomp/reference/stochasticPrimitives.raw.h` (line 5) and the SHA-256 in `tests/direct/fixtures/stochasticPrimitives.sha256`
 (`D20_HookClassicInert`), together with the tracked header (line 24). No other reference changed.
 
-## The hand-off to spec 064
+## The hand-off, closed
 
-Spec 064 resolves DB-011 (`DOMAIN_BOUNDARIES.md`). This spec leaves 49 allowlist lines (6 include, 43 link) and 78 `CRenderer::`
-references in 7 files (`stochastic.cpp` 29, `raytracer.cpp` 28, `reyes.cpp` 9, `compositor.cpp` 5, `photon.cpp` 5, `zbuffer.cpp` 1,
-`pixelFilter.h` 1). The clusters (the list states what is left; it designs nothing of spec 064's host interface):
+This section recorded what spec 063 left to spec 064; spec 064 (`DEVNOTES_DETAILS/HIDER_HOST.md`) took all of it and resolved DB-011 (`DOMAIN_BOUNDARIES.md`). At the end of this spec the allowlist
+held 49 lines (6 include, 43 link) and the hiders made 78 `CRenderer::` references in 7 files (`stochastic.cpp` 29, `raytracer.cpp` 28, `reyes.cpp` 9, `compositor.cpp` 5, `photon.cpp` 5,
+`zbuffer.cpp` 1, `pixelFilter.h` 1). The clusters, and where each one went:
 
-- **D, the film's channel layout (17 link lines)**: `sampleDefaults`, `compChannelOrder`, `nonCompChannelOrder`, `sampleOrder`,
-  `numExtraChannels`, `numExtraCompChannels`, `numExtraNonCompChannels`.
-- **E, the pixel filter (11)**: `pixelFilter`, `pixelFilterMode`, `pixelFilterWidth`, `pixelFilterHeight`, `pixelFilterKernel`.
-- **F, work dispatch and commit (5)**: `dispatchJob`, `commit`.
-- **G, the `-P:N` send (4)**: `netClient`, `sendBucketDataChannels`.
-- **H, the deep-shadow output (4)**: `deepShadowFile`, `deepShadowIndex`, `deepShadowMutex`, `tsmThreshold`.
-- **W, the two writes of `raytracingFlags` (2)**, in `photon.cpp` and `raytracer.cpp`.
+- **D, the film's channel layout (17 link lines)**: `sampleDefaults`, `compChannelOrder`, `nonCompChannelOrder`, `sampleOrder`, `numExtraChannels`, `numExtraCompChannels`, `numExtraNonCompChannels`.
+  Now `hiderFilm().layout` (an `OrFilmLayout`, integrator interface 2.2.0).
+- **E, the pixel filter (11)**: `pixelFilter`, `pixelFilterMode`, `pixelFilterWidth`, `pixelFilterHeight`, `pixelFilterKernel`. Now `hiderFilm().filter` (an `OrFilmFilter`).
+- **F, work dispatch and commit (5)**: `dispatchJob`, `commit`. Now `IHiderHost::nextWork` and `IHiderHost::commitBucket`.
+- **G, the `-P:N` send (4)**: `netClient`, `sendBucketDataChannels`. Now the second half of `commitBucket`.
+- **H, the deep-shadow output (4)**: `deepShadowFile`, `deepShadowIndex`, `deepShadowMutex`, `tsmThreshold`. Now `hiderFilm().deepOutput` (an `OrFilmDeepOutput`: `beginTile`, `endTile`, the threshold).
+- **W, the two writes of `raytracingFlags` (2)**, in `photon.cpp` and `raytracer.cpp`. Now `IHiderHost::requirePrimaryVisibleRays`.
 
-The six include lines of `renderer.h` are `compositor.cpp` (D), `photon.cpp` (`CJob`, `dispatchJob`, W), `pixelFilter.h`
-(`pixelFilterKernel`), `raytracer.cpp` (D to G, W), `reyes.h` (it supplies `renderer.h` to `reyes.cpp`, `stochastic.cpp` and
-`zbuffer.cpp`; moving it into them would add lines) and `occlusion.cpp` (it names no `CRenderer` member and the include may be
-unneeded; spec 064 decides with a build).
-
-References with no allowlist line of their own (a type or a constant leaves no link edge, but the metric counts it and `renderer.h` is
-needed for it): `CRenderer::CJob` (3 each in `photon.cpp`, `raytracer.cpp`, `reyes.cpp`; F) and `CRenderer::FILTER_MODE_PRECOMPUTED`
-(1 each in `raytracer.cpp` and `stochastic.cpp`; E).
-
-The full per-symbol table is `specs/063-hider-frame-value/contracts/allowlist-and-handoff.md`; the 49 lines of the allowlist were
-compared with its two tables mechanically (43 link lines and 6 include lines, equal).
+The six include lines of `renderer.h` (`compositor.cpp`, `photon.cpp`, `pixelFilter.h`, `raytracer.cpp`, `reyes.h` and `occlusion.cpp`, which named no `CRenderer` member) went in spec 064's Phase 6, with the
+two reads of the constant `FILTER_MODE_PRECOMPUTED` (`COptions::FILTER_MODE_PRECOMPUTED`, its own definition) and the type `CRenderer::CJob` (3 each in `photon.cpp`, `raytracer.cpp` and `reyes.cpp`),
+which no allowlist line had of their own but which the metric counted. The allowlist now holds no line and the Hiders metric is 0 references and 0 members.

@@ -223,7 +223,8 @@ version from the table's header (`src/common/pluginAbi.h`): one MAJOR is support
 other MAJOR is refused with one `CODE_VERSION` error, and a table smaller than the host's is refused too. Neither header is in
 `OPENRENDER_PUBLIC_HEADERS` and neither has a version symbol: dlopened hider and integrator modules arrive with spec 051, and the
 types a hider's runtime needs (`CHider`, `renderingLoop()`) stay internal C++ until then. Until spec 055 MAJOR stays 2 and 2.x is
-unstable: a breaking change steps MINOR and says so in the header's table. Their version histories, quoted from the headers:
+unstable: a breaking change steps MINOR and says so in the header's table. What a hider asks of the renderer core, `IHiderHost` (`src/ri/hiders/hiderHost.h`, spec 064), is internal
+in the same way and has no version of its own; the film it reads is the integrators' `OrTransportFilm`, whose 2.2.0 step is in the table below (`DEVNOTES_DETAILS/HIDER_HOST.md`). Their version histories, quoted from the headers:
 
 | Family | Version | Change |
 |---|---|---|

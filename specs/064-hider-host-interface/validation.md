@@ -590,3 +590,38 @@ Not run in this phase (the maintainer: no code moved; two constant names and the
 ### Formatting (the maintainer's request after the first pre-push check)
 
 `scripts/ci/check-format.sh` against the merge base of master listed 12 files that were new or clean before and are not clean now. Ten were formatted with the repo's `.clang-format` (local clang-format 23.1.8): `src/ri/hiders/{hiderHost.h,pixelFilter.h}`, `tests/hider_film/{filmDouble.cpp,filmDouble.h,test_hider_film.cpp}`, `tests/hider_host/{hostDouble.cpp,hostDouble.h,test_hider_host_drives.cpp,test_hider_host_lifetime.cpp,test_hider_host_replay.cpp}`. The two fixture files under `tests/architecture/fixtures/hider_host_slots/src/ri/hiders/` were formatted too: clang-format only appended `// namespace detail` to a closing brace on the same line, no line moved, and `HiderHost_SlotWriters_Fixture` still passes. A working-tree version of the check (same rule: files added, or modified and clean at the merge base, must be clean now; untracked files included) reports nothing after the edit, with this phase's files included. Rebuild and the label run above were made after the formatting: no behaviour changed.
+
+## Phase 8: the documents (T170 to T180)
+
+### New and edited files
+
+New: `DEVNOTES_DETAILS/HIDER_HOST.md` (the guide), `docs/constraints/064-hider-host-interface.txt` (the doc facts: integrator version, the host's types and members, the slots, the film's structs and members, the 23 moved names, the allowlist and metric figures, the registry entry, the deepOutput rule),
+`tests/hider_host/check_doc_paths.cmake` and `check_doc_paths_mutation.cmake`. Edited: `tests/hider_host/CMakeLists.txt` (two registrations, label `hider_host;unit`), `docs/constraints/README.md` (the table row), `DEVNOTES_DETAILS/HIDER_FRAME.md` (the hand-off section closed),
+`DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` (section 13 and one line of section 1), `DEVNOTES_DETAILS/PLUGIN_ABI.md` (one prose sentence; the table row was T064's), `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` (DB-011 moved to Resolved, DB-023 and the residual-list sentence reworded),
+`NEWS.md` (one entry in `## Unreleased`), `DEVNOTES.md` (the status row of spec 064 and the reworded 063 row) and the worktree's `CLAUDE.md` (the gotcha 61, the Recent Changes entry, the architecture section on the host, the reworded gotcha 56 hand-off and gotcha 58 sentences, the residual-list sentence, two Testing lines), applied as the
+coordinator instructed (the drafts are not kept here). `ChangeLog.md`, `src/` and every existing test are untouched. `film.h`'s header comment and `integratorAbi.h`'s history row were T064's.
+
+### Red first (T171)
+
+`HiderHost_DocPaths` and `HiderHost_DocPaths_Mutation` registered with the guide absent: both FAIL (`HiderHost_DocPaths: DEVNOTES_DETAILS/HIDER_HOST.md is missing`; the mutation's control cannot copy the guide). Log `/tmp/p8-red.log`.
+With the guide written but DB-011 still under Open and HIDER_FRAME.md unchanged, `HiderHost_DocPaths` failed on exactly those two facts (`DB-011 is not under '## Resolved'`, `HIDER_FRAME.md still leaves work to spec 064`), and the mutation failed on its `registry_spec` case because the text to break was not yet in the registry.
+
+### Green (T179), macOS
+
+- `-R 'HiderHost_DocPaths|Direct_DocPaths|PluginAbi_DocPaths|HiderFrame_|Docs_NoSiteDependency|Shade_DocPaths|Rsl2_DocPaths'`: 16 of 16. `HiderHost_DocPaths_Mutation`: the control passed and all 29 broken copies failed with the message of their break.
+- `-L '^hider_host$|^hider_film$|^architecture$'`: 82 of 82 (hider_host 15, 13 + the two new; hider_film 8; architecture 59, unchanged, with `Architecture_DomainBoundaries` reading the moved DB-011).
+- Two of my own first-run failures, both caught by the existing guards and fixed in the new files only: `Docs_NoSiteDependency` refused the literal site path in `check_doc_paths.cmake` (now built from two pieces, as `Direct_DocPaths` does) and `HiderHost_SlotWriters` refused the slot's name in
+  `check_doc_paths_mutation.cmake` (now built from two pieces).
+- Mutation on the guide itself (T179): `integrator ABI version 2.2.0` changed to 2.1.0 in `HIDER_HOST.md`: `HiderHost_DocPaths` FAILS (`HIDER_HOST.md does not state 'integrator ABI version 2.2.0'`); the file restored (`cmp`) and the test passes again.
+
+### Formatting
+
+No C or C++ file changed in this phase (`check-format.sh` scans only those). The two new `.cmake` files are outside its scope; the working-tree equivalent reports nothing for a C or C++ file.
+
+### Counts that moved
+
+`hider_host` 13 to 15. `architecture` stays 59, `hider_film` 8, the everyday run grows by the two `HiderHost_DocPaths*` tests. No existing test, reference, threshold or count moved.
+
+### Linux validation host
+
+Not reached in this phase (documents and a CMake script test only; the converge stage runs both platforms).

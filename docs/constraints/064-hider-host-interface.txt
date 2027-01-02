@@ -1,0 +1,31 @@
+# Read by HiderHost_DocPaths (tests/hider_host/check_doc_paths.cmake, and HiderHost_DocPaths_Mutation). Spec 064, the hider host interface.
+# guide: the developer guide of the hider host and the film description.
+# issue: the GitHub issue of the spec.
+# integrator-abi-version: OR_INTEGRATOR_ABI_VERSION as src/ri/transport/integratorAbi.h has it.
+# host-types, host-functions: the types and the IHiderHost members of src/ri/hiders/hiderHost.h the guide names.
+# host-accessors: the free functions of that header the guide names.
+# slots: the two slot pointers of that header, written only in hiderHost.cpp and render/rendererHost.cpp.
+# film-structs, film-members: the structs film.h adds at 2.2.0 and the members of OrTransportFilm that point at them, in order, after writeSamples.
+# deep-tile-functions: the two function pointers of OrFilmDeepOutput.
+# moved-names: the 23 CRenderer names the hiders no longer read (cluster D layout, E filter, F work and commit, G send, H deep shadow, W ray flags).
+# allowlist-lines: the DB-011 lines of tests/architecture/allowlist.txt (every line that is not a comment).
+# hiders-metric-references, hiders-metric-members: the Hiders row of tests/architecture/metrics-baseline.txt.
+# resolved-entry, resolved-by: the registry entry of DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md that moved to Resolved, and the spec that resolved it.
+# deep-output-rule: the sentence of the guide about deepOutput in the film an integrator's render receives.
+guide: DEVNOTES_DETAILS/HIDER_HOST.md
+issue: #345
+integrator-abi-version: 2.2.0
+host-types: SHiderWorkUnit, SHiderBucketCommit, IHiderHost
+host-functions: nextWork, commitBucket, requirePrimaryVisibleRays
+host-accessors: hiderHost, hiderFilm, installHiderHost, uninstallHiderHost, installHiderHostForTest, uninstallHiderHostForTest
+slots: hiderHostSlot, hiderFilmSlot
+film-structs: OrFilmLayout, OrFilmFilter, OrFilmDeepOutput
+film-members: layout, filter, deepOutput
+deep-tile-functions: beginTile, endTile
+moved-names: numExtraChannels, numExtraCompChannels, numExtraNonCompChannels, sampleOrder, compChannelOrder, nonCompChannelOrder, sampleDefaults, pixelFilterWidth, pixelFilterHeight, pixelFilter, pixelFilterKernel, pixelFilterMode, FILTER_MODE_PRECOMPUTED, CJob, dispatchJob, commit, netClient, sendBucketDataChannels, deepShadowFile, deepShadowMutex, deepShadowIndex, tsmThreshold, raytracingFlags
+allowlist-lines: 0
+hiders-metric-references: 0
+hiders-metric-members: 0
+resolved-entry: DB-011
+resolved-by: spec 064
+deep-output-rule: deepOutput is NULL in the film passed to an integrator's render
