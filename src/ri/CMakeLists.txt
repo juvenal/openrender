@@ -83,6 +83,7 @@ set(ri_sources
 	hiders/builtinHiders.cpp
 	hiders/hider.cpp
 	hiders/hiderFrameValue.cpp
+	hiders/hiderHost.cpp
 	hiders/hiderRegistry.cpp
 	hiders/shadingProducer.cpp
 	hiders/gridShading.cpp
@@ -149,6 +150,8 @@ set(ri_sources
 	render/transportServicesImpl.cpp
 	render/directFrameConsumer.cpp
 	render/rendererFrame.cpp
+	render/rendererHost.cpp
+	render/rendererFilm.cpp
 	render/rendererLightFrame.cpp
 	render/rendererTransport.cpp
 	render/rendererClipping.cpp
@@ -362,8 +365,9 @@ endif()
 # imager.cpp, rendererShadingServices.cpp, and CRenderer's actual render
 # pipeline (renderer.cpp, confirmed dead code here by tracing
 # ribpreview_load()'s call graph: RiBeginBackEnd("preview") -> a
-# CRiStandardSession and RiInit(), which never touch CRenderer -- ribVector
-# needs only its static data, split out to rendererStatics.cpp). Also excludes rendererContext.cpp: CRendererContext
+# CRiStandardSession and RiInit(), which never touch CRenderer; its static data, split out to rendererStatics.cpp, is
+# excluded too since spec 064: the hiders' film layout, the data viewer's world matrices and the photon map's
+# constructor take values, so nothing ribVector compiles names a CRenderer static). Also excludes rendererContext.cpp: CRendererContext
 # is the *other* CRiInterface implementation (the one orender's real
 # RiBegin() path uses), never constructed by ribpreview_load() (which uses
 # CPreviewContext, in libribpreview, instead) -- but its own compiled
@@ -466,6 +470,8 @@ list(REMOVE_ITEM ribVector_sources
     render/remoteChannel.cpp
     render/renderer.cpp
     render/rendererFrame.cpp
+    render/rendererHost.cpp
+    render/rendererFilm.cpp
     render/rendererLightFrame.cpp
     render/rendererTransport.cpp
     render/transportServicesImpl.cpp
@@ -484,6 +490,7 @@ list(REMOVE_ITEM ribVector_sources
     render/rendererFileSearch.cpp
     render/rendererMutexes.cpp
     render/rendererNetwork.cpp
+    render/rendererStatics.cpp
 )
 add_library(ribVector_obj OBJECT ${ribVector_sources} ${ri_headers})
 set_target_properties(ribVector_obj PROPERTIES POSITION_INDEPENDENT_CODE ON)

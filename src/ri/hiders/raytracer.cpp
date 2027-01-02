@@ -32,10 +32,10 @@
 #include "common/memory.h"
 #include "hiderAbi.hpp"
 #include "hiderFrameValue.h"
+#include "hiderHost.h"
 #include "hiderRegistry.h"
 #include "pixelFilter.h"
 #include "raytracer.h"
-#include "renderer.h"
 #include "sampler.h"
 #include "shading.h"
 #include "state/frameParams.h"
@@ -46,7 +46,7 @@
 // Description			:	Ctor
 // Return Value			:	-
 // Comments				:
-CPrimaryBundle::CPrimaryBundle(int mr, int numSamples, int nExtraChans, int *sampOrder, int numExtraSamp, float *sampDefaults) {
+CPrimaryBundle::CPrimaryBundle(int mr, int numSamples, int nExtraChans, const int *sampOrder, int numExtraSamp, const float *sampDefaults) {
     maxPrimaryRays = mr;
     numExtraChannels = 0; // These will be filled in after constuction if needed
     sampleOrder = NULL;
@@ -91,7 +91,7 @@ CPrimaryBundle::~CPrimaryBundle() {
 //							the whole fragment list is built before
 //							compositing starts (T031/T032; see
 //							CBufferedNonCompSample in raytracer.h). Falls back
-//							to CRenderer::sampleDefaults if nothing passes,
+//							to the film layout's sampleDefaults if nothing passes,
 //							mirroring stochastic.cpp's `cSample == NULL`
 //							branch.
 // Return Value			:	-
@@ -121,13 +121,14 @@ static void resolveNonComp(CPrimaryRay *cRay) {
         }
     }
 
-    const int numExtraNonCompChannels = CRenderer::numExtraNonCompChannels;
-    const int *nonCompChannelOrder = CRenderer::nonCompChannelOrder;
+    const OrFilmLayout &layout = *hiderFilm().layout;
+    const int numExtraNonCompChannels = layout.numExtraNonCompChannels;
+    const int *nonCompChannelOrder = layout.nonCompChannelOrder;
     for (int es = 0; es < numExtraNonCompChannels; es++) {
         const int sampleOffset = nonCompChannelOrder[es * 4];
         const int numSamples = nonCompChannelOrder[es * 4 + 1];
         float *d = cRay->samples + 5 + sampleOffset;
-        const float *s = CRenderer::sampleDefaults + sampleOffset;
+        const float *s = layout.sampleDefaults + sampleOffset;
         for (int i = 0; i < numSamples; i++)
             *d++ = *s++;
     }
@@ -225,10 +226,11 @@ void CPrimaryBundle::postShade(int nr, CRay **r, float **varying) {
     float *Ci = varying[VARIABLE_CI];
     float *Oi = varying[VARIABLE_OI];
 
-    const int numExtraCompChannels = CRenderer::numExtraCompChannels;
-    const int *compChannelOrder = CRenderer::compChannelOrder;
-    const int numExtraNonCompChannels = CRenderer::numExtraNonCompChannels;
-    const int *nonCompChannelOrder = CRenderer::nonCompChannelOrder;
+    const OrFilmLayout &layout = *hiderFilm().layout;
+    const int numExtraCompChannels = layout.numExtraCompChannels;
+    const int *compChannelOrder = layout.compChannelOrder;
+    const int numExtraNonCompChannels = layout.numExtraNonCompChannels;
+    const int *nonCompChannelOrder = layout.nonCompChannelOrder;
 
     // Per-hit scratch for this depth level's extra AOV samples, keyed by the
     // shared sampleOffset numbering (rendererDisplay.cpp) -- CompositeSample
@@ -293,7 +295,7 @@ void CPrimaryBundle::postShade(int nr, CRay **r, float **varying) {
         // the chain is known to have stopped. Skip entirely when there are
         // no non-comp AOVs to resolve -- nothing for resolveNonComp() to
         // latch, so the buffering would be pure per-ray heap traffic.
-        if (!cRay->nonCompLatched && CRenderer::numExtraNonCompChannels > 0) {
+        if (!cRay->nonCompLatched && numExtraNonCompChannels > 0) {
             CBufferedNonCompSample entry;
             movvv(entry.opacity, sOpacity);
             entry.extra = scratch;
@@ -392,11 +394,12 @@ void CPrimaryBundle::post() {
 // Description			:	Ctor
 // Return Value			:	-
 // Comments				:
-CRaytracer::CRaytracer(int thread, const openrender::ICamera &cam) : CHider(thread), primaryBundle(hiderFrameValue().shootStep, hiderFrameValue().numSamples, CRenderer::numExtraChannels, CRenderer::sampleOrder, hiderFrameValue().numExtraSamples, CRenderer::sampleDefaults), camera(cam) {
-    CRenderer::raytracingFlags |= ATTRIBUTES_FLAGS_PRIMARY_VISIBLE;
+CRaytracer::CRaytracer(int thread, const openrender::ICamera &cam) : CHider(thread), primaryBundle(hiderFrameValue().shootStep, hiderFrameValue().numSamples, hiderFilm().layout->numExtraChannels, hiderFilm().layout->sampleOrder, hiderFrameValue().numExtraSamples, hiderFilm().layout->sampleDefaults), camera(cam) {
+    hiderHost().requirePrimaryVisibleRays();
 
-    const int xoffset = (int)ceil((CRenderer::pixelFilterWidth - 1) * 0.5f);
-    const int yoffset = (int)ceil((CRenderer::pixelFilterHeight - 1) * 0.5f);
+    const OrFilmFilter &filter = *hiderFilm().filter; // the frame's pixel filter, bound once
+    const int xoffset = (int)ceil((filter.width - 1) * 0.5f);
+    const int yoffset = (int)ceil((filter.height - 1) * 0.5f);
     const int xpixels = hiderFrameValue().bucketWidth + 2 * xoffset;
     const int ypixels = hiderFrameValue().bucketHeight + 2 * yoffset;
 
@@ -444,7 +447,7 @@ CRaytracer::~CRaytracer() {
 void CRaytracer::renderingLoop() {
     int left;
     int top;
-    CRenderer::CJob job;
+    SHiderWorkUnit job;
 
     memBegin(context.threadMemory);
 
@@ -452,15 +455,15 @@ void CRaytracer::renderingLoop() {
     while (TRUE) {
 
         // Get the job from the renderer
-        CRenderer::dispatchJob(context.thread, job);
+        job = hiderHost().nextWork(context.thread);
 
         // Process the job
-        if (job.type == CRenderer::CJob::TERMINATE) {
+        if (job.kind == SHiderWorkUnit::End) {
 
             // End the context
             break;
         }
-        else if (job.type == CRenderer::CJob::BUCKET) {
+        else if (job.kind == SHiderWorkUnit::Bucket) {
             const int x = job.xBucket;
             const int y = job.yBucket;
 
@@ -493,12 +496,8 @@ void CRaytracer::renderingLoop() {
             sample(left, top, width, height);
 
             // Flush the data to the out devices
-            CRenderer::commit(left, top, width, height, fbPixels);
-
-            // Send bucket data if we're a netrender
-            if (CRenderer::netClient != INVALID_SOCKET) {
-                CRenderer::sendBucketDataChannels(context.currentXBucket, context.currentYBucket);
-            }
+            // (and, for a netrender, the bucket's data channels: the host does both, in this order)
+            hiderHost().commitBucket({left, top, width, height, fbPixels, context.currentXBucket, context.currentYBucket});
 
             context.currentXBucket++;
             if (context.currentXBucket == hiderFrameValue().xBuckets) {
@@ -727,8 +726,9 @@ void CRaytracer::probeDepth(CPrimaryRay *rays, int numShading) {
 void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, int top, int xpixels, int ypixels) {
     const openrender::FrameParams &fp = openrender::frameParams();
 
-    const int pw = (int)ceil((CRenderer::pixelFilterWidth - 1) * 0.5f);
-    const int ph = (int)ceil((CRenderer::pixelFilterHeight - 1) * 0.5f);
+    const OrFilmFilter &filter = *hiderFilm().filter; // the frame's pixel filter, bound once (no call in the loops below)
+    const int pw = (int)ceil((filter.width - 1) * 0.5f);
+    const int ph = (int)ceil((filter.height - 1) * 0.5f);
     const int filterWidth = fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
     const int filterHeight = fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
 
@@ -760,7 +760,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
             pb = bottomBound;
         }
 
-        if (CRenderer::pixelFilterMode == CRenderer::FILTER_MODE_PRECOMPUTED) {
+        if (filter.mode == COptions::FILTER_MODE_PRECOMPUTED) {
             const float halfFilterWidth = filterWidth * 0.5f;
             const float halfFilterHeight = filterHeight * 0.5f;
             for (pixelY = pt; pixelY <= pb; pixelY++) {
@@ -773,7 +773,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
                     // edge cell's weight is not a stand-in for it
                     if (px < 0 || px >= filterWidth || py < 0 || py >= filterHeight)
                         continue;
-                    const float contribution = CPixelFilterAccumulator::precomputedWeight(px, py, filterWidth);
+                    const float contribution = CPixelFilterAccumulator::precomputedWeight(filter.kernel, px, py, filterWidth);
                     const int pixelIdx = (pixelY - top) * xpixels + pixelX - left;
 
                     assert((top + ypixels) > pixelY);
@@ -796,7 +796,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
                     if (fabsf(cx) * fp.sampling.nx > halfFilterWidth || fabsf(cy) * fp.sampling.ny > halfFilterHeight)
                         continue;
 
-                    const float contribution = CRenderer::pixelFilter(cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
+                    const float contribution = filter.function(cx, cy, filter.width, filter.height);
                     const int pixelIdx = (pixelY - top) * xpixels + pixelX - left;
 
                     assert((top + ypixels) > pixelY);

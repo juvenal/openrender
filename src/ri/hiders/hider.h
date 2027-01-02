@@ -27,6 +27,7 @@
 #include "libshader/shading/rendererServices.h" // kRendererServicesVersion
 #include "libshader/shading/situation.h"        // BatchOrigin (Hiders -> Shading is allowed)
 #include "libshader/shading/tracer.h"           // ITracer
+#include "hiderHost.h"                                  // hiderHost() (spec 064): the work, the commit and the ray flags a hider asks the core for
 #include "transport/integratorAbi.h" // OrIntegratorTable (Transport; Hiders -> Transport is allowed, hiderAbi.h includes it already)
 #include "transport/renderDispatch.h"  // integratorCanRender (Transport)
 #include "shading.h"                              // CShadingContext (Shading; Hiders -> Shading is allowed)

@@ -41,7 +41,6 @@
 #include "object.h"
 #include "rasterFlags.h"
 #include "state/frameParams.h"
-#include "renderer.h"
 #include "ri_config.h"
 #include "shading.h"
 

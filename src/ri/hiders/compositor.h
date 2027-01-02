@@ -35,7 +35,7 @@
 //							caller (CFragment::color/opacity, or a raytrace
 //							CRay's equivalent); extraSamples points at that
 //							same sample's extra-channel storage, indexed by
-//							CRenderer::compChannelOrder / nonCompChannelOrder
+//							the film layout's compChannelOrder / nonCompChannelOrder
 //							offsets. No ownership transfer, no allocation.
 class CompositeSample {
     public:
@@ -55,7 +55,7 @@ class CompositeSample {
 //							it survives across postShade() calls at increasing
 //							continuation depth.
 // Comments				:	`extra` must be sized/offset-compatible with
-//							CRenderer::compChannelOrder (i.e. large enough to
+//							the film layout's compChannelOrder (i.e. large enough to
 //							hold the frame's numExtraSamples floats at the
 //							offsets that table describes) -- it is the same
 //							buffer the caller will also pass non-comp AOVs

@@ -14,57 +14,6 @@
 
 # --- DB-006: Geometry is coupled to Shading and to the hiders (0) ---
 
-# --- DB-011: Hiders read renderer-core state (CRenderer) (49) ---
-DB-011  include  src/ri/hiders/compositor.cpp  ->  src/ri/render/renderer.h
-DB-011  include  src/ri/hiders/occlusion.cpp  ->  src/ri/render/renderer.h
-DB-011  include  src/ri/hiders/photon.cpp  ->  src/ri/render/renderer.h
-DB-011  include  src/ri/hiders/pixelFilter.h  ->  src/ri/render/renderer.h
-DB-011  include  src/ri/hiders/raytracer.cpp  ->  src/ri/render/renderer.h
-DB-011  include  src/ri/hiders/reyes.h  ->  src/ri/render/renderer.h
-DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer14sampleDefaultsE   # CRenderer::sampleDefaults
-DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer16compChannelOrderE   # CRenderer::compChannelOrder
-DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer19nonCompChannelOrderE   # CRenderer::nonCompChannelOrder
-DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer20numExtraCompChannelsE   # CRenderer::numExtraCompChannels
-DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer23numExtraNonCompChannelsE   # CRenderer::numExtraNonCompChannels
-DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer11dispatchJobE   # CRenderer::dispatchJob
-DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer15raytracingFlagsE   # CRenderer::raytracingFlags
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer11dispatchJobE   # CRenderer::dispatchJob
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer11pixelFilterE   # CRenderer::pixelFilter
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer11sampleOrderE   # CRenderer::sampleOrder
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer14sampleDefaultsE   # CRenderer::sampleDefaults
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer15pixelFilterModeE   # CRenderer::pixelFilterMode
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer15raytracingFlagsE   # CRenderer::raytracingFlags
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer16compChannelOrderE   # CRenderer::compChannelOrder
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer16numExtraChannelsE   # CRenderer::numExtraChannels
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer16pixelFilterWidthE   # CRenderer::pixelFilterWidth
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer17pixelFilterHeightE   # CRenderer::pixelFilterHeight
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer17pixelFilterKernelE   # CRenderer::pixelFilterKernel
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer19nonCompChannelOrderE   # CRenderer::nonCompChannelOrder
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer20numExtraCompChannelsE   # CRenderer::numExtraCompChannels
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer22sendBucketDataChannelsEii   # CRenderer::sendBucketDataChannels(int, int)
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer23numExtraNonCompChannelsE   # CRenderer::numExtraNonCompChannels
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer6commitEiiiiPf   # CRenderer::commit(int, int, int, int, float*)
-DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer9netClientE   # CRenderer::netClient
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer11dispatchJobE   # CRenderer::dispatchJob
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer11sampleOrderE   # CRenderer::sampleOrder
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer16numExtraChannelsE   # CRenderer::numExtraChannels
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer22sendBucketDataChannelsEii   # CRenderer::sendBucketDataChannels(int, int)
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer6commitEiiiiPf   # CRenderer::commit(int, int, int, int, float*)
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer9netClientE   # CRenderer::netClient
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer11pixelFilterE   # CRenderer::pixelFilter
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer12tsmThresholdE   # CRenderer::tsmThreshold
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer14deepShadowFileE   # CRenderer::deepShadowFile
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer14sampleDefaultsE   # CRenderer::sampleDefaults
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer15deepShadowIndexE   # CRenderer::deepShadowIndex
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer15deepShadowMutexE   # CRenderer::deepShadowMutex
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer15pixelFilterModeE   # CRenderer::pixelFilterMode
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer16pixelFilterWidthE   # CRenderer::pixelFilterWidth
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer17pixelFilterHeightE   # CRenderer::pixelFilterHeight
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer17pixelFilterKernelE   # CRenderer::pixelFilterKernel
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer19nonCompChannelOrderE   # CRenderer::nonCompChannelOrder
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer23numExtraNonCompChannelsE   # CRenderer::numExtraNonCompChannels
-DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer17pixelFilterKernelE   # CRenderer::pixelFilterKernel
-
 # --- DB-017: Link-time *Dispatch / *DispatchStub substitution pairs (0) ---
 
 # --- DB-025: Domains call into the data viewer (a consumer) (0) ---

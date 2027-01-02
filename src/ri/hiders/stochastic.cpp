@@ -149,6 +149,7 @@ CStochastic::~CStochastic() {
 // Comments				:
 void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
     const openrender::FrameParams &fp = openrender::frameParams();
+    const OrFilmLayout &layout = *hiderFilm().layout; // the frame's film layout, bound once
     int i, j, pxi, pxj;
     float zoldStart;
     CFragment *cFragment;
@@ -274,7 +275,7 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
             cFragment->prev = &pixel->first;
             // The last sample's extra samples are genuine AOV data
             if (hiderFrameValue().numExtraSamples > 0) {
-                memcpy(cFragment->extraSamples, CRenderer::sampleDefaults, sizeof(float) * hiderFrameValue().numExtraSamples);
+                memcpy(cFragment->extraSamples, layout.sampleDefaults, sizeof(float) * hiderFrameValue().numExtraSamples);
             }
             initv(cFragment->accumulatedOpacity, 0);
 
@@ -553,6 +554,8 @@ void CStochastic::collectDeferred(std::vector<SResolveItem> &items) {
 // Comments				:
 void CStochastic::rasterEnd(float *fb2, int noObjects) {
     const openrender::FrameParams &fp = openrender::frameParams();
+    const OrFilmLayout &layout = *hiderFilm().layout; // the frame's film layout, bound once
+    const OrFilmFilter &filter = *hiderFilm().filter; // the frame's pixel filter, bound once
     int i;
     const int xres = width;
     const int yres = height;
@@ -574,7 +577,7 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
 
             // default-fill extra samples
             if (hiderFrameValue().numExtraSamples > 0) {
-                memcpy(tmp, CRenderer::sampleDefaults, hiderFrameValue().numExtraSamples * sizeof(float));
+                memcpy(tmp, layout.sampleDefaults, hiderFrameValue().numExtraSamples * sizeof(float));
 
                 tmp += hiderFrameValue().numExtraSamples;
             }
@@ -597,7 +600,7 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
     }
 
     // Collapse the samples (transparency composite)
-    const int numExtraNonCompChannels = CRenderer::numExtraNonCompChannels;
+    const int numExtraNonCompChannels = layout.numExtraNonCompChannels;
 
     // pull local for speed
     vector zvisibilityThreshold;
@@ -657,8 +660,8 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
 #define NonCompositeSampleLoop()                                         \
     const float *sampleExtra = cSample->extraSamples;                    \
     for (int es = 0; es < numExtraNonCompChannels; es++) {               \
-        const int sampleOffset = CRenderer::nonCompChannelOrder[es * 4]; \
-        const int numSamples = CRenderer::nonCompChannelOrder[es * 4 + 1];
+        const int sampleOffset = layout.nonCompChannelOrder[es * 4]; \
+        const int numSamples = layout.nonCompChannelOrder[es * 4 + 1];
 
 #define copyNonCompSamples(src)                \
     float *ESD = ES + sampleOffset;            \
@@ -697,9 +700,9 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
                 if (cSample == NULL) {
                     // No samples that satisfy zthreshold, use defaults
                     for (int es = 0; es < numExtraNonCompChannels; es++) {
-                        const int sampleOffset = CRenderer::nonCompChannelOrder[es * 4];
-                        const int numSamples = CRenderer::nonCompChannelOrder[es * 4 + 1];
-                        copyNonCompSamples(CRenderer::sampleDefaults + sampleOffset);
+                        const int sampleOffset = layout.nonCompChannelOrder[es * 4];
+                        const int numSamples = layout.nonCompChannelOrder[es * 4 + 1];
+                        copyNonCompSamples(layout.sampleDefaults + sampleOffset);
                     }
                     Z[0] = C_INFINITY;
                 }
@@ -930,13 +933,13 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
     }
 
     // Filter the samples
-    if (CRenderer::pixelFilterMode == CRenderer::FILTER_MODE_PRECOMPUTED) {
+    if (filter.mode == COptions::FILTER_MODE_PRECOMPUTED) {
         for (int y = 0; y < yres; y++) {
             for (sy = 0; sy < filterHeight; sy++) {
                 for (sx = 0; sx < filterWidth; sx++) {
                     float *pixelLine = &fb2[y * xres * hiderFrameValue().numSamples];
                     const float *sampleLine = &fbs[((y * fp.sampling.ny + sy) * totalWidth + sx) * pixelSize];
-                    const float filterResponse = CRenderer::pixelFilterKernel[sy * filterWidth + sx];
+                    const float filterResponse = filter.kernel[sy * filterWidth + sx];
 
                     for (i = 0; i < xres; i++) {
                         CPixelFilterAccumulator::splat(&pixelLine[0], &sampleLine[2], 1, filterResponse);
@@ -969,8 +972,8 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
                     // Position of this sample relative to the pixel center, in pixel units
                     const float cy = (sy - halfFilterHeight + 0.5f) / (float)fp.sampling.ny;
                     const float cx = (sx - halfFilterWidth + 0.5f) / (float)fp.sampling.nx;
-                    const float filterResponse = CRenderer::pixelFilter(
-                        cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
+                    const float filterResponse = filter.function(
+                        cx, cy, filter.width, filter.height);
 
                     float *pLine = pixelLine;
                     const float *sLine = sampleLine;
@@ -1008,17 +1011,22 @@ class CTSMData {
         float rSlopeMax;
         float gSlopeMax;
         float bSlopeMax;
-        FILE *deepShadowFile;
+        std::vector<float> *tile; // the tile's floats, in the order they go to the file (spec 064, Phase 5)
         float tsmThreshold;
 };
+
+// Appends the sample in data.origin to the tile
+inline void appendSample(CTSMData &data) {
+    data.tile->insert(data.tile->end(), data.origin, data.origin + 4);
+}
 
 ///////////////////////////////////////////////////////////////////////
 // Function				:	outSample
 // Description			:	This function is used to output a depth sample
 // Return Value			:	-
 // Comments				:
-inline void startSample(FILE *outFile, float threshold, CTSMData &data) {
-    data.deepShadowFile = outFile;
+inline void startSample(std::vector<float> *tile, float threshold, CTSMData &data) {
+    data.tile = tile;
     data.tsmThreshold = threshold;
 
     data.rSlopeMax = C_INFINITY;
@@ -1033,10 +1041,7 @@ inline void startSample(FILE *outFile, float threshold, CTSMData &data) {
     data.origin[1] = 1;
     data.origin[2] = 1;
     data.origin[3] = 1;
-    if (!writeFloat32Array(data.deepShadowFile, data.origin, 4)) {
-        error(CODE_SYSTEM, "Failed to write deep shadow initial sample\n");
-        return;
-    }
+    appendSample(data);
     data.lastZ = -C_INFINITY;
 }
 
@@ -1053,10 +1058,7 @@ inline void outSample(float cZ, const float *opacity, CTSMData &data) {
         data.origin[2] = opacity[1];
         data.origin[3] = opacity[2];
 
-        if (!writeFloat32Array(data.deepShadowFile, data.origin, 4)) {
-            error(CODE_SYSTEM, "Failed to write deep shadow closest sample\n");
-            return;
-        }
+        appendSample(data);
     }
     else if (cZ == data.origin[0]) { // Do we have a step ?
         const float dr = absf(data.origin[1] - opacity[0]);
@@ -1070,10 +1072,7 @@ inline void outSample(float cZ, const float *opacity, CTSMData &data) {
             data.origin[1] = opacity[0];
             data.origin[2] = opacity[1];
             data.origin[3] = opacity[2];
-            if (!writeFloat32Array(data.deepShadowFile, data.origin, 4)) {
-                error(CODE_SYSTEM, "Failed to write deep shadow step sample\n");
-                return;
-            }
+            appendSample(data);
         }
     }
     else {
@@ -1121,10 +1120,7 @@ inline void outSample(float cZ, const float *opacity, CTSMData &data) {
             data.origin[2] += (data.gSlopeMin + data.gSlopeMax) * (data.lastZ - data.origin[0]) * 0.5f;
             data.origin[3] += (data.bSlopeMin + data.bSlopeMax) * (data.lastZ - data.origin[0]) * 0.5f;
             data.origin[0] = data.lastZ;
-            if (!writeFloat32Array(data.deepShadowFile, data.origin, 4)) {
-                error(CODE_SYSTEM, "Failed to write deep shadow slope sample\n");
-                return;
-            }
+            appendSample(data);
 
             data.rSlopeMax = C_INFINITY;
             data.gSlopeMax = C_INFINITY;
@@ -1146,10 +1142,7 @@ inline void outSample(float cZ, const float *opacity, CTSMData &data) {
                     data.origin[1] = opacity[0];
                     data.origin[2] = opacity[1];
                     data.origin[3] = opacity[2];
-                    if (!writeFloat32Array(data.deepShadowFile, data.origin, 4)) {
-                        error(CODE_SYSTEM, "Failed to write deep shadow nested step sample\n");
-                        return;
-                    }
+                    appendSample(data);
                 }
             }
             else {
@@ -1178,26 +1171,17 @@ inline void finishSample(float cZ, const float *opacity, CTSMData &data) {
         data.origin[2] += (data.gSlopeMin + data.gSlopeMax) * (data.lastZ - data.origin[0]) * 0.5f;
         data.origin[3] += (data.bSlopeMin + data.bSlopeMax) * (data.lastZ - data.origin[0]) * 0.5f;
         data.origin[0] = data.lastZ;
-        if (!writeFloat32Array(data.deepShadowFile, data.origin, 4)) {
-            error(CODE_SYSTEM, "Failed to write deep shadow finish slope sample\n");
-            return;
-        }
+        appendSample(data);
     }
 
     data.origin[0] = cZ;
     data.origin[1] = opacity[0];
     data.origin[2] = opacity[1];
     data.origin[3] = opacity[2];
-    if (!writeFloat32Array(data.deepShadowFile, data.origin, 4)) {
-        error(CODE_SYSTEM, "Failed to write deep shadow finish sample\n");
-        return;
-    }
+    appendSample(data);
 
     data.origin[0] = C_INFINITY;
-    if (!writeFloat32Array(data.deepShadowFile, data.origin, 4)) {
-        error(CODE_SYSTEM, "Failed to write deep shadow finish infinity sample\n");
-        return;
-    }
+    appendSample(data);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1206,7 +1190,7 @@ inline void finishSample(float cZ, const float *opacity, CTSMData &data) {
 // Description			:	Filter / output the pixel
 // Return Value			:	-
 // Comments				:
-void CStochastic::filterSamples(int numSamples, CFragment **samples, float *weights) {
+void CStochastic::filterSamples(int numSamples, CFragment **samples, float *weights, std::vector<float> &tile, float threshold) {
     int minSample = 0;
     int i;
     vector opacity;
@@ -1214,7 +1198,7 @@ void CStochastic::filterSamples(int numSamples, CFragment **samples, float *weig
 
     initv(opacity, 1, 1, 1); // The current opacity
 
-    startSample(CRenderer::deepShadowFile, CRenderer::tsmThreshold, data); // The beginning of a pixel
+    startSample(&tile, threshold, data); // The beginning of a pixel
 
     // Find the closest sample
     for (i = 1; i < numSamples; i++) {
@@ -1300,6 +1284,7 @@ void CStochastic::filterSamples(int numSamples, CFragment **samples, float *weig
 // Comments				:
 void CStochastic::deepShadowCompute() {
     const openrender::FrameParams &fp = openrender::frameParams();
+    const OrFilmFilter &filter = *hiderFilm().filter; // the frame's pixel filter, bound once
     int i;
     const int xres = width;
     const int yres = height;
@@ -1307,18 +1292,27 @@ void CStochastic::deepShadowCompute() {
     const int filterHeight = fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
     const float invPixelXsamples = 1 / (float)fp.sampling.nx;
     const float invPixelYsamples = 1 / (float)fp.sampling.ny;
-    int prevFilePos;
     int numSamples;
     int x, y;
     CFragment **samples;
     CFragment **fSamples;
     float *fWeights;
 
-    osLock(CRenderer::deepShadowMutex);
+    // The film's deep output: the tile is computed into this hider's buffer, between the film's begin (the file's lock and the tile's place in it) and its
+    // end (the write, the index entry and the lock's release). The threshold is read once for the tile
+    const OrFilmDeepOutput *deep = hiderFilm().deepOutput;
+    if (deep == NULL)
+        return;
+    const float threshold = deep->threshold;
+    std::vector<float> &tile = deepTile;
+
+    tile.clear();
+
+    const int64_t position = deep->beginTile(deep->context);
+    if (position < 0)
+        return;
 
     memBegin(context.threadMemory);
-
-    prevFilePos = ftell(CRenderer::deepShadowFile);
 
     // Allocate the memory for misc junk
     samples = (CFragment **)ralloc(totalHeight * totalWidth * sizeof(CFragment *), context.threadMemory);
@@ -1356,7 +1350,7 @@ void CStochastic::deepShadowCompute() {
                         const float cx = (sx + pixels->jx - filterWidth * 0.5f * invPixelXsamples);
                         const float cy = (sy + pixels->jy - filterHeight * 0.5f * invPixelYsamples);
                         fSamples[i] = samples[ysample * sampleWidth + xsample];
-                        fWeights[i << 2] = CRenderer::pixelFilter(cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
+                        fWeights[i << 2] = filter.function(cx, cy, filter.width, filter.height);
                         filterSum += fWeights[i << 2];
                     }
                 }
@@ -1372,7 +1366,7 @@ void CStochastic::deepShadowCompute() {
                 }
 
                 // Filter/write the pixels
-                filterSamples(numSamples, fSamples, fWeights);
+                filterSamples(numSamples, fSamples, fWeights, tile, threshold);
             }
             else {
                 // Output a dummy pixel (portable I/O - Phase 2)
@@ -1382,37 +1376,22 @@ void CStochastic::deepShadowCompute() {
                 dummy[1] = 1;
                 dummy[2] = 1;
                 dummy[3] = 1;
-                if (!writeFloat32Array(CRenderer::deepShadowFile, dummy, 4)) {
-                    error(CODE_SYSTEM, "Failed to write deep shadow dummy pixel start\n");
-                    // NOTE: Cannot call memEnd here due to macro brace scoping
-                    osUnlock(CRenderer::deepShadowMutex);
-                    return;
-                }
+                tile.insert(tile.end(), dummy, dummy + 4);
 
                 dummy[0] = C_INFINITY;
                 dummy[1] = 1;
                 dummy[2] = 1;
                 dummy[3] = 1;
-                if (!writeFloat32Array(CRenderer::deepShadowFile, dummy, 4)) {
-                    error(CODE_SYSTEM, "Failed to write deep shadow dummy pixel end\n");
-                    // NOTE: Cannot call memEnd here due to macro brace scoping
-                    osUnlock(CRenderer::deepShadowMutex);
-                    return;
-                }
+                tile.insert(tile.end(), dummy, dummy + 4);
             }
         }
     }
 
-    // Record the index in the file
-    //	we now save sizes too in order to support arbitrary bucket orders
-    //	indices are now bucket starts
-    const int tileIndex = context.currentYBucket * hiderFrameValue().xBuckets + context.currentXBucket;
-    CRenderer::deepShadowIndex[tileIndex] = prevFilePos;
-    CRenderer::deepShadowIndex[tileIndex + hiderFrameValue().xBuckets * hiderFrameValue().yBuckets] = ftell(CRenderer::deepShadowFile) - prevFilePos;
-
     memEnd(context.threadMemory);
 
-    osUnlock(CRenderer::deepShadowMutex);
+    // Write the tile and record it in the index (the film does both, and releases the file's lock)
+    const int tileIndex = context.currentYBucket * hiderFrameValue().xBuckets + context.currentXBucket;
+    deep->endTile(deep->context, position, tileIndex, tile.data(), (int64_t)tile.size());
 }
 
 ///////////////////////////////////////////////////////////////////////

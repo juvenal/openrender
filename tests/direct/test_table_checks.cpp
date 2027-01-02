@@ -86,9 +86,9 @@ namespace {
         sink.clear();
         const OrIntegratorTable short2 = makeTable("short", kEndsAtFinish - 8, OR_ABI_VERSION(2, 0, 0), nullptr);
         DR_CHECK(!local.add(&short2, "test short"));
-        // a newer MINOR loads with exactly one warning
+        // a newer MINOR loads with exactly one warning (one MINOR above the host's, at every step: OR_ABI_VERSION(0, 1, 0) adds 1 << 8, MINOR is 8 bits)
         sink.clear();
-        const OrIntegratorTable newer = makeTable("newer", sizeof(OrIntegratorTable), OR_ABI_VERSION(2, 2, 0), renderWritesNothingOk);
+        const OrIntegratorTable newer = makeTable("newer", sizeof(OrIntegratorTable), OR_INTEGRATOR_ABI_VERSION + OR_ABI_VERSION(0, 1, 0), renderWritesNothingOk);
         DR_CHECK(local.add(&newer, "test newer"));
         DR_CHECK_INT(sink.countOfSeverity(DIAGNOSTIC_WARNING), 1);
     }

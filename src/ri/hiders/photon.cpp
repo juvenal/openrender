@@ -34,11 +34,11 @@
 #include "photon.h"
 #include "hiderAbi.hpp"
 #include "hiderFrameValue.h"
+#include "hiderHost.h"
 #include "hiderRegistry.h"
 #include "photonMapAccess.h"
 #include "libshader/shading/areaLightControls.h"
 #include "common/random.h"
-#include "renderer.h"
 #include "ri_config.h"
 #include "common/stats.h"
 
@@ -76,7 +76,7 @@ static const unsigned kPhotonTraceSite = 0xFF12; // Its bounces
 CPhotonHider::CPhotonHider(int thread, CAttributes *a) : CHider(thread) {
     context.setIlluminationHook(this);
 
-    CRenderer::raytracingFlags |= ATTRIBUTES_FLAGS_PRIMARY_VISIBLE;
+    hiderHost().requirePrimaryVisibleRays();
     bias = a->bias;
     phony = new CPhonySurface(a, hiderFrameValue().world);
     phony->attach();
@@ -122,18 +122,18 @@ CPhotonHider::~CPhotonHider() {
 // Return Value			:	-
 // Comments				:
 void CPhotonHider::renderingLoop() {
-    CRenderer::CJob job;
+    SHiderWorkUnit job;
 
     // This is da loop
     while (TRUE) {
 
         // Get the job from the renderer
-        CRenderer::dispatchJob(context.thread, job);
+        job = hiderHost().nextWork(context.thread);
 
-        if (job.type == CRenderer::CJob::TERMINATE) {
+        if (job.kind == SHiderWorkUnit::End) {
             break;
         }
-        else if (job.type == CRenderer::CJob::PHOTON_BUNDLE) {
+        else if (job.kind == SHiderWorkUnit::PhotonBundle) {
 
             // Compute the world bounding sphere
             vector tmp;

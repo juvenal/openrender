@@ -95,8 +95,9 @@ class CStochastic : public CReyes, public COcclusionCuller {
                 COcclusionNode *node;     // The occlusion sample
         };
 
-        void filterSamples(int, CFragment **, float *);
+        void filterSamples(int, CFragment **, float *, std::vector<float> &, float); // the pixel, its tile buffer and the tile's threshold
         void deepShadowCompute();
+        std::vector<float> deepTile; // this hider's deep shadow tile: cleared per tile, its capacity kept
 
         // Spec 042 (D20): light the bucket's deferred fragments before they are composited (the reference pool and the sample keys are CReyes's)
         void collectDeferred(std::vector<struct SResolveItem> &items);

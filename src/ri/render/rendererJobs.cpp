@@ -31,7 +31,7 @@
 #include "common/cancel.h"
 #include "common/stats.h"
 
-void (*CRenderer::dispatchJob)(int thread, CJob &job) = NULL;
+void (*CRenderer::dispatchJob)(int thread, SHiderWorkUnit &job) = NULL;
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CRenderer
@@ -39,7 +39,7 @@ void (*CRenderer::dispatchJob)(int thread, CJob &job) = NULL;
 // Description			:	Dispatch individual buckets
 // Return Value			:	-
 // Comments				:	-
-void CRenderer::dispatchReyes(int thread, CJob &job) {
+void CRenderer::dispatchReyes(int thread, SHiderWorkUnit &job) {
 
     // If we have a client, ask for a bucket
     if (netClient != INVALID_SOCKET) {
@@ -51,7 +51,7 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
 
         // Process the render order
         if (netBuffer[0].integer == NET_RENDER_BUCKET) {
-            job.type = CJob::BUCKET;
+            job.kind = SHiderWorkUnit::Bucket;
             job.xBucket = netBuffer[1].integer;
             job.yBucket = netBuffer[2].integer;
         }
@@ -63,11 +63,11 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
             // send end of frame channel data
             sendFrameDataChannels();
 
-            job.type = CJob::TERMINATE;
+            job.kind = SHiderWorkUnit::End;
         }
         else {
             error(CODE_BUG, "Unrecognized network request\n");
-            job.type = CJob::TERMINATE;
+            job.kind = SHiderWorkUnit::End;
         }
 
         osUnlock(networkMutex);
@@ -89,7 +89,7 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
 
     // If we're done, tell the hider to terminate
     if (hiderFlags & (HIDER_DONE | HIDER_BREAK)) {
-        job.type = CJob::TERMINATE;
+        job.kind = SHiderWorkUnit::End;
     }
     else {
         int x, y;
@@ -132,12 +132,12 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
         // Did we find the bucket ?
         if (y < yBuckets) {
             bucketJobsGiven++;
-            job.type = CJob::BUCKET;
+            job.kind = SHiderWorkUnit::Bucket;
             job.xBucket = x;
             job.yBucket = y;
         }
         else {
-            job.type = CJob::TERMINATE;
+            job.kind = SHiderWorkUnit::End;
             numActiveThreads--;
         }
 
@@ -157,7 +157,7 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
 // Description			:	This function is used by the hiders to request a job
 // Return Value			:	-
 // Comments				:	-
-void CRenderer::dispatchPhoton(int, CJob &job) {
+void CRenderer::dispatchPhoton(int, SHiderWorkUnit &job) {
 
     // Lock
     osLock(jobMutex);
@@ -167,12 +167,12 @@ void CRenderer::dispatchPhoton(int, CJob &job) {
         if (currentPhoton < numEmitPhotons)
             frameCutByCancel = true; // photons are left: the frame is cut (M1)
         hiderFlags |= HIDER_BREAK;
-        job.type = CJob::TERMINATE;
+        job.kind = SHiderWorkUnit::End;
     }
     else if (currentPhoton < numEmitPhotons) {
 
         // There are still photons to trace
-        job.type = CJob::PHOTON_BUNDLE;
+        job.kind = SHiderWorkUnit::PhotonBundle;
         int photonsRemaining = numEmitPhotons - currentPhoton;
         int numPhotons;
         if (1000 < photonsRemaining) {
@@ -196,7 +196,7 @@ void CRenderer::dispatchPhoton(int, CJob &job) {
     else {
 
         // We're finished, terminate
-        job.type = CJob::TERMINATE;
+        job.kind = SHiderWorkUnit::End;
     }
 
     // Unlock

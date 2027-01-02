@@ -357,7 +357,8 @@ void CCellShader::renderDirectHits(CHider &hider, CSurface *object, SurfaceCells
                                     SStage &s = *static_cast<SStage *>(context);
                                     std::memcpy(s.colour + 3 * (size_t)at, radiance, 3 * (size_t)count * sizeof(float));
                                     std::memcpy(s.opacity + 3 * (size_t)at, opaque, 3 * (size_t)count * sizeof(float));
-                                }};
+                                },
+                                hiderFilm().layout, hiderFilm().filter, nullptr}; // the frame's layout and filter; the deep output is the hiders' film only (spec 064, Q6)
 
         OrRenderWork work = {};
         work.structSize = sizeof(OrRenderWork);

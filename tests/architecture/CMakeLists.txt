@@ -292,6 +292,35 @@ add_test(NAME HiderFrame_MovedNames_Fixture
         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_hider_frame_moved_fixture.cmake)
 set_tests_properties(HiderFrame_MovedNames HiderFrame_MovedNames_Fixture PROPERTIES TIMEOUT 120 LABELS "architecture")
 
+# Spec 064 (hider host interface): the hiders reach the renderer core through the hider host (hiderHost()) and the film (hiderFilm()), never through
+# CRenderer:: for one of the 23 moved members (comments included) and with no renderer.h include; and only the host's own three files name its two
+# slots. Each scan has a fixture of seeded violations (one per name and per include form; a write of each slot and a second seam definition) and lines
+# that must not be reported, and its driver passes only if the scan fails on exactly those. HiderHost_NoCoreSymbols (label hider_host) reads the
+# hider objects' undefined symbols.
+add_test(NAME HiderHost_MovedNames
+    COMMAND ${CMAKE_COMMAND}
+        -DHIDERS_DIR=${CMAKE_SOURCE_DIR}/src/ri/hiders
+        -DNAMES_FILE=${CMAKE_CURRENT_SOURCE_DIR}/hider_host_moved_names.txt
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_hider_host_moved_names.cmake)
+add_test(NAME HiderHost_MovedNames_Fixture
+    COMMAND ${CMAKE_COMMAND}
+        -DSCAN=${CMAKE_CURRENT_SOURCE_DIR}/check_hider_host_moved_names.cmake
+        -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/hider_host_moved
+        -DNAMES_FILE=${CMAKE_CURRENT_SOURCE_DIR}/hider_host_moved_names.txt
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/run_hider_host_moved_fixture.cmake)
+add_test(NAME HiderHost_SlotWriters
+    COMMAND ${CMAKE_COMMAND}
+        -DSRC_DIR=${CMAKE_SOURCE_DIR}/src
+        -DTESTS_DIR=${CMAKE_SOURCE_DIR}/tests
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_hider_host_slot_writers.cmake)
+add_test(NAME HiderHost_SlotWriters_Fixture
+    COMMAND ${CMAKE_COMMAND}
+        -DSCAN=${CMAKE_CURRENT_SOURCE_DIR}/check_hider_host_slot_writers.cmake
+        -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/hider_host_slots
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/run_hider_host_slot_writers_fixture.cmake)
+set_tests_properties(HiderHost_MovedNames HiderHost_MovedNames_Fixture HiderHost_SlotWriters HiderHost_SlotWriters_Fixture
+    PROPERTIES TIMEOUT 120 LABELS "architecture")
+
 # --- Spec 030 (hider and integrator registry): two mechanical checks ----------------------------------------
 #
 # Each is a `cmake -P` script over the tracked sources. They are red on the starting tree by design (the references

@@ -19,7 +19,7 @@ and the sweep equal the starting tree's, `validation.md`).
 
 ## 2. Versions
 
-The integrator ABI version 2.1.0 (`src/ri/transport/integratorAbi.h`) is a MINOR step of 2.0.0 and breaking nothing a 2.0.0 table does: a table whose `structSize` ends at `finish` registers and is never rendered.
+The integrator ABI version 2.2.0 (`src/ri/transport/integratorAbi.h`) is a MINOR step of 2.1.0 (spec 064 appends the film's layout, filter and deep output), which was a MINOR step of 2.0.0 and broke nothing a 2.0.0 table does: a table whose `structSize` ends at `finish` registers and is never rendered.
 The light ABI version 1.1.0 (`src/libshader/lights/lightAbi.h`) adds the optional `evalDirect` slot. The renderer services version 2.10.2 (`src/libshader/shading/rendererServices.h`; 2.10.0 added `IAreaLightSampler::intersectEmitters`
 with a default body, no implementer or double changes to compile, and 2.10.1 and 2.10.2 are the PATCH steps of GitHub #504 and #505, which change no member). The capability vocabulary of `src/ri/transport/capability.h` stays at 1.0.0 and gains the three names of section 5.
 
@@ -28,6 +28,7 @@ with a default body, no implementer or double changes to compile, and 2.10.1 and
 | 1 | None: no integrator existed; the Surface shader integrated itself. |
 | 2.0.0 | Spec 030: the table, the settings, host and frame structs, the capability vocabulary and the reserved names. |
 | 2.1.0 | Spec 042. Additive: the `render` slot after `finish` (read when `structSize` covers it), `OrRenderWork`, `OrTransportFilm`, the members of `OrTransportHost` (the transport services) and of `OrIntegratorFrame` (the frame view and the film layout); the capability names `light-sampling`, `ray-occlusion` and `surface-closures` defined at 1.0.0. `classic` takes the 2.1.0 size with `render = NULL`. |
+| 2.2.0 | Spec 064. Additive: `OrFilmLayout`, `OrFilmFilter` and `OrFilmDeepOutput` after `writeSamples` in `OrTransportFilm` (read when `structSize` covers them); a 2.1.0 integrator and a 2.1.0 film are unchanged. |
 
 | Other interface | Version | Spec 042 row |
 |---|---|---|

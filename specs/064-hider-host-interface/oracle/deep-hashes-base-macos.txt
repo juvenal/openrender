@@ -1,0 +1,7 @@
+# B-10 / T015 (macOS): sha256 of the deep-shadow (.tsm) bytes on the starting tree, from the case-t1 record (`-t:1`, `--twice`: the two renders agree).
+# The -t:4 render of tsm-mixed.rib and tsm-deep.rib differs between two renders (GitHub #413): no -t:4 hash is recorded.
+# scene | file | sha256
+specs/064-hider-host-interface/tools/scenes/tsm-mixed.rib | tsm-mixed.tsm | a96a2c56b219eb377e324d14306628d86684e97d6c45736215fb5df78dc06cb5
+specs/064-hider-host-interface/tools/scenes/tsm-deep.rib | tsm-deep.tsm | 7c2a6ce7b9bf6021e75460d05f0127786491c7e20e3fc9ceb461617b613660a9
+specs/064-hider-host-interface/tools/scenes/netbucket-tsm.rib | netbucket-tsm.tsm | 075022a9ab803b36558857146fabfb459a373271ef9c43149887b22de656dbe2
+specs/064-hider-host-interface/tools/scenes/netbucket-tsm.rib (-P:2) | netbucket-tsm.tsm | 075022a9ab803b36558857146fabfb459a373271ef9c43149887b22de656dbe2

@@ -1,0 +1,34 @@
+# Spec 064 (hider host interface), R13: the 23 CRenderer members that the hiders reach through the hider host (IHiderHost, hiderHost()) and the
+# film (hiderFilm()), and no longer through CRenderer::. HiderHost_MovedNames fails on `CRenderer::<name>` for any of them in any file of
+# src/ri/hiders/, comments included, and on an include of renderer.h. One name per line, grouped by cluster (the clusters are also the poison sets of
+# tests/hider_host/hostDouble.cpp); `#` starts a comment.
+#
+# D, the film's layout (7)
+numExtraChannels
+numExtraCompChannels
+numExtraNonCompChannels
+sampleOrder
+compChannelOrder
+nonCompChannelOrder
+sampleDefaults
+# E, the film's pixel filter (6)
+pixelFilterWidth
+pixelFilterHeight
+pixelFilter
+pixelFilterKernel
+pixelFilterMode
+FILTER_MODE_PRECOMPUTED
+# F, the work and the commit (3)
+CJob
+dispatchJob
+commit
+# G, the send (2)
+netClient
+sendBucketDataChannels
+# H, the deep shadow output (4)
+deepShadowFile
+deepShadowMutex
+deepShadowIndex
+tsmThreshold
+# W, the ray flags (1)
+raytracingFlags

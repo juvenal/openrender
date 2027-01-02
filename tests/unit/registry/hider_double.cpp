@@ -58,19 +58,18 @@ namespace {
         public:
 
             void renderingLoop() override {
-                CRenderer::CJob job;
                 int taken = 0;
                 while (true) {
                     // A gated run fixes the interleaving that a free run reaches by chance: thread 1 asks for its first job only
                     // after thread 0 took three buckets (the thread stride), and thread 0 asks for its fourth only after that.
                     if (hiderDoubleCounts().gated == 1)
                         gateInterleaving(taken);
-                    CRenderer::dispatchJob(context.thread, job);
+                    const SHiderWorkUnit job = hiderHost().nextWork(context.thread);
                     if (context.thread == 1 && taken == 0)
                         hiderDoubleCounts().thread1Asked = 1;
-                    if (job.type == CRenderer::CJob::TERMINATE)
+                    if (job.kind == SHiderWorkUnit::End)
                         break;
-                    if (job.type == CRenderer::CJob::BUCKET) {
+                    if (job.kind == SHiderWorkUnit::Bucket) {
                         ++hiderDoubleCounts().buckets;
                         ++taken;
                         // the bucket bookkeeping of the real hiders: the cursor follows the job (they skip to it), then the next

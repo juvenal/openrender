@@ -1,0 +1,25 @@
+# the server's sends (fnv-1a of each rcSend after the byte swap), commits and bucket-channel calls on the starting tree for tools/scenes/netbucket-tsm.rib (spec 064, B-6)
+N len=8 fnv=ad7518d29a098d31
+N len=4 fnv=315499a086a2be3c
+N len=18 fnv=be3403be9a472945
+R raytracingFlags=3712 hider=reyes
+N len=4 fnv=31544ba086a239b2
+W thread=0 kind=BUCKET x=0 y=0
+C left=0 top=0 xpixels=16 ypixels=16 bucket=0,0 net=1
+N len=4 fnv=31544ba086a239b2
+N len=20 fnv=fb2569af54a8f6ce
+N len=5120 fnv=6f45d0ca8a20d73b
+S bucket=0,0 channels=1
+N len=8 fnv=3b4f2a54323ee780
+N len=8 fnv=90d4bfb9ca765204
+N len=4096 fnv=306ad47d4279ddd7
+N len=4096 fnv=c6425a38676d56cd
+N len=4096 fnv=9eadf0e7869f63db
+N len=4096 fnv=c56cb066be48d7f0
+N len=4096 fnv=74681cd55d713568
+N len=4096 fnv=a6103a06a9da5ada
+N len=3920 fnv=b8312d5648439c6f
+N len=8 fnv=615bd3d3aa2d26a9
+N len=4 fnv=315445a086a22f80
+N len=8 fnv=615bd2d3aa2d24f6
+W thread=0 kind=TERMINATE

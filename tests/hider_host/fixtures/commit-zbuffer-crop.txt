@@ -1,0 +1,9 @@
+# CRenderer::commit calls on the starting tree, orender -t:1, scene tools/scenes/crop-window-zbuffer.rib (spec 064, B-5)
+left=0 top=0 xpixels=16 ypixels=16 bucket=0,0
+left=16 top=0 xpixels=16 ypixels=16 bucket=1,0
+left=32 top=0 xpixels=16 ypixels=16 bucket=2,0
+left=48 top=0 xpixels=9 ypixels=16 bucket=3,0
+left=0 top=16 xpixels=16 ypixels=13 bucket=0,1
+left=16 top=16 xpixels=16 ypixels=13 bucket=1,1
+left=32 top=16 xpixels=16 ypixels=13 bucket=2,1
+left=48 top=16 xpixels=9 ypixels=13 bucket=3,1

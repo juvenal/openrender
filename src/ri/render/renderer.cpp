@@ -65,6 +65,7 @@
 #include "renderer.h"
 #include "rendererContext.h"
 #include "rendererFrame.h"
+#include "rendererHost.h"
 #include "rendererLightFrame.h"
 #include "rendererProcedures.h"
 #include "rendererTransport.h"
@@ -888,6 +889,9 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
     // The hiders' frame value (spec 063): the early members, final after beginDisplays() and installed before the first hider is built. A refused
     // and an aborted frame install it too, and endFrame() clears it on every path
     beginHiderFrame();
+
+    // The hider host (spec 064): the work, the commit and the ray flags the hiders ask the core for. Installed with the value, before the first hider is built
+    beginHiderHost();
     beginShadingTimeFacts(); // spec 054: the facts of the "static for shading" decision, from this frame's world block only
 
     // Start the contexts: one hider per render thread, built by the resolved hider's table. A refused frame (an unsupported
@@ -994,6 +998,9 @@ void CRenderer::endFrame() {
 
     // The hiders' frame value goes with the last hider (spec 063)
     endHiderFrame();
+
+    // The hider host goes with it (spec 064)
+    endHiderHost();
 
     assert(stats.numRasterGrids == 0);
     assert(stats.numRasterObjects == 0);

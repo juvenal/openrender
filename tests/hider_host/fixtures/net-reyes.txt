@@ -1,0 +1,11 @@
+server: NET_CREATE_CHANNEL name=netbucket-tsm.tsm typeword=0x55000000
+server: NET_READY (renderFrame)
+client: NET_RENDER_BUCKET 0 0
+server: commit left=0 top=0 xpixels=16 ypixels=16 words=1280
+server: pixels bytes=5120
+server: bucket channel update id=0
+server: tsm tile bytes=28496
+server: end of bucket channels
+client: NET_FINISH_FRAME
+server: end of frame channels
+client: NET_READY (endFrame)

@@ -64,6 +64,7 @@
 #include "common/sampling.h"
 #include "hiderRegistry.h"
 #include "ray.h"
+#include "renderer.h"
 #include "rendererContext.h"
 #include "libshader/closures/bxdfInstance.h"
 #include "libshader/closures/bxdfRegistry.h"

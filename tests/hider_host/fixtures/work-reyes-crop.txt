@@ -1,0 +1,10 @@
+# dispatchJob answers on the starting tree, orender -t:1, scene tools/scenes/crop-window-reyes.rib (spec 064, B-4)
+thread=0 kind=BUCKET x=0 y=0
+thread=0 kind=BUCKET x=1 y=0
+thread=0 kind=BUCKET x=2 y=0
+thread=0 kind=BUCKET x=3 y=0
+thread=0 kind=BUCKET x=0 y=1
+thread=0 kind=BUCKET x=1 y=1
+thread=0 kind=BUCKET x=2 y=1
+thread=0 kind=BUCKET x=3 y=1
+thread=0 kind=TERMINATE

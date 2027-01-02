@@ -29,6 +29,7 @@
 #include "transportServicesImpl.h"
 #include "options.h"
 #include "renderer.h"
+#include "rendererFilm.h"
 #include "transport/capabilityCheck.h"
 #include "transport/integratorRegistry.h"
 
@@ -196,14 +197,15 @@ void attachFrameTransport(CHider *const *contexts, int numThreads, openrender::s
 
     // The film layout (spec 042, Phase 5): the per-sample extra floats and the offsets of the display channels fed by Ci, in the core's own channel order (rendererDisplay.cpp,
     // set by beginDisplays() before the hiders are built). A hider that lights its samples at the bucket's end writes the lit radiance into these slots, as the raytrace hider's
-    // per-hit scratch does for a Ci channel.
+    // per-hit scratch does for a Ci channel. Since spec 064 the order is read from the frame's film description (rendererFilm.h), the one the hiders read, not from the statics.
+    const OrFilmLayout &layout = frameFilm().layout;
     f.numExtraSamples = CRenderer::numExtraSamples;
-    for (int es = 0; es < CRenderer::numExtraCompChannels && f.numCiChannels < OR_INTEGRATOR_MAX_CI_CHANNELS; ++es)
-        if (CRenderer::compChannelOrder[es * 4 + 3] == VARIABLE_CI && CRenderer::compChannelOrder[es * 4 + 1] == 3)
-            f.ciChannelOffset[f.numCiChannels++] = CRenderer::compChannelOrder[es * 4];
-    for (int es = 0; es < CRenderer::numExtraNonCompChannels && f.numCiChannels < OR_INTEGRATOR_MAX_CI_CHANNELS; ++es)
-        if (CRenderer::nonCompChannelOrder[es * 4 + 3] == VARIABLE_CI && CRenderer::nonCompChannelOrder[es * 4 + 1] == 3)
-            f.ciChannelOffset[f.numCiChannels++] = CRenderer::nonCompChannelOrder[es * 4];
+    for (int es = 0; es < layout.numExtraCompChannels && f.numCiChannels < OR_INTEGRATOR_MAX_CI_CHANNELS; ++es)
+        if (layout.compChannelOrder[es * 4 + 3] == VARIABLE_CI && layout.compChannelOrder[es * 4 + 1] == 3)
+            f.ciChannelOffset[f.numCiChannels++] = layout.compChannelOrder[es * 4];
+    for (int es = 0; es < layout.numExtraNonCompChannels && f.numCiChannels < OR_INTEGRATOR_MAX_CI_CHANNELS; ++es)
+        if (layout.nonCompChannelOrder[es * 4 + 3] == VARIABLE_CI && layout.nonCompChannelOrder[es * 4 + 1] == 3)
+            f.ciChannelOffset[f.numCiChannels++] = layout.nonCompChannelOrder[es * 4];
 
     // An integrator with a `render` slot takes the Bxdf batches nobody captured through the frame consumer (decided by the table's own shape, never by its name), and its hiders get
     // the door to it

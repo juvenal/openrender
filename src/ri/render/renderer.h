@@ -124,6 +124,8 @@ class CTexture3d;
 // Class				:	CRenderer
 // Description			:	This class holds data about the current frame being rendered
 // Comments				:	This class is invalid outside beginFrame / endFrame
+struct SHiderWorkUnit; // hiders/hiderHost.h (spec 064): the unit of work the dispatchers hand out
+
 class CRenderer {
     public:
         ////////////////////////////////////////////////////////////////////
@@ -214,30 +216,12 @@ class CRenderer {
         // Functions that deal with rendering (defined in rendererJobs.cpp)
         ////////////////////////////////////////////////////////////////////
 
-        ///////////////////////////////////////////////////////////////////////
-        // Class				:	CJob
-        // Description			:	This class keeps track of a job to perform
-        // Comments				:
-        class CJob {
-            public:
-                enum { BUCKET,                // Render a bucket
-                       NETWORK_BUCKET,        // Render a bucket from network
-                       PHOTON_BUNDLE,         // Trace a photon bundle
-                       NETWORK_PHOTON_BUNDLE, // Trace a photon bundle from network
-                       TERMINATE              // Terminate/cleanup the shading context
-                } type;
-
-                int xBucket, yBucket; // For a bucket job, the bucket to render
-                int numPhotons;       // For a photon job, the number of photons to emit
-                int firstPhoton;      // For a photon job, the index of its first photon in the frame's sequence
-        };
-
-        static void (*dispatchJob)(int thread, CJob &job); // This function is used by the hiders to ask for a job
+        static void (*dispatchJob)(int thread, SHiderWorkUnit &unit); // The dispatcher of the frame: the core's host (hiderHost().nextWork) calls it (spec 064)
 
         static void serverThread(void *w);                    // Clients run a separate thread for each server. This is the entry point for those client side threads
         static void processServerRequest(T32 req, int index); // This function is used to serve the client requests
-        static void dispatchReyes(int thread, CJob &job);     // This function dispatches single threaded buckets
-        static void dispatchPhoton(int thread, CJob &job);    // This function dispatches single threaded photon bundles
+        static void dispatchReyes(int thread, SHiderWorkUnit &unit);     // This function dispatches single threaded buckets
+        static void dispatchPhoton(int thread, SHiderWorkUnit &unit);    // This function dispatches single threaded photon bundles
 
         ////////////////////////////////////////////////////////////////////
         // Functions that deal with the clipping/projection (defined in rendererClipping.cpp)

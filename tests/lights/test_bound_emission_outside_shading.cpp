@@ -55,12 +55,11 @@ namespace {
             void renderingLoop() override {
                 if (context.thread == 0 && outsideCall())
                     outsideCall()(context);
-                CRenderer::CJob job;
                 while (true) {
-                    CRenderer::dispatchJob(context.thread, job);
-                    if (job.type == CRenderer::CJob::TERMINATE)
+                    const SHiderWorkUnit job = hiderHost().nextWork(context.thread);
+                    if (job.kind == SHiderWorkUnit::End)
                         break;
-                    if (job.type == CRenderer::CJob::BUCKET) {
+                    if (job.kind == SHiderWorkUnit::Bucket) {
                         context.currentXBucket++;
                         if (context.currentXBucket == CRenderer::xBuckets) {
                             context.currentXBucket = 0;

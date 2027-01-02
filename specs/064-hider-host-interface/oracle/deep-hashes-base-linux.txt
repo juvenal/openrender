@@ -1,0 +1,5 @@
+# B-10 / T023 (Linux validation host): sha256 of the deep-shadow (.tsm) bytes on the starting tree, case t1 (`-t:1`, two renders agree). No -t:4 hash (GitHub #413).
+# scene | file | sha256
+specs/064-hider-host-interface/tools/scenes/tsm-mixed.rib | tsm-mixed.tsm | 78c600be8cd6a9ec55200a9bd84b49fecf0d6ad3d6dcafde53021ca25bffea1b
+specs/064-hider-host-interface/tools/scenes/tsm-deep.rib | tsm-deep.tsm | 1dbd88f7276a997a5101f324e8cea5ad6f7ef96d3ab18d6fc12f2a09134c1cf5
+specs/064-hider-host-interface/tools/scenes/netbucket-tsm.rib | netbucket-tsm.tsm | 8fd89466e2682ba613fda4a71d03449cdfe51faa0cf48ecfb6553c2eed371341

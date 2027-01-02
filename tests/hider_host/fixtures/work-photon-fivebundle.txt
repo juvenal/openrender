@@ -1,0 +1,7 @@
+# dispatchJob answers on the starting tree, orender -t:1, scene tools/scenes/photon-bundles.rib (spec 064, B-4)
+thread=0 kind=PHOTON first=0 count=1000
+thread=0 kind=PHOTON first=1000 count=1000
+thread=0 kind=PHOTON first=2000 count=1000
+thread=0 kind=PHOTON first=3000 count=1000
+thread=0 kind=PHOTON first=4000 count=1000
+thread=0 kind=TERMINATE
