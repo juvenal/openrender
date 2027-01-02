@@ -16,7 +16,10 @@
  */
 #include "filmDouble.h"
 
+#include <mutex>
+
 #include "hiderHost.h"
+#include "transport/transportServices.h" // OrRenderWork
 #include "renderer.h"
 #include "transport/capability.h"
 #include "transport/integratorAbi.hpp"
@@ -26,6 +29,8 @@ namespace hftest {
     namespace {
 
         std::vector<SFrameSnapshot> gSnapshots;
+        std::vector<SRenderCall> gRenderCalls;
+        std::mutex gRenderMutex;
 
         template <typename T>
         std::vector<T> copyOf(const T *p, int n) {
@@ -57,6 +62,17 @@ namespace hftest {
                 s.nonCompOrder = copyOf(film.layout->nonCompChannelOrder, 4 * film.layout->numExtraNonCompChannels);
                 s.defaults = copyOf(film.layout->sampleDefaults, CRenderer::numExtraSamples);
             }
+
+            s.filmLayoutPtr = film.layout;
+            s.filmFilterPtr = film.filter;
+            if (film.deepOutput != nullptr) {
+                s.haveDeepOutput = true;
+                s.filmDeepStructSize = film.deepOutput->structSize;
+                s.deepThreshold = film.deepOutput->threshold;
+                s.deepHasFunctions = film.deepOutput->beginTile != nullptr && film.deepOutput->endTile != nullptr;
+            }
+            s.sDeepFile = CRenderer::deepShadowFile != nullptr;
+            s.sTsmThreshold = CRenderer::tsmThreshold;
 
             s.numExtraChannels = CRenderer::numExtraChannels;
             s.numExtraCompChannels = CRenderer::numExtraCompChannels;
@@ -102,6 +118,24 @@ namespace hftest {
 
         void finishDouble(OrIntegratorInstance *, const OrTransportHost *) {}
 
+        // The render slot of the second double: records the film it is given and lights nothing (the samples keep what the hider gave them)
+        OrStatus renderDouble(OrIntegratorInstance *, const OrTransportHost *, const OrRenderWork *work) {
+            SRenderCall c;
+            c.numSamples = work->n;
+            if (work->film != nullptr) {
+                c.haveFilm = true;
+                c.filmStructSize = work->film->structSize;
+                c.layout = work->film->layout;
+                c.filter = work->film->filter;
+                c.deepOutput = work->film->deepOutput;
+                c.layoutEqualsHiders = work->film->layout == hiderFilm().layout;
+                c.filterEqualsHiders = work->film->filter == hiderFilm().filter;
+            }
+            std::lock_guard<std::mutex> lock(gRenderMutex);
+            gRenderCalls.push_back(c);
+            return OR_STATUS_OK;
+        }
+
         const OrIntegratorTable *doubleTable() {
             static const OrIntegratorTable table = {{sizeof(OrIntegratorTable), OR_INTEGRATOR_ABI_VERSION},
                                                     FILM_DOUBLE_INTEGRATOR,
@@ -120,16 +154,40 @@ namespace hftest {
             return &table;
         }
 
+        const OrIntegratorTable *renderDoubleTable() {
+            static const OrIntegratorTable table = {{sizeof(OrIntegratorTable), OR_INTEGRATOR_ABI_VERSION},
+                                                    FILM_DOUBLE_RENDER_INTEGRATOR,
+                                                    nullptr,
+                                                    0,
+                                                    nullptr,
+                                                    0,
+                                                    nullptr,
+                                                    0,
+                                                    createDouble,
+                                                    destroyDouble,
+                                                    configureDouble,
+                                                    prepareDouble,
+                                                    finishDouble,
+                                                    renderDouble};
+            return &table;
+        }
+
     } // namespace
 
     std::vector<SFrameSnapshot> &snapshots() {
         return gSnapshots;
     }
 
+    std::vector<SRenderCall> &renderCalls() {
+        return gRenderCalls;
+    }
+
     void clearSnapshots() {
         gSnapshots.clear();
+        gRenderCalls.clear();
     }
 
 } // namespace hftest
 
 OR_REGISTER_INTEGRATOR(hftest::doubleTable)
+OR_REGISTER_INTEGRATOR(hftest::renderDoubleTable)

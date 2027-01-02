@@ -33,6 +33,7 @@ namespace hhtest {
         // A value no real flag word holds, and with the primary-visible bit (1 << 6) clear: a hider that ORs the bit in changes it
         const unsigned kPoisonFlags = 0xA5000000u;
         const long long kPoisonSocket = 987; // a number that is no open descriptor of the test
+        const float kPoisonThreshold = 7777.0f; // a deep shadow threshold no display gives (and one that would drop every step)
 
         int trapCalls = 0;
 
@@ -49,6 +50,7 @@ namespace hhtest {
     CPoison::~CPoison() {
         layoutEnd();
         filterEnd();
+        deepEnd();
         if (createOn_)
             createEnd();
         if (loopOn_)
@@ -106,6 +108,32 @@ namespace hhtest {
         CRenderer::pixelFilter = savedFilter_.function;
     }
 
+    void CPoison::deepBegin() {
+        if (deepOn_)
+            return;
+        deepOn_ = true;
+        savedDeep_ = {CRenderer::deepShadowFile, CRenderer::deepShadowIndex, CRenderer::tsmThreshold};
+        CRenderer::deepShadowFile = nullptr;
+        CRenderer::deepShadowIndex = nullptr;
+        CRenderer::tsmThreshold = kPoisonThreshold;
+    }
+
+    void CPoison::deepEnd() {
+        if (!deepOn_)
+            return;
+        deepOn_ = false;
+        // a read of the file or of the index goes through a null pointer and ends the process; a write of the three shows here
+        if (CRenderer::deepShadowFile != nullptr)
+            reached_.push_back("deepShadowFile (written)");
+        if (CRenderer::deepShadowIndex != nullptr)
+            reached_.push_back("deepShadowIndex (written)");
+        if (CRenderer::tsmThreshold != kPoisonThreshold)
+            reached_.push_back("tsmThreshold (written)");
+        CRenderer::deepShadowFile = savedDeep_.file;
+        CRenderer::deepShadowIndex = savedDeep_.index;
+        CRenderer::tsmThreshold = savedDeep_.threshold;
+    }
+
     void CPoison::createBegin() {
         createOn_ = true;
         if (clusters_ & kD)
@@ -137,6 +165,8 @@ namespace hhtest {
             layoutBegin();
         if (clusters_ & kE)
             filterBegin();
+        if (clusters_ & kH)
+            deepBegin();
         if (clusters_ & kF) {
             savedDispatch_ = CRenderer::dispatchJob;
             savedRendered_ = static_cast<int>(CRenderer::numRenderedBuckets);
@@ -155,6 +185,8 @@ namespace hhtest {
             layoutEnd();
         if (clusters_ & kE)
             filterEnd();
+        if (clusters_ & kH)
+            deepEnd();
         if (clusters_ & kF) {
             if (trapCalls != 0)
                 reached_.push_back("dispatchJob (called)");
@@ -234,6 +266,47 @@ namespace hhtest {
         ++flagRequests;
         if (started_)
             ++flagRequestsAfterFirstWork;
+    }
+
+    // ---- CDeepDouble ---------------------------------------------------------------------------------------------
+
+    const OrTransportFilm *CDeepDouble::build(const OrTransportFilm &core, bool forward, float threshold) {
+        events.clear();
+        tiles.clear();
+        bytes_ = 0;
+        forward_ = forward;
+        core_ = core.deepOutput;
+        table_ = {sizeof(OrFilmDeepOutput), this, forward && core_ != nullptr ? core_->threshold : threshold, beginTile, endTile};
+        film_ = core;
+        film_.deepOutput = &table_;
+        return &film_;
+    }
+
+    int64_t CDeepDouble::beginTile(void *context) {
+        CDeepDouble *self = static_cast<CDeepDouble *>(context);
+        self->events.push_back('b');
+        self->lastBegin_ = self->forward_ ? self->core_->beginTile(self->core_->context) : self->bytes_;
+        return self->lastBegin_;
+    }
+
+    int CDeepDouble::endTile(void *context, int64_t position, int tileIndex, const float *data, int64_t numFloats) {
+        CDeepDouble *self = static_cast<CDeepDouble *>(context);
+        self->events.push_back('e');
+        STile t = {position, tileIndex, numFloats, std::vector<float>(data, data + numFloats), false};
+        int status = 0;
+        if (self->forward_) {
+            status = self->core_->endTile(self->core_->context, position, tileIndex, data, numFloats);
+        }
+        else if (static_cast<int>(self->tiles.size()) == self->refuseTile) {
+            t.refused = true;
+            error(CODE_SYSTEM, "The deep shadow double refuses tile %d\n", tileIndex);
+            status = 1;
+        }
+        else {
+            self->bytes_ += numFloats * 4;
+        }
+        self->tiles.push_back(std::move(t));
+        return status;
     }
 
     // ---- CRecordingHost ------------------------------------------------------------------------------------------

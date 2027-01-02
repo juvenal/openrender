@@ -28,6 +28,12 @@
  *   (the continuous function is called, the precomputed kernel is read with no call; zbuffer reads the kernel in both modes), and a film whose
  *   filter is a box gives another image.
  *
+ *   Phase 5 gives the reyes hider the deep-shadow cases (deepCases, "drives reyes" and the argument "deep"): on the 64-tile tsm-deep frame, with the
+ *   hider's film carrying a double deep output, the hider calls beginTile and endTile once per tile in the order of the buckets it was given, the tile's
+ *   floats are those of the same frame through the core's own deep output, the threshold it filters with is the double's and not the static's, a tile
+ *   the double refuses ends the tile cleanly (the hider reports nothing of its own and goes on), and the deep shadow statics are poisoned (cluster H:
+ *   null file, null index, a threshold no display gives) throughout.
+ *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
  *
@@ -51,8 +57,9 @@ using namespace regtest;
 
 namespace {
 
-    // The clusters moved so far (data-model.md "The 23 names"): Phase 2 moved F, G and W, Phase 3 adds D (the film's layout), Phase 4 adds E (the pixel filter)
-    const unsigned kPoisonSoFar = hhtest::kF | hhtest::kG | hhtest::kW | hhtest::kD | hhtest::kE;
+    // The clusters moved so far (data-model.md "The 23 names"): Phase 2 moved F, G and W, Phase 3 adds D (the film's layout), Phase 4 adds E (the pixel filter),
+    // Phase 5 adds H (the deep shadow file, its index and the threshold)
+    const unsigned kPoisonSoFar = hhtest::kF | hhtest::kG | hhtest::kW | hhtest::kD | hhtest::kE | hhtest::kH;
 
     std::string sceneFor(hhtest::EReal real) {
         const std::string name = hhtest::wrappedName(real);
@@ -317,6 +324,112 @@ namespace {
         }
     }
 
+
+    // ---- the deep-shadow cases -----------------------------------------------------------------------------------
+
+    struct SDeepRun {
+            bool ok = false;
+            std::vector<char> events;
+            std::vector<hhtest::CDeepDouble::STile> tiles;
+            std::vector<int> bucketOrder; // tile index of each Bucket unit the host gave, in order
+            int errors = 0;
+            float threshold = 0;
+            SSession session;
+    };
+
+    // One frame of tsm-deep.rib on the wrapped reyes hider. forward: the film's deep output forwards to the core's (the reference); otherwise the double is
+    // the film's own, with `threshold` (0: the core's own threshold, read from the reference run) and refusing its `refuse`th tile
+    SDeepRun deepFrame(bool forward, float threshold, int refuse, bool poison, float *coreThreshold) {
+        hhtest::resetSetup();
+        hhtest::CDeepDouble dbl;
+        dbl.refuseTile = refuse;
+        // Record mode forwards the work and the commits to the core (the poisoned dispatcher and socket of F and G are Script mode's): D, E and H here
+        hhtest::CPoison p(poison ? (hhtest::kD | hhtest::kE | hhtest::kH) : 0);
+        hhtest::setup().mode = hhtest::SWrapSetup::Record;
+        hhtest::setup().makeFilm = [&dbl, forward, threshold, coreThreshold](const OrTransportFilm &core) {
+            if (coreThreshold != nullptr && core.deepOutput != nullptr)
+                *coreThreshold = core.deepOutput->threshold;
+            return dbl.build(core, forward, threshold);
+        };
+        if (poison)
+            hhtest::setup().poison = &p;
+
+        SDeepRun run;
+        const std::string rib = hhtest::wrapScene(hhtest::readText(std::string(HH_SCENES) + "/tsm-deep.rib"), hhtest::kReyes);
+        REG_CHECK_MSG(!rib.empty(), "[reyes deep] the scene is missing");
+        run.session = renderRib(rib, std::string("hh_deep_") + (forward ? "core" : "own") + ".rib");
+        run.errors = run.session.frames.errors();
+        REG_CHECK_MSG(hhtest::setup().created == 1 && hhtest::setup().destroyed == 1, "[reyes deep] the hider was not built once");
+        if (hhtest::setup().recorder != nullptr)
+            for (const auto &w : hhtest::setup().recorder->work)
+                if (w.unit.kind == SHiderWorkUnit::Bucket)
+                    run.bucketOrder.push_back(w.unit.yBucket * 8 + w.unit.xBucket);
+        for (const std::string &r : p.reached())
+            REG_CHECK_MSG(false, "[reyes deep] the hider reached the core: %s", r.c_str());
+        run.events = dbl.events;
+        run.tiles = dbl.tiles;
+        run.threshold = dbl.threshold();
+        run.ok = true;
+        hhtest::resetSetup();
+        return run;
+    }
+
+    size_t totalFloats(const SDeepRun &r) {
+        size_t n = 0;
+        for (const auto &t : r.tiles)
+            n += static_cast<size_t>(t.numFloats);
+        return n;
+    }
+
+    void deepCases() {
+        const char *what = "reyes deep";
+
+        // the reference: the core's deep output, behind a recorder (no poison: the statics are the core's)
+        float coreThreshold = 0;
+        const SDeepRun ref = deepFrame(true, 0, -1, false, &coreThreshold);
+        REG_CHECK_MSG(ref.errors == 0, "[%s] the reference frame: errors:\n%s", what, ref.session.frames.text().c_str());
+        REG_CHECK_MSG(ref.tiles.size() == 64, "[%s] the reference frame wrote %zu tiles, want 64", what, ref.tiles.size());
+        REG_CHECK_MSG(coreThreshold > 0, "[%s] the core's threshold is %g", what, coreThreshold);
+
+        // the double's own output, with the statics poisoned: the same tiles, in the order of the buckets, one begin and one end each
+        const SDeepRun own = deepFrame(false, coreThreshold, -1, true, nullptr);
+        REG_CHECK_MSG(own.errors == 0, "[%s] errors:\n%s", what, own.session.frames.text().c_str());
+        REG_CHECK_MSG(own.tiles.size() == 64, "[%s] %zu tiles, want 64", what, own.tiles.size());
+        std::string pattern;
+        for (size_t i = 0; i < own.tiles.size(); i++)
+            pattern += "be";
+        REG_CHECK_MSG(std::string(own.events.begin(), own.events.end()) == pattern, "[%s] the calls are not one beginTile then one endTile per tile", what);
+        REG_CHECK_MSG(own.bucketOrder.size() == own.tiles.size(), "[%s] %zu buckets were given, %zu tiles written", what, own.bucketOrder.size(), own.tiles.size());
+        for (size_t i = 0; i < own.tiles.size() && i < own.bucketOrder.size(); i++)
+            REG_CHECK_MSG(own.tiles[i].tileIndex == own.bucketOrder[i], "[%s] tile %zu is index %d, its bucket has tile index %d", what, i, own.tiles[i].tileIndex, own.bucketOrder[i]);
+        int64_t bytes = 0;
+        for (size_t i = 0; i < own.tiles.size() && i < ref.tiles.size(); i++) {
+            REG_CHECK_MSG(own.tiles[i].position == bytes, "[%s] tile %zu begins at %lld, the tiles before it are %lld bytes", what, i, (long long)own.tiles[i].position, (long long)bytes);
+            REG_CHECK_MSG(own.tiles[i].data == ref.tiles[i].data, "[%s] tile %zu holds other floats than the core's own deep output was given (%lld and %lld)", what, i,
+                          (long long)own.tiles[i].numFloats, (long long)ref.tiles[i].numFloats);
+            REG_CHECK_MSG(own.tiles[i].tileIndex == ref.tiles[i].tileIndex, "[%s] tile %zu is index %d, the reference's is %d", what, i, own.tiles[i].tileIndex, ref.tiles[i].tileIndex);
+            bytes += own.tiles[i].numFloats * 4;
+        }
+        REG_CHECK_MSG(totalFloats(own) > 64 * 8, "[%s] the tiles hold %zu floats: the comparison is empty of meaning", what, totalFloats(own));
+
+        // the threshold is the film's: a large one drops the small steps (fewer floats), and the poisoned static is never the value used
+        const SDeepRun coarse = deepFrame(false, 0.3f, -1, true, nullptr);
+        REG_CHECK_MSG(coarse.errors == 0, "[%s] a threshold of 0.3: errors:\n%s", what, coarse.session.frames.text().c_str());
+        REG_CHECK_MSG(coarse.tiles.size() == 64 && totalFloats(coarse) < totalFloats(own), "[%s] a threshold of 0.3 gave %zu floats, the frame's own %zu: the hider did not use the film's threshold", what, totalFloats(coarse),
+                      totalFloats(own));
+
+        // a tile the double refuses: one error (the double's), the hider goes on and ends every tile it began
+        const SDeepRun refused = deepFrame(false, coreThreshold, 3, true, nullptr);
+        REG_CHECK_MSG(refused.errors == 1, "[%s] a refused tile gave %d errors, want exactly one:\n%s", what, refused.errors, refused.session.frames.text().c_str());
+        REG_CHECK_MSG(refused.session.frames.count("refuses tile") == 1, "[%s] the error is not the double's:\n%s", what, refused.session.frames.text().c_str());
+        REG_CHECK_MSG(refused.tiles.size() == 64 && refused.events == own.events, "[%s] after a refused tile: %zu tiles, calls %s", what, refused.tiles.size(),
+                      std::string(refused.events.begin(), refused.events.end()).c_str());
+        if (refused.tiles.size() == 64) {
+            REG_CHECK_MSG(refused.tiles[3].refused, "[%s] the fourth tile was not the refused one", what);
+            REG_CHECK_MSG(refused.tiles[4].data == ref.tiles[4].data, "[%s] the tile after the refused one differs from the core's", what);
+        }
+    }
+
     hhtest::EReal parse(const char *name) {
         for (int i = 0; i < hhtest::kNumReal; i++)
             if (std::strcmp(name, hhtest::realName(static_cast<hhtest::EReal>(i))) == 0)
@@ -334,11 +447,15 @@ int main(int argc, char **argv) {
         filterCases(parse(argv[2]));
         return finish((std::string("HiderHost_Drives_") + argv[2]).c_str());
     }
+    if (mode == "deep") {
+        deepCases();
+        return finish("HiderHost_Drives_reyes_deep");
+    }
     if (mode == "noreach") {
         for (int i = 0; i < hhtest::kNumReal; i++)
             drive(static_cast<hhtest::EReal>(i), kPoisonSoFar);
         return finish("HiderHost_NoCoreReach");
     }
-    std::fprintf(stderr, "usage: test_hider_host_drives drives <reyes|zbuffer|raytrace|photon> | noreach\n");
+    std::fprintf(stderr, "usage: test_hider_host_drives drives <reyes|zbuffer|raytrace|photon> | deep | noreach\n");
     return 2;
 }

@@ -4,12 +4,17 @@
 #   HiderFilm_Layout             the layout the hiders read equals the CRenderer statics in six AOV configurations
 #   HiderFilm_Filter             the filter the hiders read (width, height, mode, kernel, function) equals the CRenderer statics in both modes (spec 064 phase 4)
 #   HiderFilm_IntegratorFrame    the OrIntegratorFrame an integrator is given equals what the film's layout says; rendererTransport.cpp reads no layout static
+#   HiderFilm_Deep_Tile          the hiders' film has a deep output only with a deep shadow file; beginTile locks and answers the position, endTile writes, records the index and unlocks (spec 064 phase 5)
+#   HiderFilm_Deep_FailedWrite   a failed endTile reports one CODE_SYSTEM error, records no index entry and releases the lock
+#   HiderFilm_Deep_NullInRender  the film an integrator's render is given has no deep output, the hiders' film of a deep-shadow frame has one
 #   FilmAbi_C17                  film.h compiles as strict C17; the sizes and offsets of the appended structs and pointers (the 2.2.0 members only)
 #
 # A test renders a real reyes frame through the C API with a double integrator ("hftest-integrator", filmDouble.cpp) that snapshots what the core gave it
 # and what the hiders read (hiderFilm(), the CRenderer statics) at prepare, which runs after the hiders are built. The tests name CRenderer statics, as a
-# test may; nothing in src/ names them here. Every test runs in its own working directory (build/tests/hider_film/work/<ctest name>). Phase 5 adds the
-# deep-output tests to this label.
+# test may; nothing in src/ names them here. Every test runs in its own working directory (build/tests/hider_film/work/<ctest name>). The three
+# deep-output tests (phase 5) call the film's deep output over a file double (a temporary file and a zeroed index in the CRenderer statics, the
+# core's mutex made by the test) or render a frame through a second double, "hftest-render-integrator", that has a `render` slot and records the
+# film it is given.
 
 set(HF_INCLUDES
     ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse
@@ -39,6 +44,9 @@ hf_test(HiderFilm_Default ARGS default)
 hf_test(HiderFilm_Layout ARGS layout)
 hf_test(HiderFilm_Filter ARGS filter)
 hf_test(HiderFilm_IntegratorFrame ARGS integrator)
+hf_test(HiderFilm_Deep_Tile ARGS deeptile)
+hf_test(HiderFilm_Deep_FailedWrite ARGS deepfailed)
+hf_test(HiderFilm_Deep_NullInRender ARGS deepnull)
 
 # FilmAbi_C17: a C program, strict C17 (the film header names no C++ type and is not included as C++ here)
 add_executable(film_abi_c17 film_abi_c17.c)

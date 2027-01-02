@@ -7,7 +7,9 @@
 #   HiderHost_NetCommitSequence  the bytes a -P:N client receives equal the starting tree's (fixtures/net-reyes.bin, B-6); the lock is free before the send
 #   HiderHost_RayFlags           the raytracingFlags of four frames equal the starting tree's (fixtures/rayflags.txt, B-7)
 #   HiderHost_Drives_<hider>     each built-in hider, driven by a double host on a one-bucket frame
-#   HiderHost_NoCoreReach        the same four with the statics of the clusters moved so far poisoned (grows with the phases; phase 4 adds the pixel filter)
+#   HiderHost_Drives_reyes_deep  the reyes hider on a deep shadow frame, driven by a double deep output (phase 5): one beginTile and one endTile per tile in bucket
+#                                order, the tile's floats equal the core's own, the threshold is the film's, a refused tile ends cleanly, the deep statics poisoned
+#   HiderHost_NoCoreReach        the same four with the statics of the clusters moved so far poisoned (grows with the phases; phases 3, 4 and 5 add the layout, the pixel filter and the deep shadow statics)
 #
 # The real hiders are built through their registered tables, wrapped (hostDouble.cpp) so that a double host sits around them. The scenes in scenes/
 # are copies of specs/064-hider-host-interface/tools/scenes (written by tools/gen_scenes.py: regenerate there and copy, never edit here).
@@ -65,4 +67,5 @@ hh_executable(test_hider_host_drives test_hider_host_drives.cpp)
 foreach(hider reyes zbuffer raytrace photon)
     hh_test(HiderHost_Drives_${hider} test_hider_host_drives ARGS drives ${hider})
 endforeach()
+hh_test(HiderHost_Drives_reyes_deep test_hider_host_drives TIMEOUT 600 ARGS deep)
 hh_test(HiderHost_NoCoreReach test_hider_host_drives ARGS noreach)

@@ -14,17 +14,13 @@
 
 # --- DB-006: Geometry is coupled to Shading and to the hiders (0) ---
 
-# --- DB-011: Hiders read renderer-core state (CRenderer) (10) ---
+# --- DB-011: Hiders read renderer-core state (CRenderer) (6) ---
 DB-011  include  src/ri/hiders/compositor.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/occlusion.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/photon.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/pixelFilter.h  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/raytracer.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/reyes.h  ->  src/ri/render/renderer.h
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer12tsmThresholdE   # CRenderer::tsmThreshold
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer14deepShadowFileE   # CRenderer::deepShadowFile
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer15deepShadowIndexE   # CRenderer::deepShadowIndex
-DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer15deepShadowMutexE   # CRenderer::deepShadowMutex
 
 # --- DB-017: Link-time *Dispatch / *DispatchStub substitution pairs (0) ---
 

@@ -27,18 +27,19 @@
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CFrameFilm
 // Description			:	The descriptions of one frame's film and the film that holds them
-// Comments				:	film.layout and film.filter point at the two members below; film.deepOutput is NULL until the deep-shadow tile writer exists
-//							(spec 064, Phase 5). The storage is this object's: nothing is allocated per call.
+// Comments				:	film.layout, film.filter and film.deepOutput point at the three members below; film.deepOutput is NULL when the frame has no deep
+//							shadow file (spec 064, Phase 5). The storage is this object's: nothing is allocated per call.
 struct CFrameFilm {
         OrFilmLayout layout;
         OrFilmFilter filter;
+        OrFilmDeepOutput deep;
         OrTransportFilm film;
 };
 
 // The frame's film: the one object of the process, rebuilt by buildFrameFilm() at each frame's begin
 CFrameFilm &frameFilm();
 
-// Describes the frame just set up by beginDisplays(): the layout from the CRenderer statics
+// Describes the frame just set up by beginDisplays(): the layout, the filter and the deep shadow output from the CRenderer statics
 void buildFrameFilm();
 
 #endif

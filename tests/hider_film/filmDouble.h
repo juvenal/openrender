@@ -26,6 +26,9 @@
 #include "transport/integratorAbi.h"
 
 #define FILM_DOUBLE_INTEGRATOR "hftest-integrator"
+// A second double with a `render` slot (spec 064, Phase 5): the same snapshots, and it records the film each render call is given. A separate
+// name, because an integrator that renders changes what a frame does (the hider defers lighting to it), and the tests above need the plain one.
+#define FILM_DOUBLE_RENDER_INTEGRATOR "hftest-render-integrator"
 
 namespace hftest {
 
@@ -51,6 +54,15 @@ namespace hftest {
             OrFilmFilter filter = {};
             std::vector<float> kernel; // what filter.kernel points at: kernelFloats floats, copied
 
+            // the deep-shadow output of the film as the hiders read it (spec 064, Phase 5) and the statics it describes
+            bool haveDeepOutput = false;
+            uint32_t filmDeepStructSize = 0; // OrFilmDeepOutput::structSize
+            float deepThreshold = 0;
+            bool deepHasFunctions = false;   // beginTile and endTile are both set
+            bool sDeepFile = false;          // CRenderer::deepShadowFile != NULL
+            float sTsmThreshold = 0;
+            const void *filmLayoutPtr = nullptr, *filmFilterPtr = nullptr; // what the hiders' film points at (an integrator's render film has the same)
+
             // the CRenderer statics the filter describes
             float sWidth = 0, sHeight = 0;
             int sMode = -1, sXSamples = 0, sYSamples = 0, sXOffset = 0, sYOffset = 0;
@@ -61,8 +73,18 @@ namespace hftest {
             std::vector<float> filmResponse, staticResponse; // both functions on the same points (the film's answers what the static does)
     };
 
+    // What one `render` call of the second double was given (the film of its OrRenderWork)
+    struct SRenderCall {
+            bool haveFilm = false;
+            uint32_t filmStructSize = 0;
+            const void *layout = nullptr, *filter = nullptr, *deepOutput = nullptr;
+            bool layoutEqualsHiders = false, filterEqualsHiders = false; // the film's layout and filter are the ones the hiders read
+            int numSamples = 0;
+    };
+
     std::vector<SFrameSnapshot> &snapshots(); // one per prepare, in order
-    void clearSnapshots();
+    std::vector<SRenderCall> &renderCalls();  // one per render call of the second double, in order (the calls of one thread: a frame of one thread)
+    void clearSnapshots();                    // and the render calls
 
 } // namespace hftest
 

@@ -28,6 +28,8 @@
 #ifndef HOSTDOUBLE_H
 #define HOSTDOUBLE_H
 
+#include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -83,6 +85,14 @@ namespace hhtest {
             } savedFilter_ = {};
             void filterBegin(); // E: the pixel filter statics become a zero extent, the other mode, a null kernel and a null function
             void filterEnd();
+            bool deepOn_ = false;
+            struct SDeepStatics {
+                    FILE *file;
+                    int *index;
+                    float threshold;
+            } savedDeep_ = {};
+            void deepBegin(); // H: the deep shadow file and index are null and the threshold is a value no display sets (the mutex is left alone)
+            void deepEnd();
             std::vector<std::string> reached_;
     };
 
@@ -151,6 +161,43 @@ namespace hhtest {
             IHiderHost &inner_;
             std::mutex mutex_;
             bool started_ = false, ended_ = false;
+    };
+
+    ///////////////////////////////////////////////////////////////////////
+    // Class				:	CDeepDouble
+    // Description			:	A double OrFilmDeepOutput for the film a hider reads (spec 064, Phase 5)
+    // Comments				:	Two forms. Forward: calls the core's deep output (the one of the film it is built over) and records what went through, so a frame
+    //							with it writes the core's file. Own: writes nowhere but to its own buffer (a position is the bytes so far), has a scripted
+    //							threshold, takes no lock and can refuse the tile it is given: it reports one CODE_SYSTEM error and answers 1. Both record every
+    //							call in order. Used from one hider thread (the tests run one thread).
+    class CDeepDouble {
+        public:
+            struct STile {
+                    int64_t position;   // what beginTile answered
+                    int tileIndex;      // what endTile was given
+                    int64_t numFloats;
+                    std::vector<float> data;
+                    bool refused;
+            };
+
+            // Built over `core` (its deepOutput is the forwarded one); `forward` false: the own form with `threshold`
+            const OrTransportFilm *build(const OrTransportFilm &core, bool forward, float threshold);
+
+            int refuseTile = -1; // Own form: the endTile call (0-based) that is refused
+            std::vector<char> events; // 'b' for a beginTile, 'e' for an endTile, in order
+            std::vector<STile> tiles; // one per endTile
+            float threshold() const { return table_.threshold; }
+
+        private:
+            static int64_t beginTile(void *context);
+            static int endTile(void *context, int64_t position, int tileIndex, const float *data, int64_t numFloats);
+
+            OrFilmDeepOutput table_ = {};
+            OrTransportFilm film_ = {};
+            const OrFilmDeepOutput *core_ = nullptr;
+            bool forward_ = false;
+            int64_t bytes_ = 0;
+            int64_t lastBegin_ = 0;
     };
 
     // ---- the wrapped built-in hiders -------------------------------------------------------------------------------

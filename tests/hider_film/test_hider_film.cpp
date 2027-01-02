@@ -4,7 +4,7 @@
  * File: test_hider_film.cpp
  *
  * Description:
- *   Spec 064 (hider host interface), the film of label hider_film (argument: default | layout | filter | integrator).
+ *   Spec 064 (hider host interface), the film of label hider_film (argument: default | layout | filter | integrator | deeptile | deepfailed | deepnull).
  *
  *   default     HiderFilm_Default: the default film of no frame holds a default layout (every count zero, every array null) and a default filter
  *               (a function that is never null); the deep output is null; a film whose structSize stops after writeSamples (the 2.1.0 shape)
@@ -14,6 +14,13 @@
  *   filter      HiderFilm_Filter (spec 064 phase 4): in seven frames (both modes, square and non-square supports, one to six samples per pixel) the filter
  *               the hiders read has the width, height, mode, kernel pointer and function of the CRenderer statics, the kernel holds
  *               (pixelXsamples + 2 xSampleOffset) * (pixelYsamples + 2 ySampleOffset) floats equal to the static's, and the function answers as the static does.
+ *   deeptile    HiderFilm_Deep_Tile (spec 064 phase 5): over a file double (a temporary file, a zeroed index, the core's mutex) the hiders' film has a deep
+ *               output only when the frame has a deep shadow file; its threshold is tsmThreshold; beginTile takes the lock and returns the position,
+ *               endTile writes the floats in the file's format, records (position, size) as ints and releases the lock; two threads' tiles are in
+ *               the order of their beginTile calls; with the file gone beginTile answers a negative value and takes no lock.
+ *   deepfailed  HiderFilm_Deep_FailedWrite: a failed write reports one CODE_SYSTEM error, records no index entry and releases the lock.
+ *   deepnull    HiderFilm_Deep_NullInRender: the film an integrator's render is given has its layout and filter and no deep output, while the hiders'
+ *               film of a deep-shadow frame has one (a render call needs a frame that lights, and a deep-shadow frame lights nothing: two frames).
  *   integrator  HiderFilm_IntegratorFrame: the OrIntegratorFrame an integrator is given (numExtraSamples, numCiChannels, ciChannelOffset) equals
  *               what the film's layout says, with the arithmetic of the core's attach step done here independently, and rendererTransport.cpp holds
  *               no read of a layout static (SC-005).
@@ -28,20 +35,26 @@
  * License: GNU Lesser General Public License (LGPL) 2.1
  *
  */
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <regex>
 #include <string>
+#include <thread>
 #include <vector>
 
+#include "common/os.h"
+#include "common/portable_io.h"
 #include "common/rendererc.h" // VARIABLE_CI
 #include "filmDouble.h"
 #include "options.h" // COptions::FILTER_MODE_*
 #include "hiderHost.h"
 #include "registry_testing.h"
 #include "renderer.h"
+#include "rendererFilm.h"
 
 using namespace regtest;
 
@@ -323,6 +336,313 @@ namespace {
             REG_CHECK_MSG(false, "rendererTransport.cpp reads the layout static %s", m.str().c_str());
     }
 
+
+    // ---- HiderFilm_Deep_* ----------------------------------------------------------------------------------------
+
+    // The CRenderer statics the deep output reads, set to a file double for the length of a test: a temporary file (or the file given), a zeroed index of
+    // xBuckets * yBuckets * 2 ints, the core's mutex (made here: no session has made it) and a threshold
+    class CDeepFixture {
+        public:
+            CDeepFixture(FILE *file, int xBuckets, int yBuckets, float threshold) {
+                saved_.file = CRenderer::deepShadowFile;
+                saved_.index = CRenderer::deepShadowIndex;
+                saved_.threshold = CRenderer::tsmThreshold;
+                saved_.xBuckets = CRenderer::xBuckets;
+                saved_.yBuckets = CRenderer::yBuckets;
+                osCreateMutex(CRenderer::deepShadowMutex);
+                CRenderer::xBuckets = xBuckets;
+                CRenderer::yBuckets = yBuckets;
+                CRenderer::tsmThreshold = threshold;
+                CRenderer::deepShadowFile = file;
+                index_ = new int[xBuckets * yBuckets * 2]();
+                CRenderer::deepShadowIndex = index_;
+            }
+            ~CDeepFixture() {
+                CRenderer::deepShadowFile = saved_.file;
+                CRenderer::deepShadowIndex = saved_.index;
+                CRenderer::tsmThreshold = saved_.threshold;
+                CRenderer::xBuckets = saved_.xBuckets;
+                CRenderer::yBuckets = saved_.yBuckets;
+                osDeleteMutex(CRenderer::deepShadowMutex);
+                delete[] index_;
+                buildFrameFilm();
+            }
+            int tiles() const { return CRenderer::xBuckets * CRenderer::yBuckets; }
+            int entry(int i) const { return index_[i]; }
+
+        private:
+            struct {
+                    FILE *file;
+                    int *index;
+                    float threshold;
+                    int xBuckets, yBuckets;
+            } saved_;
+            int *index_;
+    };
+
+    // A thread that runs `body` and says when it has started and when it ended; the test decides how long to wait
+    class CWorker {
+        public:
+            template <typename F>
+            explicit CWorker(F body) : thread_([this, body]() {
+                  started_ = true;
+                  body();
+                  done_ = true;
+              }) {}
+            bool started() const { return started_; }
+            bool done() const { return done_; }
+            bool waitDone(int milliseconds) const {
+                for (int waited = 0; !done_ && waited < milliseconds; waited += 5)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                return done_;
+            }
+            // Joins a finished worker; a worker that never ended is left running (the process ends with the test)
+            void finish() {
+                if (done_)
+                    thread_.join();
+                else
+                    thread_.detach();
+            }
+
+        private:
+            std::atomic<bool> started_{false}, done_{false};
+            std::thread thread_;
+    };
+
+    const OrFilmDeepOutput *deepOutputOf(const OrTransportFilm &film) {
+        const size_t covered = offsetof(OrTransportFilm, deepOutput) + sizeof(film.deepOutput);
+        return film.structSize >= covered ? film.deepOutput : nullptr;
+    }
+
+    void deepTile() {
+        // a frame with no deep shadow file has no deep output
+        {
+            FILE *saved = CRenderer::deepShadowFile;
+            CRenderer::deepShadowFile = nullptr;
+            buildFrameFilm();
+            REG_CHECK_MSG(deepOutputOf(frameFilm().film) == nullptr, "a film of a frame with no deep shadow file has a deep output");
+            CRenderer::deepShadowFile = saved;
+        }
+
+        FILE *file = std::tmpfile();
+        REG_CHECK_MSG(file != nullptr, "no temporary file");
+        if (file == nullptr)
+            return;
+        CDeepFixture fx(file, 4, 2, 0.125f);
+        buildFrameFilm();
+        const OrFilmDeepOutput *d = deepOutputOf(frameFilm().film);
+        REG_CHECK_MSG(d != nullptr, "the film of a frame with a deep shadow file has no deep output");
+        if (d == nullptr || d->beginTile == nullptr || d->endTile == nullptr) {
+            REG_CHECK_MSG(false, "the deep output has no beginTile or endTile");
+            return;
+        }
+        REG_CHECK_MSG(d->structSize == sizeof(OrFilmDeepOutput), "structSize %u, want %zu", d->structSize, sizeof(OrFilmDeepOutput));
+        REG_CHECK_MSG(d->threshold == 0.125f, "threshold %g, tsmThreshold is 0.125", d->threshold);
+
+        // the first tile: the position is the file's position, and the lock is held until endTile
+        const int64_t a = d->beginTile(d->context);
+        REG_CHECK_MSG(a == 0, "the first beginTile answered %lld, the file is empty", (long long)a);
+
+        // a second thread's tile waits for the first (the lock), so the file holds the tiles in the order of their beginTile calls
+        int64_t b = -1;
+        const float dataB[3] = {-1.5f, 0.0f, 7.0f};
+        int rcB = -1;
+        CWorker second([&]() {
+            b = d->beginTile(d->context);
+            rcB = d->endTile(d->context, b, 1, dataB, 3);
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        REG_CHECK_MSG(second.started() && !second.done(), "the second thread's beginTile did not wait for the first tile's lock");
+
+        const float dataA[5] = {1.0f, 2.0f, 3.0f, 4.0f, 0.25f};
+        const int rcA = d->endTile(d->context, a, 3, dataA, 5);
+        REG_CHECK_MSG(rcA == 0, "endTile answered %d", rcA);
+        REG_CHECK_MSG(second.waitDone(5000), "the second thread's beginTile did not return after the first tile ended: the lock was not released");
+        second.finish();
+        if (!second.done())
+            return;
+        REG_CHECK_MSG(rcB == 0, "the second endTile answered %d", rcB);
+        REG_CHECK_MSG(b == 20, "the second tile begins at %lld, the first tile wrote 5 floats (20 bytes)", (long long)b);
+
+        // the index: the position and the byte count, as ints, at the tile and at the tile plus the number of tiles
+        const int n = fx.tiles();
+        REG_CHECK_MSG(n == 8, "%d tiles", n);
+        REG_CHECK_MSG(fx.entry(3) == 0 && fx.entry(3 + n) == 20, "tile 3 is (%d, %d), want (0, 20)", fx.entry(3), fx.entry(3 + n));
+        REG_CHECK_MSG(fx.entry(1) == 20 && fx.entry(1 + n) == 12, "tile 1 is (%d, %d), want (20, 12)", fx.entry(1), fx.entry(1 + n));
+        int untouched = 0;
+        for (int i = 0; i < 2 * n; i++)
+            if (i != 3 && i != 3 + n && i != 1 && i != 1 + n && fx.entry(i) != 0)
+                ++untouched;
+        REG_CHECK_MSG(untouched == 0, "%d other index entries were written", untouched);
+
+        // the file: the floats in the core's format, A then B
+        std::fflush(file);
+        std::fseek(file, 0, SEEK_SET);
+        float got[8] = {};
+        REG_CHECK_MSG(readFloat32Array(file, got, 8), "the file holds fewer than 8 floats");
+        const float want[8] = {1.0f, 2.0f, 3.0f, 4.0f, 0.25f, -1.5f, 0.0f, 7.0f};
+        REG_CHECK_MSG(std::memcmp(got, want, sizeof(want)) == 0, "the floats in the file are not the tiles' floats in order");
+        std::fseek(file, 0, SEEK_END);
+        REG_CHECK_MSG(std::ftell(file) == 32, "the file is %ld bytes, want 32", std::ftell(file));
+
+        // the file is gone (a frame that has none): beginTile answers a negative value and takes no lock
+        FILE *kept = CRenderer::deepShadowFile;
+        CRenderer::deepShadowFile = nullptr;
+        const int64_t none = d->beginTile(d->context);
+        REG_CHECK_MSG(none < 0, "beginTile answered %lld with no deep shadow file", (long long)none);
+        CWorker locker([]() {
+            osLock(CRenderer::deepShadowMutex);
+            osUnlock(CRenderer::deepShadowMutex);
+        });
+        REG_CHECK_MSG(locker.waitDone(3000), "a beginTile with no deep shadow file left the lock taken");
+        locker.finish();
+        CRenderer::deepShadowFile = kept;
+        std::fclose(file);
+    }
+
+    void deepFailed() {
+        // a file opened for reading only: every write fails
+        const std::string path = "hf_deep_readonly.bin";
+        writeFile(path, "0123456789abcdef");
+        FILE *file = std::fopen(path.c_str(), "rb");
+        REG_CHECK_MSG(file != nullptr, "cannot open %s", path.c_str());
+        if (file == nullptr)
+            return;
+        CDeepFixture fx(file, 4, 2, 0.5f);
+        buildFrameFilm();
+        const OrFilmDeepOutput *d = deepOutputOf(frameFilm().film);
+        if (d == nullptr || d->beginTile == nullptr || d->endTile == nullptr) {
+            REG_CHECK_MSG(false, "the film has no deep output");
+            return;
+        }
+
+        CRecordingSink sink;
+        CDiagnosticSink *previous = installDiagnosticSink(&sink);
+        const int64_t p = d->beginTile(d->context);
+        REG_CHECK_MSG(p >= 0, "beginTile answered %lld", (long long)p);
+        const float data[4] = {1.0f, 2.0f, 3.0f, 4.0f};
+        const int rc = d->endTile(d->context, p, 2, data, 4);
+        installDiagnosticSink(previous);
+
+        REG_CHECK_MSG(rc != 0, "endTile answered success on a file that cannot be written");
+        REG_CHECK_MSG(sink.reports.list.size() == 1, "%zu reports, want exactly one:\n%s", sink.reports.list.size(), sink.reports.text().c_str());
+        if (sink.reports.list.size() == 1) {
+            REG_CHECK_MSG(sink.reports.list[0].code == CODE_SYSTEM, "the report's code is %d, want CODE_SYSTEM (%d)", sink.reports.list[0].code, (int)CODE_SYSTEM);
+            REG_CHECK_MSG(sink.reports.errors() == 1, "the report is not an error");
+        }
+        const int n = fx.tiles();
+        REG_CHECK_MSG(fx.entry(2) == 0 && fx.entry(2 + n) == 0, "a failed tile has an index entry (%d, %d)", fx.entry(2), fx.entry(2 + n));
+
+        // the lock was released: the next tile's beginTile returns (a thread, so that a leaked lock ends in a failure, not in a hang)
+        int64_t again = -2;
+        int rcAgain = -1;
+        CWorker next([&]() {
+            again = d->beginTile(d->context);
+            rcAgain = d->endTile(d->context, again, 5, data, 0); // no floats: nothing to write, nothing to fail
+        });
+        REG_CHECK_MSG(next.waitDone(5000), "a beginTile after a failed endTile did not return: the lock was kept");
+        next.finish();
+        if (next.done()) {
+            REG_CHECK_MSG(again >= 0 && rcAgain == 0, "the tile after a failed one: begin %lld, end %d", (long long)again, rcAgain);
+        }
+        std::fclose(file);
+        removeFile(path);
+    }
+
+    std::string fileText(const std::string &path) {
+        std::string text;
+        if (FILE *fp = std::fopen(path.c_str(), "rb")) {
+            char buf[4096];
+            size_t n;
+            while ((n = std::fread(buf, 1, sizeof(buf), fp)) > 0)
+                text.append(buf, n);
+            std::fclose(fp);
+        }
+        return text;
+    }
+
+    void deepNull() {
+        // a frame with no deep shadow file: the hiders' film has no deep output
+        {
+            const SConfig none = {"deep-none", {}, false, 0, 0};
+            const hftest::SFrameSnapshot *s = renderFrame(none, 0);
+            if (s != nullptr) {
+                REG_CHECK_MSG(!s->sDeepFile, "a frame with no tsm display has a deep shadow file");
+                REG_CHECK_MSG(!s->haveDeepOutput, "the hiders' film of a frame with no deep shadow file has a deep output");
+            }
+        }
+
+        // a deep-shadow frame: the hiders' film has the deep output, with the frame's threshold
+        {
+            hftest::clearSnapshots();
+            const std::string rib = "Option \"limits\" \"numthreads\" [1]\n"
+                                    "Option \"limits\" \"bucketsize\" [16 16]\n"
+                                    "Hider \"reyes\"\n"
+                                    "Integrator \"" FILM_DOUBLE_INTEGRATOR "\"\n"
+                                    "Display \"hf_deep_frame.tsm\" \"tsm\" \"z\" \"float threshold\" [0.07]\n"
+                                    "Format 32 32 1\n"
+                                    "PixelSamples 1 1\n"
+                                    "Projection \"orthographic\"\n"
+                                    "Clipping 0.1 100\n"
+                                    "Translate 0 0 8\n"
+                                    "WorldBegin\n"
+                                    "  Surface \"constant\"\n"
+                                    "  Opacity [0.4 0.4 0.4]\n"
+                                    "  Sphere 1 -1 1 360\n"
+                                    "WorldEnd\n";
+            const SSession s = renderRib(rib, "hf_deep_frame.rib");
+            REG_CHECK_MSG(s.frames.errors() == 0, "[deep frame] errors:\n%s", s.frames.text().c_str());
+            REG_CHECK_MSG(hftest::snapshots().size() == 1, "[deep frame] %zu snapshots", hftest::snapshots().size());
+            if (hftest::snapshots().size() == 1) {
+                const hftest::SFrameSnapshot &f = hftest::snapshots()[0];
+                REG_CHECK_MSG(f.sDeepFile, "[deep frame] the frame has no deep shadow file");
+                REG_CHECK_MSG(f.haveDeepOutput, "[deep frame] the hiders' film has no deep output");
+                REG_CHECK_MSG(f.deepHasFunctions, "[deep frame] the deep output has no beginTile or endTile");
+                REG_CHECK_MSG(f.filmDeepStructSize == sizeof(OrFilmDeepOutput), "[deep frame] structSize %u", f.filmDeepStructSize);
+                REG_CHECK_MSG(f.deepThreshold == f.sTsmThreshold && f.deepThreshold == 0.07f, "[deep frame] threshold %g, tsmThreshold %g, the display says 0.07",
+                              f.deepThreshold, f.sTsmThreshold);
+                REG_CHECK_MSG(f.haveLayout && f.haveFilter, "[deep frame] the film lacks the layout or the filter");
+            }
+            REG_CHECK_MSG(!fileText("hf_deep_frame.tsm").empty(), "[deep frame] no deep shadow map was written");
+        }
+
+        // a frame that lights: the film an integrator's render is given has the layout and the filter of the hiders' film and no deep output
+        {
+            hftest::clearSnapshots();
+            const std::string rib = "Option \"limits\" \"numthreads\" [1]\n"
+                                    "Option \"limits\" \"bucketsize\" [16 16]\n"
+                                    "Hider \"reyes\"\n"
+                                    "Integrator \"" FILM_DOUBLE_RENDER_INTEGRATOR "\"\n"
+                                    "Display \"hf_deep_render.tif\" \"file\" \"rgba\"\n"
+                                    "Format 16 16 1\n"
+                                    "PixelSamples 1 1\n"
+                                    "Projection \"perspective\" \"fov\" 30\n"
+                                    "Translate 0 0 4\n"
+                                    "WorldBegin\n"
+                                    "  LightSource \"distantlight\" 1\n"
+                                    "  Bxdf \"diffuse\"\n"
+                                    "  Sphere 1 -1 1 360\n"
+                                    "WorldEnd\n";
+            const SSession s = renderRib(rib, "hf_deep_render.rib");
+            REG_CHECK_MSG(s.frames.errors() == 0, "[render frame] errors:\n%s", s.frames.text().c_str());
+            REG_CHECK_MSG(hftest::snapshots().size() == 1, "[render frame] %zu snapshots", hftest::snapshots().size());
+            REG_CHECK_MSG(!hftest::renderCalls().empty(), "[render frame] the integrator's render was never called: the film it is given was not seen");
+            for (const hftest::SRenderCall &c : hftest::renderCalls()) {
+                REG_CHECK_MSG(c.haveFilm, "[render frame] a render call with no film");
+                REG_CHECK_MSG(c.layout != nullptr && c.filter != nullptr, "[render frame] the render film lacks its layout or its filter");
+                REG_CHECK_MSG(c.layoutEqualsHiders && c.filterEqualsHiders, "[render frame] the render film's layout or filter is not the hiders'");
+                REG_CHECK_MSG(c.deepOutput == nullptr, "[render frame] the film an integrator's render is given has a deep output");
+            }
+        }
+
+        // the three places that make a render film write no deep output (research R7, Q6): a later spec may fill it as a MINOR step, and takes these three
+        for (const char *file : {"src/ri/render/directFrameConsumer.cpp", "src/ri/hiders/visibilitySamples.cpp", "src/ri/hiders/cellShading.cpp"}) {
+            const std::string text = fileText(std::string(HF_SOURCE_ROOT) + "/" + file);
+            REG_CHECK_MSG(!text.empty(), "%s is not readable", file);
+            REG_CHECK_MSG(text.find("deepOutput") == std::string::npos, "%s names deepOutput: the film of a render is built from the hiders' film's deep output", file);
+        }
+    }
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -343,6 +663,18 @@ int main(int argc, char **argv) {
         integratorFrame();
         return finish("HiderFilm_IntegratorFrame");
     }
-    std::fprintf(stderr, "usage: test_hider_film default|layout|filter|integrator\n");
+    if (mode == "deeptile") {
+        deepTile();
+        return finish("HiderFilm_Deep_Tile");
+    }
+    if (mode == "deepfailed") {
+        deepFailed();
+        return finish("HiderFilm_Deep_FailedWrite");
+    }
+    if (mode == "deepnull") {
+        deepNull();
+        return finish("HiderFilm_Deep_NullInRender");
+    }
+    std::fprintf(stderr, "usage: test_hider_film default|layout|filter|integrator|deeptile|deepfailed|deepnull\n");
     return 2;
 }
