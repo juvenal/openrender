@@ -4203,6 +4203,8 @@ void CShadingContext::findCoordinateSystem(const char *name, const float *&from,
             to = identityMatrix;
             return;
         default: // NotFound, Unavailable, and no services
+            // An unknown name is the identity for a point and rgb for a colour: the caller's cSystem must never be left unset (GitHub #562)
+            cSystem = COLOR_RGB;
             warning(CODE_BUG, "Unknown coordinate system: %s\n", name);
             from = identityMatrix;
             to = identityMatrix;

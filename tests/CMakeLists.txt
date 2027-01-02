@@ -146,6 +146,7 @@ add_subdirectory(array_output512)       # GitHub #512: an array element in the p
 add_subdirectory(nested_gather536)      # GitHub #536: a gather() nested in another gather()'s block (label nested_gather536)
 add_subdirectory(aov_output261)          # GitHub #261: an output parameter is the declared channel's storage in both formats (label aov261)
 add_subdirectory(gather_count541)       # GitHub #541: gather() reads its sample count from the first active point (label gather_count541)
+add_subdirectory(colorspace562)          # GitHub #562: "XYZ", "YIQ" and xyY name their colour spaces (label colorspace562)
 add_subdirectory(raytrace_points_curves) # GitHub #195: the raytrace hider intersects Points and Curves (label points_curves)
 add_subdirectory(precomp)               # spec 038: the precomputation tool (Precomp_OutputUnchanged, Precomp_NoHiderCore)
 add_subdirectory(version)            # GitHub #360: the pre-release marker (label version)

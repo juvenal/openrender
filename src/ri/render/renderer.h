@@ -69,6 +69,9 @@ extern const char *colorXyzSystem;
 extern const char *colorYiqSystem;
 extern const char *colorXyySystem;
 extern const char *colorCieSystem;
+extern const char *colorXyzUpperSystem;
+extern const char *colorYiqUpperSystem;
+extern const char *colorXyyMixedSystem;
 
 // Forward definitions
 class CDisplayChannel;
