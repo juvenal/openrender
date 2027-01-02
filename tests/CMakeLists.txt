@@ -143,6 +143,7 @@ add_subdirectory(array_output)          # GitHub #407: an array element as the a
 add_subdirectory(array_output503)       # GitHub #503: an array element as the output operand of a builtin at RSL 1 (label arrays503)
 add_subdirectory(array_output511)       # GitHub #511: an array element as the output of a gather() (label arrays511)
 add_subdirectory(array_output512)       # GitHub #512: an array element in the parameter list of texture3d(), bake3d(), occlusion() and indirectdiffuse() (label arrays512)
+add_subdirectory(varying_option543)       # GitHub #543: a varying expression as an optional parameter value (label varyingoption543)
 add_subdirectory(nested_gather536)      # GitHub #536: a gather() nested in another gather()'s block (label nested_gather536)
 add_subdirectory(aov_output261)          # GitHub #261: an output parameter is the declared channel's storage in both formats (label aov261)
 add_subdirectory(gather_count541)       # GitHub #541: gather() reads its sample count from the first active point (label gather_count541)
