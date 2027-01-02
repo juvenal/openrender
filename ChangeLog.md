@@ -143,6 +143,11 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   capitals, as RISpec 3.2 spells them, and `"xyY"` as well as `"xyy"`, in the renderer and in `libRSLShade`. The
   capitals used to be unknown names: a `.slo` shader converted them as rgb and a `.rslo` shader could give black. A
   name that is still unknown warns each time and converts as rgb under both formats (#562).
+- A varying expression or array element, such as `r * 2` or `a[i]`, can now be the value of a builtin's optional
+  parameter: the `"blur"` and other options of `texture()` and `environment()`, `"maxdist"` of `occlusion()` and
+  `indirectdiffuse()`, and the options and channel values of `texture3d()` and `bake3d()`. It used to fail to compile
+  with "Varying to uniform assignment"; a plain varying variable already worked. An option that RISpec makes uniform,
+  such as `"width"`, still takes a varying value with one warning when the shader runs (#543).
 
 ## [1.4.15] - 2026-12-25
 
