@@ -27,6 +27,9 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   shaders and methods are refused by name until spec 045.
 - `ri.h` declares the types `RtVector`, `RtNormal` and `RtHpoint` that RISpec 3.2 added, so a C program that uses
   them compiles (#563).
+- `ArchiveBegin` takes PRMan's `__handleid` parameter: its value becomes the archive's name, and a RIB file written
+  by openRender names the archive with it. Any other parameter given to `ArchiveBegin` or `ReadArchive` is still
+  ignored, as RISpec defines none, but it now gets a warning instead of being dropped without a word (#559).
 
 ### Changed
 
@@ -136,6 +139,15 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   of any declared variable, a standard one such as `Cs` included, now uses that variable, as in `.rslo`. Existing
   `.slo` files work without being recompiled. One case remains: an output parameter assigned only constant values
   still stays black under `.slo` (#261, #552).
+- `ctransform()` and a colour written `color "space" (...)` accept the colour space names `"XYZ"` and `"YIQ"` in
+  capitals, as RISpec 3.2 spells them, and `"xyY"` as well as `"xyy"`, in the renderer and in `libRSLShade`. The
+  capitals used to be unknown names: a `.slo` shader converted them as rgb and a `.rslo` shader could give black. A
+  name that is still unknown warns each time and converts as rgb under both formats (#562).
+- A varying expression or array element, such as `r * 2` or `a[i]`, can now be the value of a builtin's optional
+  parameter: the `"blur"` and other options of `texture()` and `environment()`, `"maxdist"` of `occlusion()` and
+  `indirectdiffuse()`, and the options and channel values of `texture3d()` and `bake3d()`. It used to fail to compile
+  with "Varying to uniform assignment"; a plain varying variable already worked. An option that RISpec makes uniform,
+  such as `"width"`, still takes a varying value with one warning when the shader runs (#543).
 
 ## [1.4.15] - 2026-12-25
 
