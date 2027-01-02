@@ -3608,13 +3608,14 @@ static void jitSaveLightOutputs(CShadedLight *cLight, const CProgrammableShaderI
         return;
     int globNum = 0;
     for (const CVariable *cVariable = cInst->parameters; cVariable != nullptr; cVariable = cVariable->next) {
-        if (cVariable->storage != STORAGE_MUTABLEPARAMETER)
+        // The interpreter's saveLighting saves a parameter that is a declared global too (GitHub #261): its slot is the global's buffer
+        if (cVariable->storage != STORAGE_MUTABLEPARAMETER && cVariable->storage != STORAGE_GLOBAL)
             continue;
         const size_t itemSize = (cVariable->type == TYPE_STRING) ? sizeof(char *) : sizeof(float);
         const bool uniform = (cVariable->container == CONTAINER_UNIFORM) || (cVariable->container == CONTAINER_CONSTANT);
         const size_t bytes = itemSize * cVariable->numFloats * (uniform ? 1 : ss->numVertices);
         cLight->savedState[2 + globNum] = (float *)ralloc((int)bytes, memory);
-        memcpy(cLight->savedState[2 + globNum], ss->currentLocals[cVariable->entry], bytes);
+        memcpy(cLight->savedState[2 + globNum], ss->currentLocals[cVariable->slot], bytes);
         globNum++;
     }
 }
@@ -4202,6 +4203,8 @@ void CShadingContext::findCoordinateSystem(const char *name, const float *&from,
             to = identityMatrix;
             return;
         default: // NotFound, Unavailable, and no services
+            // An unknown name is the identity for a point and rgb for a colour: the caller's cSystem must never be left unset (GitHub #562)
+            cSystem = COLOR_RGB;
             warning(CODE_BUG, "Unknown coordinate system: %s\n", name);
             from = identityMatrix;
             to = identityMatrix;
@@ -6363,8 +6366,9 @@ void CShadingContext::gatherHeaderRay(CGatherRay *ray, const float *P, const flo
 // gatherHeaderBegin()/gatherHeaderRay() the interpreter uses; the bind-loop ->
 // init() -> apply-uniform-overrides ordering below mirrors plBegin() exactly
 // (execute.cpp).
-void CShadingContext::jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samplesCount, uint32_t callSite, const char *category) {
+void CShadingContext::jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, const float *samples, int strideSamples, uint32_t callSite, const char *category) {
     CShadingState *ss = currentShadingState;
+    const float samplesCount = gatherSamplesCount(samples, strideSamples, ss->tags, ss->numVertices);
 
     // GATHERHEADEREXPR_PRE's plBegin(CGatherLookup, 5): the overrides go
     // through CGatherLookup::bind(), the outputs through addOutput() (their

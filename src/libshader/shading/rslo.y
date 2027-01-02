@@ -413,7 +413,6 @@ static	TRSLObjectFunction		functions[]	=	{
 												// If this is a parameter, allocate a parameter entry and make sure it points to the right location
 												if (parameter) {
 													CVariable	*newVariable;
-													CVariable	*gVariable;
 
 													newVariable					=	new CVariable;
 													strcpy(newVariable->name,name);
@@ -422,6 +421,7 @@ static	TRSLObjectFunction		functions[]	=	{
 													newVariable->numItems		=	numItems;
 													newVariable->numFloats		=	numItems*numComp;
 													newVariable->entry			=	cVariable->index;
+													newVariable->slot			=	cVariable->index;
 													newVariable->usageMarker	=	0;
 													newVariable->storage		=	currentData.currentParameterMutable	? STORAGE_MUTABLEPARAMETER : STORAGE_PARAMETER;
 													if (type == TYPE_STRING) 	newVariable->defaultValue	=	new char*[numItems*numComp];
@@ -434,30 +434,12 @@ static	TRSLObjectFunction		functions[]	=	{
 														pendingSpace.clear();
 													}
 
-													// Is this a global variable ?
-													gVariable					=	libshader::lookupVariable(name);
-													if (gVariable != NULL)	{
-														if (gVariable->storage == STORAGE_GLOBAL) {
-															// If the variable is actually defined
+													// Is this a declared global variable (GitHub #261: the same test the .slo loader makes)?
+													if (libshader::matchDeclaredGlobal(name,newVariable->type,numItems,newVariable->numFloats,cVariable->uniform != FALSE) != NULL) {
+														newVariable->storage						=	STORAGE_GLOBAL;
+														currentData.varyingSizes[cVariable->index]	=	0;		// It takes up no space in the cache
 
-															if (newVariable->type == gVariable->type &&
-																newVariable->numItems == gVariable->numItems &&
-																newVariable->numFloats == gVariable->numFloats &&
-																!(cVariable->uniform ^ ((gVariable->container == CONTAINER_UNIFORM) || (gVariable->container == CONTAINER_CONSTANT)))
-																) {
-
-																// And it matchces the current definition
-
-																newVariable->storage						=	STORAGE_GLOBAL;
-																currentData.varyingSizes[cVariable->index]	=	0;		// It takes up no space in the cache
-
-																// Note: the variable index will be re-pointed at the global when init is run
-															}
-															/*else {
-																// This mismatches the predeclared variable.  Issue warning, and continue
-																warning(CODE_CONSISTENCY,"Parameter \"%s\" in shader \"%s\" mismatches predeclared variable\n",gVariable->name,currentData.name);
-															}*/
-														}
+														// Note: the variable index will be re-pointed at the global when init is run
 													} //If so, then lets ensure we don't delete it by taking a copy
 
 													return	newVariable->defaultValue;

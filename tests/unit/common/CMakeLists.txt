@@ -188,3 +188,17 @@ target_include_directories(test_saved_file_version PRIVATE ${CMAKE_SOURCE_DIR}/s
 target_link_libraries(test_saved_file_version PRIVATE openrendercommon)
 add_test(NAME Common_SavedFileVersion COMMAND test_saved_file_version)
 set_tests_properties(Common_SavedFileVersion PROPERTIES TIMEOUT 60 LABELS "common;unit;format_versions" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
+# GitHub #563: RISpec 3.2 Appendix C's RtVector, RtNormal and RtHpoint. The C test compiles as strict C99 against ri.h alone,
+# as a C program written against the specification would; the C++ test includes ri.h and riVocabulary.h together.
+add_executable(test_ri_vector_types test_ri_vector_types.c)
+set_target_properties(test_ri_vector_types PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_include_directories(test_ri_vector_types PRIVATE ${CMAKE_SOURCE_DIR}/src/ri/parse)
+add_test(NAME Common_RiVectorTypes COMMAND test_ri_vector_types)
+set_tests_properties(Common_RiVectorTypes PROPERTIES TIMEOUT 60 LABELS "common;unit")
+
+add_executable(test_ri_vector_types_cxx test_ri_vector_types_cxx.cpp)
+target_compile_features(test_ri_vector_types_cxx PRIVATE cxx_std_20)
+target_include_directories(test_ri_vector_types_cxx PRIVATE ${CMAKE_SOURCE_DIR}/src)
+add_test(NAME Common_RiVectorTypes_Vocabulary COMMAND test_ri_vector_types_cxx)
+set_tests_properties(Common_RiVectorTypes_Vocabulary PROPERTIES TIMEOUT 60 LABELS "common;unit")

@@ -50,6 +50,7 @@ class CVariable {
         CVariable *next;    // Linked list next (used to maintain shader parameter lists)
 
         int accessor; // Which entry in the locals array are we?
+        int slot = -1; // A shader parameter: its slot in the shader's locals, set by both loaders. `entry` is the declared global's number once the storage is STORAGE_GLOBAL (GitHub #261)
 
         EVariableType type;       // Type
         EVariableClass container; // Container type

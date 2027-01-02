@@ -119,6 +119,9 @@ void CRenderer::initDeclarations() {
     defineCoordinateSystem(colorCieSystem, identityMatrix, identityMatrix, COLOR_CIE);
     defineCoordinateSystem(colorYiqSystem, identityMatrix, identityMatrix, COLOR_YIQ);
     defineCoordinateSystem(colorXyySystem, identityMatrix, identityMatrix, COLOR_XYY);
+    defineCoordinateSystem(colorXyzUpperSystem, identityMatrix, identityMatrix, COLOR_XYZ);
+    defineCoordinateSystem(colorYiqUpperSystem, identityMatrix, identityMatrix, COLOR_YIQ);
+    defineCoordinateSystem(colorXyyMixedSystem, identityMatrix, identityMatrix, COLOR_XYY);
 
     // The Scene Interface resolves declared names and files through these while a renderer session lasts;
     // the services installed before are put back by shutdownDeclarations()

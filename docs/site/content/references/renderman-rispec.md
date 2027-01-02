@@ -50,8 +50,7 @@ quantization, RGB, alpha and depth output, the primitives and the shading langua
 fourteen: `bumpy` is missing (Appendix A).
 
 **Section 2, Language binding.** The C binding (the header `ri.h`) and the byte stream (RIB). openRender declares every procedure
-of the specification's procedure list in `ri.h`, but `ri.h` lacks three types that 3.2 added: `RtVector`, `RtNormal` and
-`RtHpoint`. `orender` reads ASCII RIB, compressed with gzip or not. It does not read the binary encoding of RIB.
+of the specification's procedure list in `ri.h`, and every type, `RtVector`, `RtNormal` and `RtHpoint` included. `orender` reads ASCII RIB, compressed with gzip or not. It does not read the binary encoding of RIB.
 
 **Section 3, Relationship to the Shading Language.** How shaders and the interface meet: parameter lists, and declaring the type
 of a token. Both `Declare` and inline declarations such as `"float Kd"` work.
@@ -173,10 +172,10 @@ trademark of Pixar.
 
 What a 3.2.1 scene or shader can ask for that openRender does not do:
 
-- **Binary RIB.** Only ASCII RIB is read.
-- **`Hider "null"`.** It is reported as unavailable and the frame renders with the reyes hider.
-- **`GeometricApproximation "flatness"`.** Ignored, with a warning.
-- **Motion keys.** Only the first and last key of a motion block count.
+- **Binary RIB.** Only ASCII RIB is read (GitHub #476, spec 073).
+- **`Hider "null"`.** It is reported as unavailable and the frame renders with the reyes hider (GitHub #553).
+- **`GeometricApproximation "flatness"`.** Ignored, with a warning (GitHub #554).
+- **Motion keys.** Only the first and last key of a motion block count (GitHub #555).
 - **`RelativeDetail`.** Stored, and returned by `option("RelativeDetail")`, but it does not scale the level-of-detail choice
   (GitHub #263).
 - **`Perspective`.** The transformations given before it are lost (GitHub #259); use `Projection "perspective"`.
@@ -185,14 +184,17 @@ What a 3.2.1 scene or shader can ask for that openRender does not do:
 - **`"NDC"`, `"raster"` and `"screen"` in shaders.** They are the same as camera space (GitHub #253).
 - **`cellnoise()` and `pnoise()` at negative coordinates.** Every negative cell of `cellnoise()` has the same value
   (GitHub #254), and `pnoise()` is periodic only where all coordinates are positive (GitHub #255).
-- **`PixelVariance`.** Stored, no effect.
-- **`ColorSamples`.** Converts `Color` and `Opacity`; nothing else is spectral.
-- **`MakeCubeFaceEnvironment`.** The field of view is ignored.
-- **`ReadArchive` parameters.** Ignored.
-- **`Dtime()`, `"sblur"`, `"tblur"`.** Missing from the shading language.
-- **`"XYZ"` and `"YIQ"`.** The colour spaces are only known by their lower-case names.
-- **`bumpy`.** The one missing standard shader.
-- **`RtVector`, `RtNormal`, `RtHpoint`.** Missing from `ri.h`.
+- **`PixelVariance`.** Stored, no effect (GitHub #556).
+- **`ColorSamples`.** Converts `Color`, `Opacity` and the colour parameters given to a `Bxdf`; the colours given to
+  shaders and lights and the `Cs` and `Os` of a primitive are not converted (GitHub #557).
+- **`MakeCubeFaceEnvironment`.** The field of view is ignored (GitHub #558).
+- **`ReadArchive` parameters.** Ignored (GitHub #559).
+- **`Dtime()`.** Missing from the shading language (GitHub #560).
+- **`"sblur"` and `"tblur"`.** `shadow()` takes them; `texture()` and `environment()` refuse them as an unknown
+  parameter (GitHub #561).
+- **`"XYZ"` and `"YIQ"`.** openRender knows the colour spaces `"xyz"` and `"yiq"` only, and a name it does not know
+  is silently taken as `"rgb"` (GitHub #562).
+- **`bumpy`.** The one missing standard shader (GitHub #232).
 
 ## Features only 3.1 had
 
@@ -207,29 +209,35 @@ Version 3.2 removed a few things that 3.1 described. openRender treats them this
 - **The Painter's hider.** There is no `"paint"` hider. `Hider "paint"` is reported as unavailable and the reyes hider renders the
   frame.
 - **Flatness.** 3.1 made it the approximation criterion and 3.2.1 still names it; openRender ignores it either way. The size of
-  the pieces a surface is diced into is set by `ShadingRate` and by the [dicing attributes](/manual/reference/attributes#dicing).
+  the pieces a surface is diced into is set by `ShadingRate` and by the [dicing attributes](/manual/reference/attributes#dicing)
+  (GitHub #554).
 - **Radiosity.** 3.1 called the capability Radiosity, 3.2 calls it Global Illumination. openRender has no radiosity solver; its
   global illumination is the photon maps, irradiance cache and point-based methods above.
 
 ## Extensions beyond the specification
 
 Calls and settings that are not in 3.2.1. They are new statements or namespaced settings, so they do not clash with standard ones.
+Some of them are in the RISpec 3.3 draft, which is marked on each.
 
-- `IfBegin`/`ElseIf`/`Else`/`IfEnd`: [Conditional RIB](/manual/reference/conditional-rib)
-- `Resource`: [RIB Resources](/manual/reference/rib-resources)
-- `DisplayChannel`, `ArchiveBegin`/`ArchiveEnd`, `HierarchicalSubdivisionMesh`
-- `MakeBrickMap` and the 3D texture functions: [Baking 3D Textures](/manual/reference/baking-3d-textures)
-- `GeometricApproximation "motionfactor"` and `"focusfactor"`
-- user attributes and options: [User Attributes and Options](/manual/reference/user-attributes-and-options)
+- `IfBegin`/`ElseIf`/`Else`/`IfEnd` (in RISpec 3.3, not 3.2): [Conditional RIB](/manual/reference/conditional-rib)
+- `Resource` (in RISpec 3.3, not 3.2): [RIB Resources](/manual/reference/rib-resources)
+- `DisplayChannel`, `ArchiveBegin`/`ArchiveEnd`, `HierarchicalSubdivisionMesh` (in RISpec 3.3, not 3.2)
+- `MakeBrickMap` and the 3D texture functions (in RISpec 3.3, not 3.2): [Baking 3D Textures](/manual/reference/baking-3d-textures)
+- `GeometricApproximation "motionfactor"` (in RISpec 3.3, not 3.2: named as an attribute `attribute()` can read)
+- `GeometricApproximation "focusfactor"`
+- user attributes and options (in RISpec 3.3, not 3.2): [User Attributes and Options](/manual/reference/user-attributes-and-options)
 - the hiders `raytrace`, `zbuffer` and `photon`: [Hiders](/manual/reference/hiders)
 - the `"implicit"` and `"dlo"` geometry types: [Plug-in ABI](/manual/reference/plugin-abi)
-- `Integrator`, a statement that picks how a frame is rendered (openRender ships one, `"classic"`, the default)
-- `Attribute "trimcurve" "string sense"`, which inverts which side of a trim loop is kept: [Attributes](/manual/reference/attributes#trim-curves)
+- `Integrator`, a statement that picks how a frame is rendered: openRender ships `"classic"`, the default, and `"direct"`
+- `Attribute "trimcurve" "string sense"` (in RISpec 3.3, not 3.2), which inverts which side of a trim loop is kept: [Attributes](/manual/reference/attributes#trim-curves)
 - `Attribute "blobby" "float tolerance"`: [Attributes](/manual/reference/attributes#blobbies)
 - `Option "blobby" "string opcodeorder"`: [Options](/manual/reference/options#blobby-options)
 
-Two calls that other renderers offer outside the specification are not available: `trace()` and the other ray functions take no
-`"subset"` parameter, and `GeometricRepresentation` is reported as not supported.
+Two calls that other renderers offer are not available. The RISpec 3.3 draft gives `occlusion()`, `indirectdiffuse()` and
+`transmission()` a `"subset"` parameter that limits the rays to a group of objects; openRender has no groups. `trace()`,
+`transmission()`, `environment("raytrace")` and a traced `shadow()` accept it and ignore it, `occlusion()` and
+`indirectdiffuse()` warn that it is ignored, and `gather()` refuses it (GitHub #564). `GeometricRepresentation`, in
+neither version of the specification, is reported as not supported (GitHub #565).
 
 {{< pixar-original "/references/pixars-renderman/rispec-32" >}}
 {{< pixar-original "/references/pixars-renderman/rispec-31" >}}

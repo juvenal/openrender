@@ -50,8 +50,7 @@ namespace {
             {"varying vector reference", CONTAINER_VARYING, TYPE_VECTOR, 1, 3, STORAGE_NONE, "reference"},
         };
         for (const Accepted &a : accepted) {
-            CVariable v;
-            std::memset(&v, 0, sizeof(v));
+            CVariable v = {};
             if (parseVariable(&v, nullptr, a.declaration) != TRUE)
                 std::fprintf(stderr, "parseVariable refused \"%s\"\n", a.declaration);
             NW_CHECK(parseVariable(&v, nullptr, a.declaration) == TRUE);
@@ -64,8 +63,7 @@ namespace {
         }
 
         // a name given by the caller wins over an absent one in the text
-        CVariable named;
-        std::memset(&named, 0, sizeof(named));
+        CVariable named = {};
         NW_CHECK(parseVariable(&named, "given", "uniform float") == TRUE);
         NW_CHECK(std::strcmp(named.name, "given") == 0 && named.container == CONTAINER_UNIFORM && named.type == TYPE_FLOAT);
 
@@ -86,8 +84,7 @@ namespace {
             "reference float reference",
         };
         for (const char *declaration : refused) {
-            CVariable v;
-            std::memset(&v, 0, sizeof(v));
+            CVariable v = {};
             if (parseVariable(&v, nullptr, declaration) != FALSE)
                 std::fprintf(stderr, "parseVariable accepted \"%s\"\n", declaration);
             NW_CHECK(parseVariable(&v, nullptr, declaration) == FALSE);

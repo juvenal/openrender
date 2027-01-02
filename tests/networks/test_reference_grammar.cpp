@@ -34,7 +34,7 @@ namespace {
     } while (0)
 
     int parse(CVariable &v, const char *declaration) {
-        std::memset(&v, 0, sizeof(v));
+        v = CVariable();
         return parseReference(&v, declaration);
     }
 
