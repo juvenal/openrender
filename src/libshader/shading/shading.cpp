@@ -6363,8 +6363,9 @@ void CShadingContext::gatherHeaderRay(CGatherRay *ray, const float *P, const flo
 // gatherHeaderBegin()/gatherHeaderRay() the interpreter uses; the bind-loop ->
 // init() -> apply-uniform-overrides ordering below mirrors plBegin() exactly
 // (execute.cpp).
-void CShadingContext::jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samplesCount, uint32_t callSite, const char *category) {
+void CShadingContext::jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, const float *samples, int strideSamples, uint32_t callSite, const char *category) {
     CShadingState *ss = currentShadingState;
+    const float samplesCount = gatherSamplesCount(samples, strideSamples, ss->tags, ss->numVertices);
 
     // GATHERHEADEREXPR_PRE's plBegin(CGatherLookup, 5): the overrides go
     // through CGatherLookup::bind(), the outputs through addOutput() (their
