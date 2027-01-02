@@ -20,6 +20,7 @@
 #include "ri/parse/riInterface.h"
 #include "ri/texture/texmake.h"
 #include "texture_system_test_doubles.h"
+#include "../../support/scopedTempDir.h"
 
 #include <tiffio.h>
 
@@ -110,10 +111,8 @@ static bool sameBytes(const std::string &a, const std::string &b) {
 }
 
 int main() {
-    char dirTemplate[] = "/tmp/cube_face_fov_XXXXXX";
-    const char *dir = mkdtemp(dirTemplate);
-    CHECK(dir != nullptr);
-    const std::string work = dir;
+    ScopedTempDir scratch("orender_cube_face_fov");
+    const std::string work = scratch.path();
 
     CRiInterface *testInterface = new CRiInterface();
     riInstallContext(testInterface);
@@ -155,7 +154,5 @@ int main() {
     printf("fov 120: first %d last %d (expected 54 and 201), largest difference from the ramp %d\n", pix[32 * w], pix[32 * w + w - 1], worst);
     CHECK(worst <= 2);
 
-    const std::string cleanup = "rm -rf '" + work + "'";
-    (void)!system(cleanup.c_str());
     return 0;
 }
