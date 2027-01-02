@@ -51,6 +51,11 @@ namespace libshader {
     // The declared variable, or nullptr
     CVariable *lookupVariable(const char *name);
 
+    // The declared global variable a shader parameter is the storage of (GitHub #261), or nullptr: the variable is declared (STORAGE_GLOBAL) and has the
+    // parameter's type, item count, float count and class (uniform, or varying). Both shader loaders ask it, at load time, for every parameter: a match
+    // makes the parameter STORAGE_GLOBAL and CProgrammableShaderInstance::prepare() points the parameter's slot at the global's storage.
+    CVariable *matchDeclaredGlobal(const char *name, EVariableType type, int numItems, int numFloats, bool uniform);
+
     // A coordinate system named by a parameter default, at bind time (renderer services 2.4.0, GitHub #134): asks the services'
     // getMatrix() with phase == Bind and `instance` as the shader. Found: `from`/`to` and `kind` as the renderer answered (its raw
     // named-system lookup: nothing is substituted) and TRUE. Not found: the identity, `kind` COORDINATE_CUSTOM, no warning, FALSE

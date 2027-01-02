@@ -3608,13 +3608,14 @@ static void jitSaveLightOutputs(CShadedLight *cLight, const CProgrammableShaderI
         return;
     int globNum = 0;
     for (const CVariable *cVariable = cInst->parameters; cVariable != nullptr; cVariable = cVariable->next) {
-        if (cVariable->storage != STORAGE_MUTABLEPARAMETER)
+        // The interpreter's saveLighting saves a parameter that is a declared global too (GitHub #261): its slot is the global's buffer
+        if (cVariable->storage != STORAGE_MUTABLEPARAMETER && cVariable->storage != STORAGE_GLOBAL)
             continue;
         const size_t itemSize = (cVariable->type == TYPE_STRING) ? sizeof(char *) : sizeof(float);
         const bool uniform = (cVariable->container == CONTAINER_UNIFORM) || (cVariable->container == CONTAINER_CONSTANT);
         const size_t bytes = itemSize * cVariable->numFloats * (uniform ? 1 : ss->numVertices);
         cLight->savedState[2 + globNum] = (float *)ralloc((int)bytes, memory);
-        memcpy(cLight->savedState[2 + globNum], ss->currentLocals[cVariable->entry], bytes);
+        memcpy(cLight->savedState[2 + globNum], ss->currentLocals[cVariable->slot], bytes);
         globNum++;
     }
 }

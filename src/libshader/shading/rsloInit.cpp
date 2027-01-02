@@ -234,7 +234,7 @@ void libshader::initialiseRsloInstance(CProgrammableShaderInstance &instance, co
     for (cParameter = currentShaderInstance->parameters; cParameter != NULL; cParameter = cParameter->next, parameterIndex++) {
         assert(cParameter->defaultValue != NULL);
 
-        stuff[SL_VARYING_OPERAND][cParameter->entry] = (TCode *)(rerun != nullptr ? rerun->storage[parameterIndex] : cParameter->defaultValue);
+        stuff[SL_VARYING_OPERAND][cParameter->slot] = (TCode *)(rerun != nullptr ? rerun->storage[parameterIndex] : cParameter->defaultValue);
 
         // Relink the entry point to the global, we already verified the match
         if (rerun == nullptr && cParameter->storage == STORAGE_GLOBAL) {
