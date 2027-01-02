@@ -1,0 +1,33 @@
+# VaryingOption543_Warn_<shader>_<hider>_<format> (GitHub #543): a varying value for an option RISpec 3.2 Table 15.1 makes uniform ("width", "swidth") compiles, and the
+# lookup says so on stderr: `"<name>" parameter was expected to be uniform`, exactly WANT times for each name, the same count for the expression as for the plain
+# variable of the control shader, and the same in both shader formats.
+#
+# -DORENDER=<orender> -DRIB=<scene> -DWORK=<scratch directory> -DSHADERS=<path> -DORENDERHOME=<dir> -DDISPLAYS=<path> -DGEOMETRIES=<dir> -DNAMES=<a|b> -DWANT=<n>
+foreach(_v ORENDER RIB WORK SHADERS ORENDERHOME DISPLAYS GEOMETRIES NAMES WANT)
+    if(NOT DEFINED ${_v})
+        message(FATAL_ERROR "check_warn.cmake: -D${_v} is required")
+    endif()
+endforeach()
+file(REMOVE_RECURSE ${WORK})
+file(MAKE_DIRECTORY ${WORK})
+set(ENV{SHADERS} "${SHADERS}")
+set(ENV{ORENDERHOME} "${ORENDERHOME}")
+set(ENV{DISPLAYS} "${DISPLAYS}")
+set(ENV{GEOMETRIES} "${GEOMETRIES}")
+execute_process(COMMAND ${ORENDER} ${RIB} WORKING_DIRECTORY ${WORK} RESULT_VARIABLE _rc OUTPUT_VARIABLE _o ERROR_VARIABLE _e)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "orender exited with ${_rc}: ${_o}${_e}")
+endif()
+string(REPLACE "|" ";" NAMES "${NAMES}")
+foreach(_n IN LISTS NAMES)
+    string(REGEX MATCHALL "\"${_n}\" parameter was expected to be uniform" _hits "${_o}${_e}")
+    list(LENGTH _hits _count)
+    if(NOT _count EQUAL WANT)
+        message(FATAL_ERROR "\"${_n}\": ${_count} warnings, want ${WANT}:\n${_o}${_e}")
+    endif()
+endforeach()
+string(REGEX MATCHALL "[Ee]rror" _errors "${_o}${_e}")
+if(_errors)
+    message(FATAL_ERROR "errors in the output:\n${_o}${_e}")
+endif()
+message(STATUS "each of ${NAMES} warned ${WANT} time(s)")
