@@ -244,6 +244,11 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   convergence with the REYES hider. Listed here because it was long recorded
   as a gap. See [HIDER_PARITY.md](HIDER_PARITY.md).
 
+- [x] **Colour space names (§11, GitHub #562).** `color "XYZ"`, `"xyz"`, `"YIQ"`, `"yiq"`, `"rgb"`, `"hsv"`, `"hsl"` and both `"xyY"` and `"xyy"` name their
+  spaces in the renderer (`CRenderer::initDeclarations()`) and in `libRSLShade` (`kSpaces`, `shadeServices.cpp`); the capital `"XYZ"` and `"YIQ"` of the
+  specification used to be unknown names. An unknown name converts as `rgb`, with the existing "Unknown coordinate system" warning. Not fixed: the third
+  channel of `xyY` is Z where the CIE's is Y (`convertColorTo`, `colorSpace.cpp`).
+
 ---
 
 - [~] **`illuminance` in volume shaders and the volume and light masks of the lighting builtins (spec 059; extensions beyond RISpec 3.2).**
