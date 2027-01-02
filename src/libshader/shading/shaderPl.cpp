@@ -145,6 +145,12 @@ void CTextureLookup::bind(const char *name, int &opIndex, int step, void *data, 
     else if (strcmp(name, "blur") == 0) {
         add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.blur));
     }
+    else if (strcmp(name, "sblur") == 0) {
+        add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.sblur));
+    }
+    else if (strcmp(name, "tblur") == 0) {
+        add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.tblur));
+    }
     else if (strcmp(name, "width") == 0) {
         expectUniform(name);
         add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.width));
@@ -319,6 +325,12 @@ void CEnvironmentLookup::bind(const char *name, int &opIndex, int step, void *da
     }
     else if (strcmp(name, "blur") == 0) {
         add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.blur));
+    }
+    else if (strcmp(name, "sblur") == 0) {
+        add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.sblur));
+    }
+    else if (strcmp(name, "tblur") == 0) {
+        add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.tblur));
     }
     else if (strcmp(name, "width") == 0) {
         expectUniform(name);
