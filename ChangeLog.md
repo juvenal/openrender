@@ -25,6 +25,8 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   them, a bad array access (an index out of range, `pop` of an empty array, a length that is invalid or over 4096)
   reports one message for each kind and the render goes on; plain RSL 1 array indexes stay unchecked (#406). Class
   shaders and methods are refused by name until spec 045.
+- `ri.h` declares the types `RtVector`, `RtNormal` and `RtHpoint` that RISpec 3.2 added, so a C program that uses
+  them compiles (#563).
 
 ### Changed
 
