@@ -129,6 +129,11 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
 - A `gather()` inside a branch, such as `if (u > 0.2)`, now runs its passes. It used to take its sample count from the
   first point of the batch, so when that point did not enter the branch it could run no passes at all. The count now
   comes from the first point that runs the `gather()`. A `.slo` shader must be recompiled to get the fix (#541).
+- A `.slo` shader's output parameter named like a channel declared with `DisplayChannel` now writes that channel, as
+  a `.rslo` shader's always did; its image used to stay black. A `.slo` output parameter that shares the name and type
+  of any declared variable, a standard one such as `Cs` included, now uses that variable, as in `.rslo`. Existing
+  `.slo` files work without being recompiled. One case remains: an output parameter assigned only constant values
+  still stays black under `.slo` (#261, #552).
 
 ## [1.4.15] - 2026-12-25
 
