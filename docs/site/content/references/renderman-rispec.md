@@ -115,9 +115,9 @@ with `oshader` to bytecode (`.rslo`) for its interpreter, or with `oshader --jit
 code. See [Installing / running openRender](/manual/reference/installing-and-running#compiling-shaders).
 
 **Section 11, Types.** Floats, colours, points, vectors, normals, matrices, strings, arrays, and uniform and varying storage. All
-are supported. The colour spaces openRender knows are `"rgb"`, `"hsv"`, `"hsl"`, `"xyz"`, `"cie"`, `"yiq"` and `"xyy"`, all in
-lower case. The capitalised spellings in the specification's table, `"XYZ"` and `"YIQ"`, are not recognised: a shader that uses
-them gets an unknown coordinate system warning.
+are supported. Every colour space of the specification's table is recognised, spelled as the table spells it: `"rgb"`, `"hsv"`,
+`"hsl"`, `"xyz"` or `"XYZ"`, and `"YIQ"`. openRender also takes `"yiq"`, `"cie"`, and 3.1's `"xyY"` (or `"xyy"`). A name it
+does not know warns each time it is used and is taken as `"rgb"`.
 
 **Section 12, Shader execution environment.** The global variables each kind of shader sees. Surface, light, volume, displacement
 and imager shaders work. A transformation shader compiles, but nothing can bind it: it belonged to `Deformation`, which 3.2
@@ -192,8 +192,7 @@ What a 3.2.1 scene or shader can ask for that openRender does not do:
 - **`Dtime()`.** Missing from the shading language (GitHub #560).
 - **`"sblur"` and `"tblur"`.** `shadow()` takes them; `texture()` and `environment()` refuse them as an unknown
   parameter (GitHub #561).
-- **`"XYZ"` and `"YIQ"`.** openRender knows the colour spaces `"xyz"` and `"yiq"` only, and a name it does not know
-  is silently taken as `"rgb"` (GitHub #562).
+- **`"xyY"`.** A colour converted to xyY holds Z in its third channel, where Y belongs (GitHub #573).
 - **`bumpy`.** The one missing standard shader (GitHub #232).
 
 ## Features only 3.1 had

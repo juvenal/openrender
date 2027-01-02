@@ -136,6 +136,10 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   of any declared variable, a standard one such as `Cs` included, now uses that variable, as in `.rslo`. Existing
   `.slo` files work without being recompiled. One case remains: an output parameter assigned only constant values
   still stays black under `.slo` (#261, #552).
+- `ctransform()` and a colour written `color "space" (...)` accept the colour space names `"XYZ"` and `"YIQ"` in
+  capitals, as RISpec 3.2 spells them, and `"xyY"` as well as `"xyy"`, in the renderer and in `libRSLShade`. The
+  capitals used to be unknown names: a `.slo` shader converted them as rgb and a `.rslo` shader could give black. A
+  name that is still unknown warns each time and converts as rgb under both formats (#562).
 
 ## [1.4.15] - 2026-12-25
 
