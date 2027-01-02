@@ -261,6 +261,12 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   The category rule of §13.3 (a category selects, a leading `-` excludes) is now applied by the interpreter's 6-operand `illuminance` as well, and a light's
   `Ol` is opaque by default and per light (§12.2, table 12.1). Not diagnosed: a use of `L`, `Cl` or `Ol` outside a block (GitHub #271).
 
+- [x] **`RiMakeCubeFaceEnvironment` `fov` (§7.1.2).** The field of view the six faces were rendered with is applied at bake time
+  (GitHub #558): a face with `fov` above 90 and below 180 is cropped to the central tan(45) / tan(fov / 2) of the image in each axis (a pinhole face spans
+  +-tan(fov / 2) of the image plane, the cube face +-1), resampled bilinearly to the source's size by `cropFaceToCube` in `texmake.cpp`, for 8, 16 and 32 bit faces; the baked
+  container and the lookup are unchanged, so a cube holds 90 degree faces whatever it was made from. `fov` 90 or less is the old bake byte for byte (faces narrower than 90
+  leave gaps a bake cannot fill and are used as they are); 180 or more is a `CODE_RANGE` error and is used as 90. `TextureSystem_CubeFaceFov`.
+
 - [x] **`RtVector`, `RtNormal`, `RtHpoint` (Appendix C).** Declared in `ri.h`
   (`RtFloat[3]`, `RtFloat[3]`, `RtFloat[4]`) and in `common/riVocabulary.h`, the
   second copy of the type block (GitHub #563). `Common_RiVectorTypes*`.

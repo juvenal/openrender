@@ -284,3 +284,6 @@ foreach(_mode unbalanced balanced loaded concurrent)
     set_tests_properties(PointCloud_WriteLookup_${_first}${_rest} PROPERTIES TIMEOUT 120 LABELS "texture_tile;unit;pointcloud_write")
 endforeach()
 set_tests_properties(PointCloud_WriteLookup_Field PROPERTIES LABELS "texture_tile;unit;pointcloud_write")
+
+# GitHub #558: MakeCubeFaceEnvironment's fov (faces rendered wider than 90 degrees are cropped to the cube face at bake time; fov 90 is byte for byte the old bake)
+add_texture_system_test(TextureSystem_CubeFaceFov test_cube_face_fov test_cube_face_fov.cpp ENABLED)
