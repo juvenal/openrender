@@ -6988,8 +6988,8 @@ void CRendererContext::RiMakeLatLongEnvironmentV(const char *pic, const char *te
     makeCylindericalEnvironment(pic, tex, &resolver, RI_PERIODIC, RI_CLAMP, filterfunc, swidth, twidth, call.count, call.tokenList, call.valueList);
 }
 
-void CRendererContext::RiMakeCubeFaceEnvironmentV(const char *px, const char *nx, const char *py, const char *ny, const char *pz, const char *nz, const char *tex, float /*fov*/, float (*filterfunc)(float, float, float, float), float swidth, float twidth, int n, const char *tokens[], const void *params[]) {
-    // Partial: cube-face environment assembled; fov is accepted per spec but not applied to the projection.
+void CRendererContext::RiMakeCubeFaceEnvironmentV(const char *px, const char *nx, const char *py, const char *ny, const char *pz, const char *nz, const char *tex, float fov, float (*filterfunc)(float, float, float, float), float swidth, float twidth, int n, const char *tokens[], const void *params[]) {
+    // fov, the field of view the six faces were rendered with, reaches the bake, which crops a face wider than 90 degrees to the cube face (GitHub #558)
     COptions *options;
 
     if (CRenderer::netClient != INVALID_SOCKET)
@@ -6998,7 +6998,7 @@ void CRendererContext::RiMakeCubeFaceEnvironmentV(const char *px, const char *nx
     options = getOptions(FALSE);
     CSearchPathResolver resolver(options->texturePath);
     CImageIOCallParameters call(options, n, tokens, params);
-    makeCubicEnvironment(px, py, pz, nx, ny, nz, tex, RI_CLAMP, RI_CLAMP, &resolver, filterfunc, swidth, twidth, call.count, call.tokenList, call.valueList, FALSE);
+    makeCubicEnvironment(px, py, pz, nx, ny, nz, tex, RI_CLAMP, RI_CLAMP, &resolver, filterfunc, swidth, twidth, call.count, call.tokenList, call.valueList, FALSE, fov);
 }
 
 void CRendererContext::RiMakeShadowV(const char *pic, const char *tex, int n, const char *tokens[], const void *params[]) {

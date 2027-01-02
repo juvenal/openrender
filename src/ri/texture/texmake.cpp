@@ -25,6 +25,7 @@
 //
 ////////////////////////////////////////////////////////////////////////
 #include "texmake.h"
+#include <algorithm>
 #include <stdio.h> // remove()
 #include "common/algebra.h"
 #include "common/diagnostics.h"
@@ -774,11 +775,46 @@ void makeSideEnvironment(const char *input, const char *output, const CTextureFi
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	cropFaceToCube
+// Description			:	Crop a cube face that was rendered wider than 90 degrees to the central 90 degrees (GitHub #558)
+// Return Value			:	The cropped face, resampled to the source's size, in the global arena
+// Comments				:	RISpec 3.2: fov is the full horizontal field of view the six images were made with, and 90 makes the face
+//							edges meet. A pinhole face of field of view fov spans +-tan(fov / 2) of the image plane at unit distance
+//							and the cube face spans +-1, so the cube face is the central tan(45) / tan(fov / 2) of the image in each
+//							axis. The crop is linear in the image plane (no reprojection), sampled bilinearly at the pixel centres.
+template <class T>
+static T *cropFaceToCube(const T *src, int width, int height, int numSamples, float fov, bool integral) {
+    const double scale = 1.0 / tan(0.5 * (double)fov * C_PI / 180.0);
+    T *dst = (T *)ralloc(sizeof(T) * numSamples * (size_t)width * height, globalArena);
+
+    for (int j = 0; j < height; j++) {
+        const double sy = std::min(std::max(0.5 * height + ((j + 0.5) - 0.5 * height) * scale - 0.5, 0.0), (double)(height - 1));
+        const int y0 = (int)sy, y1 = std::min(y0 + 1, height - 1);
+        const double fy = sy - y0;
+
+        for (int i = 0; i < width; i++) {
+            const double sx = std::min(std::max(0.5 * width + ((i + 0.5) - 0.5 * width) * scale - 0.5, 0.0), (double)(width - 1));
+            const int x0 = (int)sx, x1 = std::min(x0 + 1, width - 1);
+            const double fx = sx - x0;
+
+            for (int c = 0; c < numSamples; c++) {
+                const double top = src[((size_t)y0 * width + x0) * numSamples + c] * (1 - fx) + src[((size_t)y0 * width + x1) * numSamples + c] * fx;
+                const double bottom = src[((size_t)y1 * width + x0) * numSamples + c] * (1 - fx) + src[((size_t)y1 * width + x1) * numSamples + c] * fx;
+                const double value = top * (1 - fy) + bottom * fy;
+                dst[((size_t)j * width + i) * numSamples + c] = (T)(integral ? floor(value + 0.5) : value);
+            }
+        }
+    }
+
+    return dst;
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	makeCubicEnvironment
 // Description			:	Create an environment map where each side is a pyramid
 // Return Value			:
 // Comments				:
-void makeCubicEnvironment(const char *px, const char *py, const char *pz, const char *nx, const char *ny, const char *nz, const char *output, const char *smode, const char *tmode, const CTextureFileResolver *path, RtFilterFunc filt, float fwidth, float fheight, int numParams, const char **params, const void **vals, int) {
+void makeCubicEnvironment(const char *px, const char *py, const char *pz, const char *nx, const char *ny, const char *nz, const char *output, const char *smode, const char *tmode, const CTextureFileResolver *path, RtFilterFunc filt, float fwidth, float fheight, int numParams, const char **params, const void **vals, int, float fov) {
     char inputFileName[OS_MAX_PATH_LENGTH];
     const char *names[6];
 
@@ -851,6 +887,9 @@ void makeCubicEnvironment(const char *px, const char *py, const char *pz, const 
             if (sink != NULL) {
                 sink->setTextureFormat(TIFF_CUBIC_ENVIRONMENT);
 
+                if (fov >= 180.0f || fov != fov)
+                    error(CODE_RANGE, "The field of view of a cube face environment (%g) must be less than 180 degrees, the faces are used as 90 degree faces\n", fov);
+
                 for (i = 0; i < 6; i++) {
                     int width, height;
                     CImageInput *faceInput;
@@ -885,6 +924,16 @@ void makeCubicEnvironment(const char *px, const char *py, const char *pz, const 
                         const bool faceOk = readSourceImage(faceInput, inputFileName, data);
                         faceInput->close();
                         delete faceInput;
+
+                        // A face rendered wider than 90 degrees is cropped to the cube face (GitHub #558); 90 or less is the face as it is
+                        if (faceOk && fov > 90.0f && fov < 180.0f) {
+                            if (bitspersample == 8)
+                                data = cropFaceToCube<unsigned char>((const unsigned char *)data, width, height, numSamples, fov, true);
+                            else if (bitspersample == 16)
+                                data = cropFaceToCube<unsigned short>((const unsigned short *)data, width, height, numSamples, fov, true);
+                            else if (bitspersample == 32)
+                                data = cropFaceToCube<float>((const float *)data, width, height, numSamples, fov, false);
+                        }
 
                         // Write the data (a face that could not be read was reported by readSourceImage(); the map is not written, so the file the sink began is removed below)
                         if (faceOk)
