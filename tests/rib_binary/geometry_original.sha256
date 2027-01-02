@@ -1,0 +1,15 @@
+# Spec 073 (T066a): the geometry files as they were before they were converted to RIB Entity Files (the ObjectBegin and ObjectEnd lines deleted).
+# sha256 of the original bytes, the path the file has now, the line the ObjectBegin stood on, its line ending (LF or CRLF), and whether the file
+# ended with a line ending after ObjectEnd (1) or not (0). test_geometry_entity's files test puts the two lines back and must get that sha256.
+# The file names the wrapper by the stem of the path (test_geometry.rib became tests/geometry/test_cube.rib; its wrapper already said test_cube).
+4c2841c9857ccb44a6b917151c58cbcc3557155ed220649ee8e78efc65cb64c3 geometry/asian_dragon.rib 42 LF 1
+24afbff02bd396d507d9ba09549ed7a1f9adc1db739983341dffffc834c2c9c1 geometry/buddha.rib 38 LF 1
+dd6836f8e25932adb7080370d03c9f4fd40785f89b0c25a4b1105f733f26222b geometry/bunny.rib 4 LF 1
+7cbedeb285e88bf4a77f7158997dec6a824764156919a3c7849c4d9d4f6e0964 geometry/cube.rib 3 LF 1
+785ad4b7b358a95b85ecd3db2cad1866026d6f5a106e943ed255bbb6ce997fff geometry/dragon.rib 36 LF 1
+41ce110a7f891be63cd7bd675c466ab1c8398dcf8e7288aaabce3ba30c418d89 geometry/gumbo.rib 3 LF 1
+66d3c30e78d1c2196597a988f381385b8a36bf86ae72b29979d218ac7aabd71c geometry/killeroo.rib 3 LF 1
+109b69fb7c91207d1276865800a9152f3b8cf31c81e505082c800e0f8745758c geometry/teapot.rib 14 LF 1
+c11f2611e80f15a8ebea0005edc2ae080d247969e6fb472046c8db31d486332f tests/geometry/test_cube.rib 5 LF 0
+af3403fd134986204d34cda412de15a296f4f5d17f4e28b2d984c24d0142effa tests/geometry/test_object.rib 3 LF 0
+09b5a2bff4a4bd6efb01576e1dbcebf83950884f4d8d151f76a2d03873c99197 geometry/vase.rib 5 CRLF 1

@@ -201,6 +201,38 @@ namespace {
         expectText(writer(dir, "a", indented(), body), expected, "if, elseif, else and a nested if");
     }
 
+    // T059b: an Else, ElseIf or IfEnd with no IfBegin before it does not move the indentation of what follows
+    void unbalancedElse() {
+        const std::string dir = rbh::workDir("AsciiStyle_UnbalancedElse");
+        const std::string s = kSphere;
+        // at depth 0: flush left, and the next line stays at depth 0
+        const auto outside = [] {
+            RiElse();
+            RiFormat(256, 256, 1);
+            RiElseIf("b", RI_NULL);
+            RiFormat(256, 256, 1);
+            RiIfEnd();
+            RiFormat(256, 256, 1);
+        };
+        const std::string f = "Format 256 256 1\n";
+        expectText(writer(dir, "a", indented(), outside),
+                   "Else\n" + f + "ElseIf \"b\" \n" + f + "IfEnd\n" + f,
+                   "an else, an elseif and an ifend with no ifbegin, outside any block");
+        // inside a world block with no IfBegin: one level out, and the next line is back at depth 1
+        const auto inside = [] {
+            RiWorldBegin();
+            sphere();
+            RiElse();
+            sphere();
+            RiElseIf("b", RI_NULL);
+            sphere();
+            RiWorldEnd();
+        };
+        expectText(writer(dir, "b", indented(), inside),
+                   "WorldBegin\n\t" + s + "Else\n\t" + s + "ElseIf \"b\" \n\t" + s + "WorldEnd\n",
+                   "an else and an elseif with no ifbegin inside a world block");
+    }
+
     // The nested scene of the tests above, written with no style, in the form of the starting tree: flush left
     void defaultForm() {
         const std::string dir = rbh::workDir("AsciiStyle_Default");
@@ -415,6 +447,7 @@ int main(int argc, char **argv) {
                     {{"Blocks", blocks},
                      {"Nested5", nested5},
                      {"IfElse", ifElse},
+                     {"UnbalancedElse", unbalancedElse},
                      {"Default", defaultForm},
                      {"Wide", wide},
                      {"BinaryIgnores", binaryIgnores},

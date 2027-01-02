@@ -2345,16 +2345,23 @@ void CRibOut::RiIfBeginV(const char *expr, int n, const char *tokens[], const vo
 }
 
 void CRibOut::RiElseIfV(const char *expr, int n, const char *tokens[], const void *parms[]) {
-    closeBlock(); // the line is one level out
+    // the line is one level out; with no block open (an ElseIf with no IfBegin) there is no level to leave and none to enter
+    const bool out1 = blockDepth > 0;
+    if (out1)
+        closeBlock();
     out("ElseIf %s ", ribQuoted(expr).c_str());
     writePL(n, tokens, parms);
-    openBlock();
+    if (out1)
+        openBlock();
 }
 
 void CRibOut::RiElse(void) {
-    closeBlock();
+    const bool out1 = blockDepth > 0;
+    if (out1)
+        closeBlock();
     out("Else\n");
-    openBlock();
+    if (out1)
+        openBlock();
 }
 
 void CRibOut::RiIfEnd(void) {

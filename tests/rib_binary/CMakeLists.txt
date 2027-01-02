@@ -133,4 +133,14 @@ endforeach()
 # --- Phase 3: `asciistyle` (T054 to T059) -------------------------------------------------------------------------------------------
 # Green since T057: the style (T056) is in the tree, so these tests are registered outright.
 rb_cases(test_rib_binary_asciistyle test_asciistyle.cpp AsciiStyle 900
-         CASES Blocks Nested5 IfElse Default Wide BinaryIgnores Precedence UnknownEnv UnknownOption ReadBack)
+         CASES Blocks Nested5 IfElse UnbalancedElse Default Wide BinaryIgnores Precedence UnknownEnv UnknownOption ReadBack)
+
+# --- Phase 4: the `Geometry` statement reads a RIB Entity File (T060 to T069) ------------------------------------------------------
+# Out of the guard since T067 (the reader, the two callers, the converted files and the move of the two test models landed).
+rb_cases(test_rib_binary_geometry_entity test_geometry_entity.cpp GeometryEntity 600
+         CASES Formats ExecutedAsWritten NoBoundNoHint Mismatch NoIdentifier NoBlock TwoBlocks Outside Unbalanced StrayEnd Deprecated
+               WrapperNested Once Circular Depth32 CouldNotOpen Precision NestedParse ArchiveInside)
+rb_cases(test_rib_binary_geometry_entity_preview test_geometry_entity_preview.cpp GeometryEntityPreview 600 LINK ribpreview
+         CASES Formats ExecutedAsWritten Messages NothingElse)
+rb_cases(test_rib_binary_geometry_files test_geometry_files.cpp GeometryFiles 1800
+         CASES Shape RewrapHash WrappedEqualsEntity NotInstalled RealLoads)

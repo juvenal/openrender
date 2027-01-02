@@ -30,6 +30,13 @@
 #include <cstddef>
 
 void ribParse(const char *, void (*callback)(const char *, ...));
+
+// Spec 073 (FR-011): read the RIB Entity File of the `Geometry "geometryName"` statement (RISpec 3.2 Appendix D.2) whole, in any RIB form, and execute it
+// as written: its one top-level AttributeBegin/AttributeEnd block, its `Attribute "identifier" "name"` and its `Bound` included. The identifier is
+// compared with geometryName (a mismatch warns and still loads). The deprecated wrapper `ObjectBegin "name"` ... `ObjectEnd` around the block loads for
+// one release with a warning and is not forwarded. Everything it reports goes through the Scene Interface, so every back-end prints the same text
+// (contracts/entity-file.md). The caller has checked that the file opens and keeps the circular-include stack.
+void ribParseEntity(const char *fileName, const char *geometryName);
 void parserCleanup();
 
 // The ColorSamples count in force (3 by default): the number of floats a RIB Color or Opacity statement takes.

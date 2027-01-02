@@ -1,6 +1,5 @@
 ##RenderMan RIB-Structure 1.1 Entity
 # killeroo.rib
-ObjectBegin "killeroo"
 AttributeBegin
 Attribute "identifier" "name" ["killeroo"]
 #Surface "cyslice_subd_matte" "Ka" 0 "Kd" 1 "cyslice_subd_color" [ "subd-1024.tif" ]
@@ -58474,4 +58473,3 @@ SubdivisionMesh "catmull-clark"
  0.279081
 ]
 AttributeEnd
-ObjectEnd

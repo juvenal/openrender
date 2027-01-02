@@ -51,6 +51,7 @@ static void ribAbandonArchives();
 #include <string.h>
 #include <stdarg.h>
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -134,6 +135,120 @@ static	const char			*lightHandleName[1]			=	{NULL};
 static	RtToken				*tokens						=	NULL;
 static	RtPointer			*vals						=	NULL;
 static	TParameter			*parameters					=	NULL;
+
+// ---------------------------------------------------------------------------------------------------------------------------------------
+// The RIB Entity File of a `Geometry "name"` statement (spec 073, FR-011; RISpec 3.2 Appendix D.2; contracts/entity-file.md).
+// ribParseEntity reads the file whole with this parser and executes it as written; the tracking below only observes what the file holds and
+// reports what is wrong with it. The one thing it changes is the deprecated wrapper `ObjectBegin "name"` ... `ObjectEnd` around the entity
+// (not forwarded) and an `AttributeEnd` that closes nothing (refused, so it cannot close the caller's block).
+extern	int			ribCommandLineno;						// defined below: the line of the statement being read
+
+struct TEntityRead {
+	std::string		geometry;					// the name the Geometry statement asked for
+	std::string		file;						// the file that was opened
+	std::string		open;						// one character per block that was forwarded and is still open: 'A' attribute, 'O' object
+	int				blocks			=	0;		// top-level AttributeBegin/AttributeEnd blocks seen
+	int				outside			=	0;		// requests outside every block (not counting the block's own delimiters and the wrapper's)
+	int				outsideLine		=	0;		// the line of the first of them
+	bool			wrapper			=	false;	// the deprecated ObjectBegin "name" wrapper was seen
+	bool			wrapperEnded	=	false;
+	std::string		wrapperName;
+	bool			identSeen		=	false;	// the first block's Attribute "identifier" "name" was seen
+	std::string		identifier;
+	bool			exempt			=	false;	// the statement being read is not a request outside the block (a delimiter or a comment)
+	int				statementLine	=	0;		// the line the statement being read began on (a nested parse changes ribCommandLineno before the statement ends)
+};
+
+static	TEntityRead			*entity			=	NULL;	// the entity file being read by the parse in progress, if any
+static	TEntityRead			*entityNext		=	NULL;	// handed to the next ribParse, which makes it current for its own file
+
+// A message of the entity reader that is said once per file and kind in a process
+static bool entityFirst(const char *kind, const std::string &file) {
+	static std::set<std::string>	said;
+
+	return said.insert(std::string(kind) + "|" + file).second;
+}
+
+static void entityStatementBegin() {
+	if (entity != NULL) {
+		entity->exempt			=	false;
+		entity->statementLine	=	ribCommandLineno;
+	}
+}
+
+// After every statement: a request read while no block is open, and that is not a delimiter, is outside the entity
+static void entityStatementEnd() {
+	if (entity != NULL && entity->open.empty() && !entity->exempt) {
+		if (entity->outside++ == 0)	entity->outsideLine	=	entity->statementLine;
+	}
+}
+
+static void entityComment() {
+	if (entity != NULL)	entity->exempt	=	true;
+}
+
+static void entityAttributeBegin() {
+	if (entity == NULL)	return;
+	if (entity->open.empty())	entity->blocks++;
+	entity->open.push_back('A');
+}
+
+// Returns whether the AttributeEnd is forwarded
+static bool entityAttributeEnd() {
+	if (entity == NULL)	return true;
+	entity->exempt	=	true;
+	if (entity->open.empty()) {
+		error(CODE_NESTING,"Geometry \"%s\": \"%s\" has an AttributeEnd with no AttributeBegin (line %d); it is ignored\n",entity->geometry.c_str(),entity->file.c_str(),ribCommandLineno);
+		return false;
+	}
+	entity->open.erase(entity->open.size()-1);
+	return true;
+}
+
+// Returns whether the ObjectBegin is forwarded. A named ObjectBegin with nothing open and no block read yet is the deprecated wrapper.
+static bool entityObjectBegin(const char *name) {
+	if (entity == NULL)	return true;
+	if (name != NULL && entity->open.empty() && entity->blocks == 0 && !entity->wrapper) {
+		entity->wrapper		=	true;
+		entity->wrapperName	=	name;
+		entity->exempt		=	true;
+		if (entityFirst("wrapper",entity->file))
+			warning(CODE_BADTOKEN,"The geometry file \"%s\" wraps its entity in ObjectBegin \"%s\" ... ObjectEnd. That form is deprecated and will not load in a later release; write the entity as one top-level AttributeBegin/AttributeEnd block (RISpec 3.2 Appendix D.2)\n",entity->file.c_str(),name);
+		return false;
+	}
+	entity->open.push_back('O');
+	return true;
+}
+
+// Returns whether the ObjectEnd is forwarded
+static bool entityObjectEnd() {
+	if (entity == NULL)	return true;
+	if (entity->open.empty()) {
+		if (entity->wrapper && !entity->wrapperEnded) {
+			entity->wrapperEnded	=	true;
+			entity->exempt			=	true;
+			return false;
+		}
+		return true;
+	}
+	entity->open.erase(entity->open.size()-1);
+	return true;
+}
+
+// `Attribute "identifier" "name" [...]` of the first block, at its own level
+static void entityAttribute(const char *name,int n,const RtToken *toks,const RtPointer *values) {
+	if (entity == NULL || entity->blocks != 1 || entity->open.size() != 1 || entity->identSeen)	return;
+	if (strcmp(name,RI_IDENTIFIER) != 0)	return;
+	for (int i=0;i<n;i++) {
+		if (strcmp(toks[i],RI_NAME) == 0 || strcmp(toks[i],"string name") == 0) {
+			const char	*value	=	((const char **) values[i])[0];
+
+			entity->identSeen	=	true;
+			entity->identifier	=	(value != NULL) ? value : "";
+			return;
+		}
+	}
+}
 
 		const char			*ribFile					=	NULL;	// The RIB file that we're parsing now
 		int					ribLineno					=	-1;		// The line number in the rib file (where the parser is at)
@@ -974,6 +1089,7 @@ ribCommands:	ribCommands
 
 					// Save the line number in case we have an error
 					ribCommandLineno		=	ribLineno;
+					entityStatementBegin();
 
 					// Reset the number of parameters
 					floatArgs.numItems		=	0;
@@ -986,6 +1102,7 @@ ribCommands:	ribCommands
 				}
 				ribComm
 				{
+					entityStatementEnd();
 				}
 				|
 				;
@@ -993,6 +1110,7 @@ ribCommands:	ribCommands
 
 ribComm:		RIB_STRUCTURE_COMMENT
 				{
+					entityComment();
 					if (callback != NULL) {
 						callback($1);
 					}
@@ -1275,12 +1393,13 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				|
 				RIB_ATTRIBUTE_BEGIN
 				{
+					entityAttributeBegin();
 					RiAttributeBegin();
 				}
 				|
 				RIB_ATTRIBUTE_END
 				{
-					RiAttributeEnd();
+					if (entityAttributeEnd())	RiAttributeEnd();
 				}
 				|
 				RIB_COLOR
@@ -1841,6 +1960,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				ribPL
 				{
 					if (parameterListCheck(kStatement)) {
+						entityAttribute($2,numParameters,tokens,vals);
 						RiAttributeV($2,numParameters,tokens,vals);
 					}
 				}
@@ -2934,6 +3054,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				{
 					TObject	*nObject	=	new TObject;
 
+					entityObjectBegin(NULL);
 					nObject->handle		=	RiObjectBegin();
 					nObject->index		=	(int) $2;
 					nObject->name		=	NULL;
@@ -2944,18 +3065,20 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				RIB_OBJECT_BEGIN
 				RIB_TEXT
 				{
-					TObject	*nObject	=	new TObject;
+					if (entityObjectBegin($2)) {
+						TObject	*nObject	=	new TObject;
 
-					nObject->handle		=	RiObjectBegin();
-					nObject->index		=	-1;
-					nObject->name		=	strdup($2);
-					nObject->next		=	objects;
-					objects				=	nObject;
+						nObject->handle		=	RiObjectBegin();
+						nObject->index		=	-1;
+						nObject->name		=	strdup($2);
+						nObject->next		=	objects;
+						objects				=	nObject;
+					}
 				}
 				|
 				RIB_OBJECT_END
 				{
-					RiObjectEnd();
+					if (entityObjectEnd())	RiObjectEnd();
 				}
 				|
 				RIB_OBJECT_INSTANCE
@@ -3247,6 +3370,11 @@ void	ribParse(const char *fileName,void (*c)(const char *,...)) {
 		FILE				*savedRibIn							=	ribin;
 		CRibInputFilter		*savedRibFilter						=	ribFilter;
 		long long			plainSize							=	-1;
+		TEntityRead			*savedEntity						=	entity;
+
+		// An ordinary parse is not the entity file of the statement that is being read: it has no tracking of its own unless ribParseEntity handed it one
+		entity				=	entityNext;
+		entityNext			=	NULL;
 
 		// Guard against the depreciated fdopen on windoze
 #ifdef _WINDOWS
@@ -3318,6 +3446,7 @@ void	ribParse(const char *fileName,void (*c)(const char *,...)) {
 
 		delete ribFilter;
 		ribFilter			=	savedRibFilter;
+		entity				=	savedEntity;
 
 		if (ribin != NULL) {
 #ifdef HAVE_ZLIB
@@ -3375,6 +3504,60 @@ void	ribParse(const char *fileName,void (*c)(const char *,...)) {
 }
 
 
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	ribParseEntity
+// Description			:	Read the RIB Entity File of a `Geometry "name"` statement (spec 073, FR-011, contracts/entity-file.md)
+// Return Value			:	-
+// Comments				:	The file is parsed whole by ribParse (any RIB form, its own tables) and executed as written. What it is checked for is
+//							reported here, after the parse, in the order of contracts/entity-file.md.
+void	ribParseEntity(const char *fileName,const char *geometryName) {
+	TEntityRead		read;
+	const char		*name	=	geometryName;
+
+	read.geometry	=	name;
+	read.file		=	fileName;
+
+	entityNext		=	&read;
+	ribParse(fileName,NULL);
+	entityNext		=	NULL;
+
+	const char		*file	=	fileName;
+
+	// The file ended inside a block: the reader closes what it forwarded, innermost first, so the caller's own blocks stay balanced
+	if (!read.open.empty() || (read.wrapper && !read.wrapperEnded)) {
+		const bool	inObject	=	read.open.empty() ? true : (read.open[read.open.size()-1] == 'O');
+
+		error(CODE_NESTING,"Geometry \"%s\": \"%s\" ends inside its %s block\n",name,file,inObject ? "ObjectBegin" : "AttributeBegin");
+
+		while (!read.open.empty()) {
+			const char	top	=	read.open[read.open.size()-1];
+
+			read.open.erase(read.open.size()-1);
+			if (top == 'A')	RiAttributeEnd();
+			else			RiObjectEnd();
+		}
+	}
+
+	if (read.blocks == 0) {
+		error(CODE_MISSINGDATA,"Geometry \"%s\": \"%s\" holds no entity (no top-level AttributeBegin/AttributeEnd block)\n",name,file);
+		return;
+	}
+
+	if (read.blocks > 1 && entityFirst("blocks",read.file))
+		warning(CODE_CONSISTENCY,"Geometry \"%s\": \"%s\" holds %d entities; a RIB Entity File holds one (RISpec 3.2 Appendix D.2). All are loaded\n",name,file,read.blocks);
+
+	if (!read.identSeen) {
+		if (entityFirst("noidentifier",read.file))
+			warning(CODE_CONSISTENCY,"Geometry \"%s\": the entity in \"%s\" has no Attribute \"identifier\" \"name\"; it is loaded as it is\n",name,file);
+	} else if (read.identifier != name) {
+		if (entityFirst("mismatch",read.file))
+			warning(CODE_CONSISTENCY,"Geometry \"%s\": the entity in \"%s\" is named \"%s\" (Attribute \"identifier\" \"name\"); it is loaded as it is\n",name,file,read.identifier.c_str());
+	}
+
+	if (read.outside > 0 && entityFirst("outside",read.file))
+		warning(CODE_CONSISTENCY,"Geometry \"%s\": \"%s\" has a request outside its entity's block (line %d); it is executed as written\n",name,file,read.outsideLine);
+}
 
 ///////////////////////////////////////////////////////////////////////
 // Function				:	parserCleanup

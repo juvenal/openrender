@@ -24,8 +24,8 @@ single points and adds one new piece on each side, so the ASCII paths stay byte 
   construction. Binary output is a separate byte-oriented path (FR-019) with its own staging buffer, so the #380 scratch-buffer bug does not
   reach it.
 - **Around them:** `Option "rib" "format"`, `"asciistyle"`, `RIFORMAT`, `RICOMPRESSION`, `RIASCIISTYLE` (Scene Interface); the `ribconvert` program,
-  which registers a `"ribout"` back-end and starts through `RiBeginBackEnd`, so it reads no `.orenderrc`; the `Geometry` statement's named-object
-  reader moved onto the scanner in both contexts; the Python and Lua bindings; the `rib` object of `orender --capabilities` (schema 1.1.0 for that
+  which registers a `"ribout"` back-end and starts through `RiBeginBackEnd`, so it reads no `.orenderrc`; the `Geometry` statement's entity-file
+  reader (`ribParseEntity`: the whole file read by the scanner and executed as written) in both contexts; the Python and Lua bindings; the `rib` object of `orender --capabilities` (schema 1.1.0 for that
   report alone); documents.
 
 ## Technical Context
@@ -83,13 +83,13 @@ is written to the recommended ones.
       `SceneInterface_RibOutNoCore` cover `src/ri/parse/` and `src/ri/output/`). The capability report (renderer core, the composition root) reads the Scene
       Interface's format list through one new header; the core may depend on every domain.
 - [x] Every added or altered cross-domain dependency has its interface in the design artifacts: none is added; the Scene Interface's own additions (the
-      `"ribout"` back-end, the format list, the named-object entry) are in [contracts/](contracts/).
+      `"ribout"` back-end, the format list, the entity-file entry) are in [contracts/](contracts/).
 - [x] No hider-specific special case; nothing here touches a hider.
 - [x] No plug-in interface (shadeop, procedural, display) changes; their ABI versions are untouched.
 - [x] Registered violations: none touched. `ribOut` and the parser keep their allowlist lines; the plan adds none (SC-008).
 
 **Post-design re-check**: the design adds one source file per side in the Scene Interface and no include edge, so the table is unchanged.
-`rendererContext.cpp` loses its line-scan reader (the anonymous-namespace line-scan helpers and `loadAndExecuteNamedGeometry`; the line numbers of the starting tree are dropped, the code is located by name after the pre-implement merge of master) and gains a call to one Scene Interface function; that file is in spec 064's area (see "Files shared with 045 and 064").
+`rendererContext.cpp` loses its line-scan reader (the anonymous-namespace line-scan helpers and the body of `loadAndExecuteNamedGeometry`; the line numbers of the starting tree are dropped, the code is located by name after the pre-implement merge of master) and gains a call to one Scene Interface function, `ribParseEntity` (the circular-include stack, the depth limit and "Could not open geometry file" stay); that file is in spec 064's area (see "Files shared with 045 and 064").
 
 ## Project Structure
 
@@ -106,7 +106,7 @@ specs/073-binary-rib/
 │   ├── output-controls.md      # Option, environment, precedence, asciistyle, the bindings
 │   ├── ribconvert.md           # command line, exit status, what is kept
 │   ├── capabilities-rib.md     # the `rib` object, schema 1.1.0 of the capability report, the guide's version statement
-│   └── named-object.md         # the Geometry statement's reader
+│   └── entity-file.md          # the Geometry statement's reader: a RIB Entity File (RISpec 3.2 Appendix D.2)
 ├── checklists/requirements.md
 └── tasks.md             # not made by this stage
 ```
@@ -116,7 +116,7 @@ specs/073-binary-rib/
 ```text
 src/ri/parse/
 ├── rib.l                  # edited: YY_INPUT goes through the filter (the `HAVE_ZLIB` branch and the existing fallback); two marker rules; the ReadArchive name buffer is sized to the name; the file stack records the filter
-├── rib.y                  # edited: ribParse makes and saves the filter; riberror stays silent for an error the scanner already reported; ribParseNamedObject (research R12)
+├── rib.y                  # edited: ribParse makes and saves the filter; riberror stays silent for an error the scanner already reported; ribParseEntity (research R12)
 ├── ribInputFilter.{h,cpp} # NEW: CRibInputFilter, the pull decoder (common/ includes only)
 └── ri.cpp                 # edited: RiOptionV before RiBegin reads "format" and "asciistyle" (the environment is read in the writer)
 src/ri/output/
@@ -148,7 +148,7 @@ Each phase is one push to the pull request: build, the phase's labels with red a
 | 1 | Reader: `CRibInputFilter`, the two marker rules, the `YY_INPUT` redirect (the `HAVE_ZLIB` branch and the existing `fread` fallback), per-file filter switching at the places `ribin` changes, the `ReadArchive` name buffer fix, `riberror` suppression, the limits | US1, US2, US7 | `rib_binary` (vectors, widths, mixing, gzip, standard input and descriptor, chunk sizes 1/2/3/7, truncation at every byte, the four errors and resynchronisation, `ReadArchive` on both archive paths, the RunProgram marker), `rib_parse`, the oracle on text |
 | 2 | Writer: `CRibBinaryEncoder`, the binary branch of `out()`, `Option "rib" "format"`, `RIFORMAT`, `RICOMPRESSION`, the tokens and declared names, the staging buffer and its flush rules, archives (`ArchiveBegin`) | US3, US4 | `rib_binary` (round trip of every request `CRibOut` writes, gzip, `ArchiveBegin`, RunProgram), SC-007 size, `rib_parse` |
 | 3 | `asciistyle` and `RIASCIISTYLE` (block depth in `CRibOut`) | US6 | style tests; the default output byte-identical |
-| 4 | The `Geometry` reader on the scanner in both contexts (`ribParseNamedObject`) | US1 (FR-011) | the existing geometry scenes unchanged; new gzip and binary geometry files |
+| 4 | The `Geometry` statement reads a RIB Entity File with the scanner in both contexts (`ribParseEntity`); the eleven files converted; the two test models renamed and moved to `tests/geometry/` | US1 (FR-011) | the existing geometry scenes unchanged (35 tests and the byte oracle); new gzip, binary and mixed geometry files; the messages |
 | 5 | `ribconvert`: the `"ribout"` back-end, the program, the man page | US5 | converter tests; a round trip through the converter; the nightly-only conversion of every visual scene (SC-002) |
 | 6 | Bindings: Python and Lua controls and binary output | US4 (FR-026) | `Bindings_FirstScene_*` unchanged; new byte-identity and read-back tests |
 | 7 | Capability report: the `rib` object, schema 1.1.0, the guide, `MachineInterface_*` | US8 | `-L '^machine_interface$'` with the moved number |
@@ -171,7 +171,7 @@ The plan read the other two specs' current documents (their worktrees hold a spe
   the `ribconvert` line) and `src/ri/CMakeLists.txt` (073 adds two sources; 064 adds its own).
 - **Shared with the #405 work, now merged** (PR #497; master has moved again, #499 is PR #514): `DEVNOTES_DETAILS/MACHINE_INTERFACE.md`, `capabilities.schema.json`, `capabilityReport.cpp`, `tests/machine_interface/test_capabilities_cli.cmake` and `test_doc_paths.cpp`. #405 moves `sloinfo --json` to 1.1.0 and states that each tool keeps its own number; 073 moves the capability report alone to 1.1.0 and the event stream stays at 1.0.0. The line numbers the plan once quoted are dropped: the coordinator merges master before implement, and Phase 7 re-reads those files as they stand then.
 - **Spec 073 alone**: `src/ri/parse/rib.l`, `rib.y`, `ri.cpp` (the pre-`RiBegin` option branch), `src/ri/output/`, `src/ribconvert/`, the preview's
-  `ribGeometryContext.cpp`, the bindings, `tests/unit/rib_parse/`, `tests/rib_binary/`, `tests/bindings/`.
+  `ribGeometryContext.cpp`, the eleven geometry files (`geometry/*.rib` and the two that move to `tests/geometry/`: only their wrapper lines, and a rename), the bindings, `tests/unit/rib_parse/`, `tests/rib_binary/`, `tests/bindings/`.
 
 ## Complexity Tracking
 

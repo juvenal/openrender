@@ -189,3 +189,62 @@ Each patch was applied to the staged source, built with `cpujob`, run against th
 ### The Linux skip of `TextUnchanged_*`
 
 The 11 `RibBinary_TextUnchanged_*` tests skip on Linux by design (their baselines are macOS's, `test_text_unchanged.cpp` lines 8 to 12 and 233 to 236, and the comment at their registration in `tests/rib_binary/CMakeLists.txt`). Linux is covered by the byte oracle on both platforms at the end of converge (FR-027, SC-006). The reader's cast of a number outside the int range, which the Linux gate found through `WriterPolicy_IntegerRange`, is still open: #547.
+
+## Phase 4: the `Geometry` statement reads a RIB Entity File (T059b to T069; US1, FR-011)
+
+The phase was re-cut by the maintainer: the file of `Geometry "name"` is read whole, as written, with `ribParseEntity` (no name selection, no skip flag, no muted sink, no edit of `ri.cpp` or of the lexer). Tree: HEAD 805fcef7 plus the phase. Every job went through `cpujob`.
+
+### T060: the baseline on the unchanged tree (805fcef7)
+
+35 of 35 tests that render the shipped models pass (log `p4-unchanged-base.log`): the 26 `Visual_*` scenes, `Parity_flatshade`, `Parity_flatshade-cells`, `Parity_aov`, `Parity_aov-cells`, `Parity_depthdefault` and `TeapotOrientation_{front,below}_{reyes,raytrace}`. The byte-oracle scenes that name a shipped model with a `Geometry` statement are 41 of the 1368 scenes of `oracle/base-macos.json` (case t1); their paths are in `tools/geometry-scenes.txt`. The parse-only corpus scenes `tests/RIB/test_geometry.rib` and `test_geometry_usage.rib` (`Geometry "test_cube"`, `"test_object"`) render nothing: their manifest lines, `baseline/full` records and the oracle start indexes of specs 041 and 042 are unchanged.
+
+### T059b: `Else`, `ElseIf` and `IfEnd` with no `IfBegin` (Phase 3's writer)
+
+`RiElseIfV` and `RiElse` moved the indentation level when `blockDepth` was 0: `Else` at depth 0 left the following line with a leading tab. `RibBinary_AsciiStyle_UnbalancedElse` (new, depth 0 and inside a world block) was red for that reason (`Else\n\tFormat ...`), and is green after the guard `const bool out1 = blockDepth > 0;` in `ribOut.cpp`. All 11 `RibBinary_AsciiStyle*` tests pass. Reverting the guard makes the case fail again (shown before the fix).
+
+### Red (T063)
+
+The red state keeps the reader (`rib.y`, `rib.h`), because the tests link `ribParseEntity`, and keeps the two callers, the eleven files and the two test models as they were (the old line scan, the wrapper lines, the models in `geometry/`), built with `-DOPENRENDER_073_RED_TESTS=ON`. 27 of the 28 new tests fail, for the reason that the old callers give ("Named geometry 'cube' not found in file ...", "Geometry 'test_cube' not found in geometry path", the wrapper lines still in the files). `GeometryEntity_CouldNotOpen` passes on the old code too: the message is the callers', unchanged (a guard, not a red test). A first red run had the sink installed before `RiWorldBegin`, so every case carried "Every display failed to start"; found by the run, fixed in `geometry_session.h` (the sink is installed after `RiWorldBegin`).
+
+### Green (T064 to T067)
+
+- `RibBinary_GeometryEntity_*` 19, `RibBinary_GeometryEntityPreview_*` 4 and `RibBinary_GeometryFiles_*` 5: 28 of 28. The guard `OPENRENDER_073_RED_TESTS` is OFF in the tree and the three programs are registered outright.
+- `ArchiveInside` found a defect in the reader on its first green run: the line of a request outside the block was read at the end of the statement, after a nested parse (a `Bound` whose handler reads an archive through the API) had changed `ribCommandLineno`; the line now comes from the statement's own start (`TEntityRead::statementLine`). A nested ordinary parse has no entity tracking.
+- `ctest -L 'rib_binary|rib_parse'`: 177 of 177 (152 `rib_binary`, 25 `rib_parse`).
+- The 35 tests of T060, by name: 35 of 35.
+- `tools/oracle.py --spec specs/073-binary-rib --build build --check base --scenes specs/073-binary-rib/tools/geometry-scenes.txt --jobs 2`: checked 41 renders (41 scenes, case t1) against base: 0 differing.
+- No reference, threshold, list or count moved. The eleven geometry files differ from their originals by their two wrapper lines and nothing else (`git diff --numstat`: 0 added, 2 removed in each; the two test models are renames). `RibBinary_GeometryFiles_RewrapHash` puts the lines back and gets the original SHA-256 of each file (`tests/rib_binary/geometry_original.sha256`, from `git show HEAD:...`; `vase.rib` is CRLF).
+
+### Mutations (T068)
+
+Each mutation was applied to `src/ri/parse/rib.y`, rebuilt, run against the three programs and reverted (the reverted source equals the saved final source).
+
+| # | mutation | fails |
+|---|---|---|
+| 1 | the wrapper's `ObjectBegin` is forwarded | `GeometryEntity_Deprecated`, `_WrapperNested`, `GeometryEntityPreview_Messages`, `GeometryFiles_WrappedEqualsEntity` |
+| 2 | a nested ordinary parse inherits the entity's tracking (`if (entityNext != NULL) entity = entityNext;`) | `GeometryEntity_ArchiveInside` (a first form that drops the assignment altogether removed all tracking and failed 22 tests: too blunt, replaced) |
+| 3 | the identifier is not compared with the name asked for | `GeometryEntity_Mismatch`, `_Once`, `_NestedParse`, `GeometryEntityPreview_Messages` |
+| 4 | a block left open is not closed at the end of the file | `GeometryEntity_Unbalanced` |
+| 5 | the once-per-file warnings are said at every load | `GeometryEntity_Once`, `_Deprecated` |
+
+The T059b mutation (no guard) was shown red above.
+
+### Architecture (T069)
+
+`ctest -L architecture`: 55 of 55. No allowlist, domain-map or metrics line moved.
+
+### The install (DESTDIR, never `--prefix`)
+
+`DESTDIR=<scratch> cmake --install build`: the installed `geometry/` holds exactly `asian_dragon buddha bunny cube dragon gumbo killeroo teapot vase` (9 files); no `test_cube`, `test_object` or `test_geometry` anywhere in the installed tree. The install rule `file(GLOB geometry_rib_files geometry/*.rib)` is unchanged.
+
+### `rendererContext.cpp` for spec 064 (hunks by function name; nothing else in the file changed)
+
+1. The anonymous namespace above `loadAndExecuteNamedGeometry`: the two helpers `isLineObjectBeginWithName` and `lineStartsWith` are removed; `kGeometryExpandStackMax`, `geometryExpandStack` and `geometryExpandDepth` stay.
+2. `CRendererContext::loadAndExecuteNamedGeometry`: the line scan, the temporary file and their messages are replaced by a `fopen` test (the same "Could not open geometry file" error, `CODE_NOFILE`) and a call to `ribParseEntity(filename, objectName)` between the push and the pop of the expansion stack. The circular-include check, the depth limit and the caller `RiGeometryV` are unchanged.
+
+### Things to know
+
+- The text of M7a for an object left open says "ends inside its ObjectBegin block"; the approved text was "or `inside ObjectBegin`" and the exact phrase was mine (flagged in the report).
+- In `orender-wire` the "Could not open geometry file" error now comes from the Scene Interface's diagnostics; the preview printed its own `fprintf` before.
+- The statements that produce an error (a request whose own arguments are refused) still count as a request outside the block for M6.
+- Still open: #547 (a number outside the int range read as int); it is not touched here.

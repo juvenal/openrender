@@ -152,60 +152,26 @@ token at its second use and referenced after, never when the table is full (65,5
 directive in a future `out()` format string makes the encoder refuse (`CODE_BUG`) and the round-trip test over every request fails on it.
 **Alternatives.** Rewrite the 346 sites to a typed token interface (rejected: Complexity Tracking); transcode the formatted text (loses the exact values: `%g` keeps six digits).
 
-### R12. The `Geometry` statement (FR-011, Q1)
-**Decision.** A new Scene Interface function `ribParseNamedObject(fileName, objectName)` in `rib.y` parses the geometry file **itself**, so the filter, the tables and the offsets are the file's own, and executes
-only the body of the object whose `ObjectBegin "name"` matches: the `RIB_OBJECT_BEGIN RIB_TEXT` production that matches sets the selection, nested `ObjectBegin` and `ObjectEnd` count the depth, the `ObjectEnd`
-at depth zero ends the parse (the `YYACCEPT` path `ribAbandonArchives` already has), and a file-level flag makes `check()` in `ri.cpp` return at once for every request outside the object, with the
-diagnostic sink muted there, so what the line scan never read is still not read. The renderer and the preview call it in place of their line scans and delete the two helper functions; the
-circular-include stack stays in the callers. The named-object not found and `ObjectEnd` not found messages stay (the function returns whether it found and ended the object).
-**Rationale.** Binary and gzip need the decoder state of the original stream (a definition made before the object is used inside it), so extracting bytes or text and parsing the copy cannot work;
-re-encoding the object through `CRibOut` would round float values to six digits and cannot write `Procedural` (#496).
-**Alternatives.** Keep the line scan for plain text and use the scanner only for gzip and binary (two readers; recommended against in Q1); a `CRiInterface` filter forwarding the object's calls (about 200 virtual
-methods).
-
-### R13. Options, environment and tokens (FR-016, FR-022, FR-023)
-**Decision.** New tokens `RI_FORMAT` ("format") and `RI_ASCIISTYLE` ("asciistyle") in the triple (gotcha 22); the values are literals as for `"gzip"` and `"none"` today, and `"binary"` is `RI_BINARY`.
-`"format"` and `"asciistyle"` are declared as strings in `declarations.cpp` and `declareDefaultVariables`. The three controls become a small struct in `ribOut.cpp` with a tri-state each (unset, a value),
-set by `CRibOut::RiOptionV` and by `ri.cpp`'s pre-`RiBegin` branch; `preferCompressedRibOut` stays for the existing callers and a name's suffix still forces gzip. A writer resolves, when it is created: the option, else
-`RIFORMAT`/`RICOMPRESSION`/`RIASCIISTYLE` read with `osEnvironment`, else the default; an unknown value is one warning (`CODE_BADTOKEN`) and the default for the environment, an error for the option as
-`"compression"` has today. A RunProgram child inherits the environment and `RiBegin(RI_NULL)` with `OPENRENDER_RUNPROGRAM` set writes to standard output through the same resolution (D7).
-
-### R14. `asciistyle` (FR-023, D8)
-**Decision.** `indented` adds one tab per open block to each line: a depth counter in `CRibOut` moved by the `*Begin`/`*End` methods (`FrameBegin`, `WorldBegin`, `AttributeBegin`, `TransformBegin`, `SolidBegin`, `ObjectBegin`, `MotionBegin`,
-`ResourceBegin`, `ArchiveBegin`, `IfBegin`; `ElseIf` and `Else` print one level out and `IfEnd` closes) and a line-start flag in `out()`'s ASCII branch that is consulted only when the style is on; `wide` is accepted and changes nothing. The default branch is the existing code.
-
-### R15. `ribconvert` (FR-024, FR-025; D12, D13)
-**Decision.** `ribOut.cpp` registers a second self-registering hook, `RiRegisterBackEnd("ribout", factory)` (argument: the output name, or null for standard output), next to the existing `RiRegisterRibOutFactory`. `ribconvert`
-sets the writer options with `RiOption("rib", ...)` before `RiBeginBackEnd`, starts it (so no `.orenderrc` is read and `ORENDERHOME` plays no part), calls `ribParse` once per input in the order given, and ends the session.
-`ReadArchive` is expanded by the scanner, `IfBegin` and relatives are written through (the parser never evaluates them), a `Procedural` is the writer's own error (GitHub #496), plain `#` comments are not kept and `#!`
-comments and `ArchiveRecord` statements are (D12). Exit status: 0, 1 for a usage error, 255 when any error was reported (a handler counts severities), taken from `src/orender/exitStatus.h`'s table by including that header
-(a header-only table; the tool is not a domain). Links `ribOut` and `openrendercommon` only.
-
-### R16. The bindings (FR-026)
-**Decision.** Each binding gets a small `_Encoder`/`Encoder` class beside its text writer that implements D3 over the call's own values, and `Begin` resolves option, then environment, then default as the C writer does. Python
-writes through `sys.stdout.buffer`, `open(name, "wb")` or `gzip.open`; Lua through `io.stdout`, `io.open(name, "wb")` and `io.popen(cmd, "w")`, with `string.pack`. Byte identity between the two is tested with one
-shared call list that both run. With no `format` set the existing text path is not touched (`Bindings_FirstScene_*`). `Option("rib", ...)` before `Begin` is stored and consumed (Python and Lua alike), after `Begin` it
-is written as today except for the three controls, which are not written (D6, FR-026). Lua older than 5.3 has no `string.pack`: Q4.
-
-### R17. The capability report (FR-028)
-**Decision.** A header `src/ri/output/ribOutFormats.h` lists the formats (`ascii`, `binary`), the compressions (`gzip` under `HAVE_ZLIB`, else none) and the styles (`indented`, `wide`); `capabilities.cpp` copies them into
-`SCapabilities::rib`; `capabilityReport.cpp` writes the required object `rib` and one text line `RIB: formats ascii binary; compressions gzip; ascii styles indented wide`; the `schema` string of the capability report and the
-schema file's title become 1.1.0, the new object is added to its required list, `test_capabilities_cli.cmake` and the report tests move to 1.1.0 for that report only, `--events` stays at 1.0.0 and `sloinfo` is the #405 pull
-request's. The guide's header, its schema rows and its closing paragraph state the number of each output separately. `MachineInterface_SchemaMutation` renames `rib` and its three members in turn.
-
-### R18. Tests, the oracle, fuzz and the measurement
-**Decision.** (1) The vectors come from a test-only encoder written from Table C.1 independently of the product's encoder (the product's writer is checked against the reader and the reader against the independent vectors,
-so one wrong reading of the table cannot hide in both). (2) The call log double records every `CRiInterface` call with its arguments; text and binary forms of the same scene must give equal logs. (3) The fuzz harness
-feeds mutated vectors and random streams to `ribParse` on an AddressSanitizer and UndefinedBehaviorSanitizer build (`-j2`, one million inputs, `cpujob`) with a memory cap and checks that every refusal gives one named
-message. (4) The byte oracle (`tools/oracle.py --spec specs/073-binary-rib`) runs on the text corpus on both platforms; no scene of the oracle contains a byte of the new forms. (5) The ASCII read-speed measurement
-(informational) reads the largest text scene 20 times with the starting tree's parser and 20 times with the new one (a parse-only driver), and records the two medians in the validation notes.
+### R12. The `Geometry` statement (FR-011, Q1, revised in phase 4)
+**Decision.** The file of `Geometry "name"` is a RIB Entity File (RISpec 3.2 Appendix D.2: one attribute block, with `Attribute "identifier" "name"` and a `Bound`, and no `ObjectBegin` wrapper), and a new Scene
+Interface function, `void ribParseEntity(const char *fileName, const char *geometryName)` in `rib.{h,y}`, parses it **whole** with `ribParse`, so the filter, the tables and the offsets are the file's own, and
+every request is executed as written. There is no selection, no skip flag in `check()`, no muted sink, no suppression of `ReadArchive` and no edit of `ri.cpp` or of the lexer. The parser only follows the
+blocks the file opens (a small state in `rib.y`, given to the parse through a pending pointer that `ribParse` makes current for its own file and restores, so an ordinary nested parse has none): it reports
+what the file holds (an identifier that is not the name, none, no block, two blocks, a request outside the block, a file that ends inside its block: `contracts/entity-file.md`), and it refuses only the
+deprecated wrapper pair (`ObjectBegin "name"` with nothing open and no block yet, and its `ObjectEnd`) and an `AttributeEnd` with nothing open. The wrapper form loads for one release with one warning per file.
+The renderer and the preview call it in place of their line scans and delete the helper functions; the circular-include stack, the depth limit and "Could not open geometry file" stay in the renderer's caller.
+**Rationale.** Binary and gzip need the decoder state of the original stream (a definition made before the entity is used inside it), so extracting bytes or text and parsing the copy cannot work;
+re-encoding through `CRibOut` would round float values to six digits and cannot write `Procedural` (#496). Reading the file whole as the entity it is removes the selection machinery of the first design (the
+skip flag in `check()` with its eight bypassing requests, the muted sink and the lexer gate for `ReadArchive`), and the messages come from the Scene Interface, so the renderer and `orender-wire` print the same.
+**Alternatives.** Select the object by name (the first design, in the Clarifications of 2026-12-29: more state and a change of `ri.cpp`); keep the line scan for plain text and use the scanner only for gzip
+and binary (two readers); a `CRiInterface` filter forwarding the object's calls (about 200 virtual methods).
 
 ## C. Questions for the maintainer (each with its recommended answer; the plan is written to the recommended one)
 
 **Answered 2026-12-29: the maintainer approved all four as recommended** (Q1 (a), Q2 deliver as they are, Q3 64 MiB and 2^26, Q4 Lua 5.3 or newer, else one warning and text). They are recorded in the spec's Clarifications.
 
-**Q1. How does the `Geometry` statement find its named object (R12)?**
-(a) **Recommended: parse the geometry file itself and execute only the named object** (`ribParseNamedObject`): one reader for text, gzip and binary; a text file gives the same object and scene; requests outside the object
+**Q1. How does the `Geometry` statement find its named object (R12)?** (Answered (a) on 2026-12-29 and revised when phase 4 was designed: the file is read whole as a RIB Entity File, see R12 and the Clarifications.)
+(a) **Recommended: parse the geometry file itself and execute only the named object** (`ribParseEntity` after the revision): one reader for text, gzip and binary; a text file gives the same object and scene; requests outside the object
 are parsed but not executed and their diagnostics are muted, so a file that today loads cleanly still does. Cost: new selection state in `rib.y` and a skip flag in `check()`.
 (b) Keep the line scan for plain text and add the scanner path only for gzip and binary: two readers, no change for text, a binary object needs the new path anyway.
 (c) Re-encode the object through the writer into a temporary binary file: rounds nothing (binary is exact) but cannot copy a `Procedural` (GitHub #496), so a text object with one would stop loading.

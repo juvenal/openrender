@@ -35,7 +35,6 @@
 #   religious symbol, and that it not be animated or morphed, used with Boolean (CSG)
 #   operations, or shown being broken, exploded or melted.
 #
-ObjectBegin "buddha"
   AttributeBegin
     Attribute "identifier" "name" ["buddha"]
     SubdivisionMesh "catmull-clark"
@@ -227828,4 +227827,3 @@ ObjectBegin "buddha"
         -0.0214211 0.0544024 -0.0304262
       ]
   AttributeEnd
-ObjectEnd

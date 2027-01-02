@@ -33,7 +33,6 @@
 #   Chinese culture, not be animated or morphed, used with Boolean (CSG) operations,
 #   or shown being broken, exploded or melted.
 #
-ObjectBegin "dragon"
   AttributeBegin
     Attribute "identifier" "name" ["dragon"]
     SubdivisionMesh "catmull-clark"
@@ -111911,4 +111910,3 @@ ObjectBegin "dragon"
         -0.0855254 0.0589583 -0.0284459
       ]
   AttributeEnd
-ObjectEnd

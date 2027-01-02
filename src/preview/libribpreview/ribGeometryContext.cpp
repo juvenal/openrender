@@ -9,6 +9,7 @@
 #include "quadrics.h"
 #include "ri.h"
 #include "rib.h"
+#include "common/diagnostics.h"
 #include "subdivisionCreator.h"
 
 #include <cmath>
@@ -766,91 +767,16 @@ void CRibGeometryContext::RiProcedural(void *data, float *bound, void (*subdivfu
 // Named geometry from GEOMETRIES search path
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Mirrors CRendererContext::loadAndExecuteNamedGeometry but uses mkstemp()
-// instead of CRenderer::temporaryPath.
-static bool lineStartsWithToken(const char *line, const char *token) {
-    while (*line == ' ' || *line == '\t')
-        line++;
-    size_t tlen = strlen(token);
-    if (strncmp(line, token, tlen) != 0)
-        return false;
-    return (line[tlen] == ' ' || line[tlen] == '\t' || line[tlen] == '\r' || line[tlen] == '\n' || line[tlen] == '\0');
-}
-
-static bool lineIsObjectBeginWithName(const char *line, const char *objectName) {
-    while (*line == ' ' || *line == '\t')
-        line++;
-    if (strncmp(line, "ObjectBegin", 11) != 0)
-        return false;
-    const char *p = line + 11;
-    while (*p == ' ' || *p == '\t')
-        p++;
-    if (*p == '"')
-        p++;
-    size_t nlen = strlen(objectName);
-    if (strncmp(p, objectName, nlen) != 0)
-        return false;
-    p += nlen;
-    return (*p == '"' || *p == '\r' || *p == '\n' || *p == '\0');
-}
-
+// Mirrors CRendererContext::loadAndExecuteNamedGeometry: the file is a RIB Entity File (RISpec 3.2 Appendix D.2) that the one RIB reader
+// takes whole and executes as written, whatever its form (spec 073). The Scene Interface reports what is wrong with it.
 void CRibGeometryContext::loadNamedGeometry(const char *filename, const char *objectName) {
     FILE *file = fopen(filename, "r");
     if (!file) {
-        fprintf(stderr, "orender-wire: could not open geometry file: %s\n", filename);
+        error(CODE_NOFILE, "Could not open geometry file: %s\n", filename);
         return;
     }
-
-    // Create a temp file for the extracted geometry block
-    char tmpPath[] = "/tmp/orender-wire-geom-XXXXXX";
-    int fd = mkstemp(tmpPath);
-    if (fd < 0) {
-        fclose(file);
-        fprintf(stderr, "orender-wire: could not create temp file for geometry\n");
-        return;
-    }
-    FILE *out = fdopen(fd, "w");
-    if (!out) {
-        close(fd);
-        fclose(file);
-        return;
-    }
-
-    char line[4096];
-    int depth = 0, found = 0, collecting = 0;
-    while (fgets(line, (int)sizeof(line), file)) {
-        if (!collecting) {
-            if (lineIsObjectBeginWithName(line, objectName)) {
-                found = 1;
-                collecting = 1;
-                depth = 1;
-            }
-            continue;
-        }
-        if (lineStartsWithToken(line, "ObjectBegin")) {
-            depth++;
-            fprintf(out, "%s", line);
-            continue;
-        }
-        if (lineStartsWithToken(line, "ObjectEnd")) {
-            depth--;
-            if (depth == 0) {
-                fclose(out);
-                fclose(file);
-                ribParse(tmpPath, nullptr);
-                remove(tmpPath);
-                return;
-            }
-            fprintf(out, "%s", line);
-            continue;
-        }
-        fprintf(out, "%s", line);
-    }
-    fclose(out);
     fclose(file);
-    remove(tmpPath);
-    if (!found)
-        fprintf(stderr, "orender-wire: geometry '%s' not found in '%s'\n", objectName, filename);
+    ribParseEntity(filename, objectName);
 }
 
 void CRibGeometryContext::RiGeometryV(const char *type, int /*n*/, const char * /*tokens*/[], const void * /*params*/[]) {
