@@ -67,8 +67,9 @@ const OrHiderTable *orHiderTableRaytrace();
 const OrHiderTable *orHiderTableReyes();
 const OrHiderTable *orHiderTableZbuffer();
 const OrHiderTable *orHiderTablePhoton();
+const OrHiderTable *orHiderTableNull();
 
-// Registers the four built-in hiders in the fixed order (builtinHiders.cpp).
+// Registers the five built-in hiders in the fixed order (builtinHiders.cpp).
 void registerBuiltinHiders(CHiderRegistry &registry);
 
 #endif

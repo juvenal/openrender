@@ -78,10 +78,10 @@ namespace {
         installDiagnosticSink(previous);
         REG_CHECK_MSG(sink.reports.list.empty(), "registering the built-ins reports nothing; got:\n%s", sink.reports.text().c_str());
 
-        // Enumeration: the four built-ins, in the fixed order (this program links no other hider).
-        REG_CHECK_MSG(registry.size() == 4, "size %d", registry.size());
-        const char *order[] = {"raytrace", "reyes", "zbuffer", "photon"};
-        for (int i = 0; i < 4 && i < registry.size(); ++i)
+        // Enumeration: the five built-ins, in the fixed order (this program links no other hider).
+        REG_CHECK_MSG(registry.size() == 5, "size %d", registry.size());
+        const char *order[] = {"raytrace", "reyes", "zbuffer", "photon", "null"};
+        for (int i = 0; i < 5 && i < registry.size(); ++i)
             REG_CHECK_MSG(registry.at(i) != nullptr && std::strcmp(registry.at(i)->name, order[i]) == 0, "entry %d is %s", i,
                           registry.at(i) != nullptr ? registry.at(i)->name : "(null)");
 

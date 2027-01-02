@@ -90,3 +90,8 @@ reg_test(Registry_IntegratorParameters test_registry_integrator_statements ARGS 
 
 reg_executable(test_registry_frame_abort test_registry_frame_abort.cpp hider_double.cpp integrator_doubles.cpp)
 reg_test(Registry_FrameAbort test_registry_frame_abort)
+
+# ---- GitHub #553: Hider "null" renders nothing and opens no display (RISpec 3.2 RiHider) ------------------------------------
+reg_executable(test_registry_null_hider test_registry_null_hider.cpp)
+reg_test(Registry_NullHider test_registry_null_hider LABELS hider_null ARGS no_output)
+reg_test(Registry_NullHiderDirectRefused test_registry_null_hider LABELS hider_null ARGS direct_refused)

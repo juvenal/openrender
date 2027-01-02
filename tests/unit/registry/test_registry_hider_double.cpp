@@ -8,7 +8,7 @@
  *
  *   A hider defined and registered (OR_REGISTER_HIDER) in a file of tests/unit/registry, outside the renderer
  *   core and outside src/ri/hiders, is selectable by name and by alias from RIB and renders a frame:
- *     - it is in the registry after the four built-ins, name and aliases resolving to it;
+ *     - it is in the registry after the five built-ins, name and aliases resolving to it;
  *     - Hider "testdouble" builds it once per render thread (the thread numbers 0..n-1, the thread count and the
  *       frame's peer group handed to create), runs its pre-display setup once, hands it every bucket job of the
  *       frame (its dispatch kind is BUCKETS) and destroys every instance through the table;
@@ -59,12 +59,12 @@ namespace {
 int main() {
     SHiderDoubleCounts &counts = hiderDoubleCounts();
 
-    // 1. The registry: four built-ins, then the double (registered by its file's static registrar).
+    // 1. The registry: five built-ins, then the double (registered by its file's static registrar).
     {
         CHiderRegistry &registry = hiderRegistry();
-        REG_CHECK_MSG(registry.size() == 6, "size %d (4 built-ins + 2 doubles)", registry.size());
-        const char *builtins[] = {"raytrace", "reyes", "zbuffer", "photon"};
-        for (int i = 0; i < 4 && i < registry.size(); ++i)
+        REG_CHECK_MSG(registry.size() == 7, "size %d (5 built-ins + 2 doubles)", registry.size());
+        const char *builtins[] = {"raytrace", "reyes", "zbuffer", "photon", "null"};
+        for (int i = 0; i < 5 && i < registry.size(); ++i)
             REG_CHECK(std::strcmp(registry.at(i)->name, builtins[i]) == 0);
         const CHiderRegistry::SLookup byName = registry.find(HIDER_DOUBLE_NAME);
         REG_CHECK(byName.table != nullptr && byName.alias == nullptr);

@@ -117,6 +117,7 @@ set(ri_sources
 	parse/error.cpp
 	hiders/irradianceSampler.cpp
 	hiders/occlusion.cpp
+	hiders/nullHider.cpp
 	hiders/photon.cpp
 	hiders/raytracer.cpp
 	hiders/reyes.cpp
@@ -452,6 +453,7 @@ list(REMOVE_ITEM ribVector_sources
     hiders/areaLights.cpp
     hiders/irradianceSampler.cpp
     hiders/occlusion.cpp
+    hiders/nullHider.cpp
     hiders/photon.cpp
     hiders/raytracer.cpp
     hiders/reyes.cpp

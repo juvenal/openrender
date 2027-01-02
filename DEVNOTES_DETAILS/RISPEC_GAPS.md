@@ -179,6 +179,14 @@ date in the footer, not carried forward.
 
 Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
 
+- [x] **`Hider "null"` (RiHider, §4).** RISpec 3.2: the hider "null" performs no pixel
+  computation and produces no output. It is the fifth built-in hider (GitHub #553,
+  `src/ri/hiders/nullHider.cpp`): it provides no capability, so no Display is opened
+  or written and no object is drawn, the world block is still read, the frame
+  renders nothing and the exit status is 0. `Integrator "direct"` is refused by the
+  pair check, as with `photon`. Before, the name was unknown: the frame warned
+  `Hider "null" unavailable` and rendered in full with reyes.
+
 - [ ] **Trace subsets.** `trace()` and the ray-tracing built-ins do not filter
   by the `subset` parameter. (The `subset` handling at
   `rendererContext.cpp:6017` is `RiResource`'s, an unrelated use of the same

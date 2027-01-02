@@ -12,8 +12,8 @@ foreach(_fmt IN LISTS FORMATS)
     execute_process(COMMAND "${EXE}" ${_fmt} RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
     message(STATUS "${_out}${_err}")
     # The expected names, exactly and in order (research R13).
-    if(NOT _out MATCHES "hiders: raytrace reyes zbuffer photon\n")
-        message(STATUS "FAIL: the hider registry does not list raytrace reyes zbuffer photon for ${_fmt}")
+    if(NOT _out MATCHES "hiders: raytrace reyes zbuffer photon null\n")
+        message(STATUS "FAIL: the hider registry does not list raytrace reyes zbuffer photon null for ${_fmt}")
         math(EXPR _bad "${_bad} + 1")
     endif()
     # 2026-12-16 (spec 042, maintainer-approved T042 edit): `direct` is a built-in integrator too; the line was "integrators: classic"
