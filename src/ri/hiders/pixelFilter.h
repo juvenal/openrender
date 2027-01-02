@@ -45,7 +45,6 @@
 #ifndef PIXELFILTER_H
 #define PIXELFILTER_H
 
-
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CPixelFilterAccumulator
 // Description			:	Static helpers around the shared, already-computed

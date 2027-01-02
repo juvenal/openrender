@@ -40,14 +40,9 @@ namespace {
             const char *fixture; // after "work-" or "commit-"
     };
 
-    const SCase kWorkCases[] = {{hhtest::kReyes, "filter-pre-reyes", "reyes-bucket"},          {hhtest::kReyes, "crop-window-reyes", "reyes-crop"},
-                                {hhtest::kZbuffer, "filter-pre-zbuffer", "zbuffer-bucket"},    {hhtest::kZbuffer, "crop-window-zbuffer", "zbuffer-crop"},
-                                {hhtest::kRaytrace, "filter-pre-raytrace", "raytrace-bucket"}, {hhtest::kRaytrace, "crop-window-raytrace", "raytrace-crop"},
-                                {hhtest::kPhoton, "work-photon-twobundle", "photon-twobundle"}, {hhtest::kPhoton, "photon-bundles", "photon-fivebundle"}};
+    const SCase kWorkCases[] = {{hhtest::kReyes, "filter-pre-reyes", "reyes-bucket"}, {hhtest::kReyes, "crop-window-reyes", "reyes-crop"}, {hhtest::kZbuffer, "filter-pre-zbuffer", "zbuffer-bucket"}, {hhtest::kZbuffer, "crop-window-zbuffer", "zbuffer-crop"}, {hhtest::kRaytrace, "filter-pre-raytrace", "raytrace-bucket"}, {hhtest::kRaytrace, "crop-window-raytrace", "raytrace-crop"}, {hhtest::kPhoton, "work-photon-twobundle", "photon-twobundle"}, {hhtest::kPhoton, "photon-bundles", "photon-fivebundle"}};
 
-    const SCase kCommitCases[] = {{hhtest::kReyes, "filter-pre-reyes", "reyes-bucket"},       {hhtest::kReyes, "crop-window-reyes", "reyes-crop"},
-                                  {hhtest::kZbuffer, "filter-pre-zbuffer", "zbuffer-bucket"}, {hhtest::kZbuffer, "crop-window-zbuffer", "zbuffer-crop"},
-                                  {hhtest::kRaytrace, "filter-pre-raytrace", "raytrace-bucket"}, {hhtest::kRaytrace, "crop-window-raytrace", "raytrace-crop"}};
+    const SCase kCommitCases[] = {{hhtest::kReyes, "filter-pre-reyes", "reyes-bucket"}, {hhtest::kReyes, "crop-window-reyes", "reyes-crop"}, {hhtest::kZbuffer, "filter-pre-zbuffer", "zbuffer-bucket"}, {hhtest::kZbuffer, "crop-window-zbuffer", "zbuffer-crop"}, {hhtest::kRaytrace, "filter-pre-raytrace", "raytrace-bucket"}, {hhtest::kRaytrace, "crop-window-raytrace", "raytrace-crop"}};
 
     std::string line(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
     std::string line(const char *fmt, ...) {

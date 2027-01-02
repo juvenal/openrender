@@ -50,8 +50,8 @@
 #include "common/portable_io.h"
 #include "common/rendererc.h" // VARIABLE_CI
 #include "filmDouble.h"
-#include "options.h" // COptions::FILTER_MODE_*
 #include "hiderHost.h"
+#include "options.h" // COptions::FILTER_MODE_*
 #include "registry_testing.h"
 #include "renderer.h"
 #include "rendererFilm.h"
@@ -234,9 +234,12 @@ namespace {
 
     // Both modes, a square and a non-square support, one and several samples per pixel
     const std::vector<SFilterConfig> kFilters = {
-        {"default-pre", "\"gaussian\" 2 2", "1 1", false},   {"gaussian3-pre", "\"gaussian\" 3 3", "2 2", false},
-        {"sinc-pre", "\"sinc\" 4 3", "2 3", false},          {"box-pre", "\"box\" 1 1", "1 1", false},
-        {"gaussian3-cont", "\"gaussian\" 3 3", "2 2", true}, {"sinc-cont", "\"sinc\" 4 3", "2 2", true},
+        {"default-pre", "\"gaussian\" 2 2", "1 1", false},
+        {"gaussian3-pre", "\"gaussian\" 3 3", "2 2", false},
+        {"sinc-pre", "\"sinc\" 4 3", "2 3", false},
+        {"box-pre", "\"box\" 1 1", "1 1", false},
+        {"gaussian3-cont", "\"gaussian\" 3 3", "2 2", true},
+        {"sinc-cont", "\"sinc\" 4 3", "2 2", true},
         {"catmull-cont", "\"catmull-rom\" 2 2", "1 1", true},
     };
 
@@ -251,8 +254,9 @@ namespace {
                "PixelSamples " +
                std::string(c.samples) + "\nPixelFilter " + c.pixelFilter +
                "\nProjection \"perspective\" \"fov\" 30\nTranslate 0 0 4\n"
-               "Display \"hf_filter_" + std::to_string(index) + ".tif\" \"file\" \"rgba\"\n"
-               "WorldBegin\n  LightSource \"distantlight\" 1\n  Surface \"matte\"\n  Sphere 1 -1 1 360\nWorldEnd\n";
+               "Display \"hf_filter_" +
+               std::to_string(index) + ".tif\" \"file\" \"rgba\"\n"
+                                       "WorldBegin\n  LightSource \"distantlight\" 1\n  Surface \"matte\"\n  Sphere 1 -1 1 360\nWorldEnd\n";
         hftest::clearSnapshots();
         const SSession s = renderRib(rib, "hf_filter_" + std::to_string(index) + ".rib");
         REG_CHECK_MSG(s.frames.errors() == 0, "[%s] errors:\n%s", c.name, s.frames.text().c_str());
@@ -300,7 +304,7 @@ namespace {
 
     void integratorFrame() {
         std::vector<SConfig> configs = kConfigs;
-        configs.push_back({"ci", {"Ci"}, false, -1, -1});      // Ci as an AOV: a three-sample channel of VARIABLE_CI
+        configs.push_back({"ci", {"Ci"}, false, -1, -1}); // Ci as an AOV: a three-sample channel of VARIABLE_CI
         configs.push_back({"ci-mixed", {"varying color Cs", "Ci", "varying float s"}, false, -1, -1});
 
         bool anyCi = false;
@@ -335,7 +339,6 @@ namespace {
         if (std::regex_search(text, m, reads))
             REG_CHECK_MSG(false, "rendererTransport.cpp reads the layout static %s", m.str().c_str());
     }
-
 
     // ---- HiderFilm_Deep_* ----------------------------------------------------------------------------------------
 
@@ -385,10 +388,10 @@ namespace {
         public:
             template <typename F>
             explicit CWorker(F body) : thread_([this, body]() {
-                  started_ = true;
-                  body();
-                  done_ = true;
-              }) {}
+                                           started_ = true;
+                                           body();
+                                           done_ = true;
+                                       }) {}
             bool started() const { return started_; }
             bool done() const { return done_; }
             bool waitDone(int milliseconds) const {

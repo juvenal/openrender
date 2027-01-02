@@ -11,4 +11,5 @@
 # fails on it). Specs 029-031 delete lines as Geometry and Hiders stop needing them.
 #
 # file                                                   needed by
-src/ri/render/rendererStatics.cpp                        Hiders (compositor.cpp), src/ri/dataviewer/dataLoad.cpp (CRenderer::worldBmin/worldBmax), src/ri/render/photonMap.h (inline CRenderer::fromWorld/toWorld)
+# (no file: spec 064 removed the last row, rendererStatics.cpp, when the hiders' film layout, the data viewer's world matrices and
+# the photon map's constructor stopped reading CRenderer statics; the sweep's residual list is empty, oracle/ribvector-sweep-final.txt)

@@ -43,7 +43,12 @@ using namespace regtest;
 
 namespace {
 
-    enum EPoint { P_PRE, P_CTOR, P_LOOP, P_DTOR, P_FRAME_END, NUM_POINTS };
+    enum EPoint { P_PRE,
+                  P_CTOR,
+                  P_LOOP,
+                  P_DTOR,
+                  P_FRAME_END,
+                  NUM_POINTS };
     const char *kPointNames[NUM_POINTS] = {"preDisplaySetup", "constructor", "loop", "destructor", "frame end"};
 
     struct SSeen {

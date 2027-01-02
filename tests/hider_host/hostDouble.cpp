@@ -32,7 +32,7 @@ namespace hhtest {
 
         // A value no real flag word holds, and with the primary-visible bit (1 << 6) clear: a hider that ORs the bit in changes it
         const unsigned kPoisonFlags = 0xA5000000u;
-        const long long kPoisonSocket = 987; // a number that is no open descriptor of the test
+        const long long kPoisonSocket = 987;    // a number that is no open descriptor of the test
         const float kPoisonThreshold = 7777.0f; // a deep shadow threshold no display gives (and one that would drop every step)
 
         int trapCalls = 0;
@@ -62,7 +62,7 @@ namespace hhtest {
             return;
         layoutOn_ = true;
         savedLayout_ = {CRenderer::numExtraChannels, CRenderer::numExtraCompChannels, CRenderer::numExtraNonCompChannels, CRenderer::sampleOrder,
-                        CRenderer::compChannelOrder, CRenderer::nonCompChannelOrder,          CRenderer::sampleDefaults};
+                        CRenderer::compChannelOrder, CRenderer::nonCompChannelOrder, CRenderer::sampleDefaults};
         CRenderer::numExtraChannels = 0;
         CRenderer::numExtraCompChannels = 0;
         CRenderer::numExtraNonCompChannels = 0;

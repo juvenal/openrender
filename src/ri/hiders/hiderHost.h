@@ -34,9 +34,9 @@
 // Description			:	One unit of work a hider thread is given: the used part of the old work-unit struct of the renderer core
 // Comments				:	A value-initialised unit is End
 struct SHiderWorkUnit {
-        enum Kind { End,          // The thread stops (the old TERMINATE)
-                    Bucket,       // Render the bucket (xBucket, yBucket)
-                    PhotonBundle  // Trace a bundle of photons
+        enum Kind { End,         // The thread stops (the old TERMINATE)
+                    Bucket,      // Render the bucket (xBucket, yBucket)
+                    PhotonBundle // Trace a bundle of photons
         };
 
         Kind kind;

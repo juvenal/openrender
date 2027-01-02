@@ -65,30 +65,33 @@ namespace {
         const std::string name = hhtest::wrappedName(real);
         if (real == hhtest::kPhoton)
             return "Option \"limits\" \"numthreads\" [1]\n"
-                   "Hider \"" + name + "\" \"int emit\" [200]\n"
-                   "Projection \"perspective\" \"fov\" 45\n"
-                   "Format 32 24 1\n"
-                   "Translate 0 -1 5\n"
-                   "WorldBegin\n"
-                   "  LightSource \"pointlight\" 1 \"intensity\" [4] \"from\" [0 2.2 0.5]\n"
-                   "  Attribute \"photon\" \"string globalmap\" [\"hh_drive_photon.gpm\"]\n"
-                   "  Surface \"matte\"\n"
-                   "  Polygon \"P\" [-3 0 -3  -3 0 3  3 0 3  3 0 -3]\n"
-                   "  Sphere 0.6 -0.6 0.6 360\n"
-                   "WorldEnd\n";
+                   "Hider \"" +
+                   name + "\" \"int emit\" [200]\n"
+                          "Projection \"perspective\" \"fov\" 45\n"
+                          "Format 32 24 1\n"
+                          "Translate 0 -1 5\n"
+                          "WorldBegin\n"
+                          "  LightSource \"pointlight\" 1 \"intensity\" [4] \"from\" [0 2.2 0.5]\n"
+                          "  Attribute \"photon\" \"string globalmap\" [\"hh_drive_photon.gpm\"]\n"
+                          "  Surface \"matte\"\n"
+                          "  Polygon \"P\" [-3 0 -3  -3 0 3  3 0 3  3 0 -3]\n"
+                          "  Sphere 0.6 -0.6 0.6 360\n"
+                          "WorldEnd\n";
         return "Option \"limits\" \"numthreads\" [1]\n"
                "Option \"limits\" \"bucketsize\" [16 16]\n"
-               "Hider \"" + name + "\"\n"
-               "Format 16 16 1\n"
-               "PixelSamples 1 1\n"
-               "Projection \"perspective\" \"fov\" 30\n"
-               "Translate 0 0 4\n"
-               "Display \"hh_drive_" + std::string(hhtest::realName(real)) + ".tif\" \"file\" \"rgba\"\n"
-               "WorldBegin\n"
-               "  LightSource \"distantlight\" 1\n"
-               "  Surface \"matte\"\n"
-               "  Sphere 1 -1 1 360\n"
-               "WorldEnd\n";
+               "Hider \"" +
+               name + "\"\n"
+                      "Format 16 16 1\n"
+                      "PixelSamples 1 1\n"
+                      "Projection \"perspective\" \"fov\" 30\n"
+                      "Translate 0 0 4\n"
+                      "Display \"hh_drive_" +
+               std::string(hhtest::realName(real)) + ".tif\" \"file\" \"rgba\"\n"
+                                                     "WorldBegin\n"
+                                                     "  LightSource \"distantlight\" 1\n"
+                                                     "  Surface \"matte\"\n"
+                                                     "  Sphere 1 -1 1 360\n"
+                                                     "WorldEnd\n";
     }
 
     void drive(hhtest::EReal real, unsigned poisonClusters) {
@@ -323,7 +326,6 @@ namespace {
             REG_CHECK_MSG(reference != boxed, "[%s filter %s] the image is the same with a box filter in the film: the hider did not read the film", what, kind);
         }
     }
-
 
     // ---- the deep-shadow cases -----------------------------------------------------------------------------------
 

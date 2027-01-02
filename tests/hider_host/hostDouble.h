@@ -40,7 +40,12 @@
 namespace hhtest {
 
     // The poison sets: a call site names the clusters it poisons (research R12; the set grew with the phases and is all six clusters from phase 6)
-    enum Cluster : unsigned { kF = 1, kG = 2, kW = 4, kD = 8, kE = 16, kH = 32 };
+    enum Cluster : unsigned { kF = 1,
+                              kG = 2,
+                              kW = 4,
+                              kD = 8,
+                              kE = 16,
+                              kH = 32 };
 
     ///////////////////////////////////////////////////////////////////////
     // Class				:	CPoison
@@ -173,8 +178,8 @@ namespace hhtest {
     class CDeepDouble {
         public:
             struct STile {
-                    int64_t position;   // what beginTile answered
-                    int tileIndex;      // what endTile was given
+                    int64_t position; // what beginTile answered
+                    int tileIndex;    // what endTile was given
                     int64_t numFloats;
                     std::vector<float> data;
                     bool refused;
@@ -183,7 +188,7 @@ namespace hhtest {
             // Built over `core` (its deepOutput is the forwarded one); `forward` false: the own form with `threshold`
             const OrTransportFilm *build(const OrTransportFilm &core, bool forward, float threshold);
 
-            int refuseTile = -1; // Own form: the endTile call (0-based) that is refused
+            int refuseTile = -1;      // Own form: the endTile call (0-based) that is refused
             std::vector<char> events; // 'b' for a beginTile, 'e' for an endTile, in order
             std::vector<STile> tiles; // one per endTile
             float threshold() const { return table_.threshold; }
@@ -202,14 +207,20 @@ namespace hhtest {
 
     // ---- the wrapped built-in hiders -------------------------------------------------------------------------------
 
-    enum EReal { kReyes = 0, kZbuffer = 1, kRaytrace = 2, kPhoton = 3, kNumReal = 4 };
+    enum EReal { kReyes = 0,
+                 kZbuffer = 1,
+                 kRaytrace = 2,
+                 kPhoton = 3,
+                 kNumReal = 4 };
 
     const char *wrappedName(EReal real); // "hhtest-reyes" ...
     const char *realName(EReal real);    // "reyes" ...
 
     // What the next frames' wrapped hiders do. Set before the session, cleared after it
     struct SWrapSetup {
-            enum Mode { Pass, Record, Script } mode = Pass;
+            enum Mode { Pass,
+                        Record,
+                        Script } mode = Pass;
             CRecordingHost *recorder = nullptr; // Record: made by the wrapper over the host that was installed (read after the session)
             CScriptedHost *scripted = nullptr;  // Script: installed by the wrapper, owned by the test
             CPoison *poison = nullptr;          // Script and Record: optional

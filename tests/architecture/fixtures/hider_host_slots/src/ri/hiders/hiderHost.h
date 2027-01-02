@@ -2,5 +2,5 @@
 namespace detail {
     extern int *hiderHostSlot;
     extern int *hiderFilmSlot;
-}
+} // namespace detail
 void installHiderHostForTest(int *host, int *film);

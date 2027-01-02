@@ -2,7 +2,7 @@
 namespace detail {
     int *hiderHostSlot = 0;
     int *hiderFilmSlot = 0;
-}
+} // namespace detail
 void installHiderHostForTest(int *host, int *film) {
     detail::hiderHostSlot = host;
     detail::hiderFilmSlot = film;

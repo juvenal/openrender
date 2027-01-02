@@ -58,8 +58,8 @@ namespace hftest {
             bool haveDeepOutput = false;
             uint32_t filmDeepStructSize = 0; // OrFilmDeepOutput::structSize
             float deepThreshold = 0;
-            bool deepHasFunctions = false;   // beginTile and endTile are both set
-            bool sDeepFile = false;          // CRenderer::deepShadowFile != NULL
+            bool deepHasFunctions = false; // beginTile and endTile are both set
+            bool sDeepFile = false;        // CRenderer::deepShadowFile != NULL
             float sTsmThreshold = 0;
             const void *filmLayoutPtr = nullptr, *filmFilterPtr = nullptr; // what the hiders' film points at (an integrator's render film has the same)
 
@@ -68,8 +68,8 @@ namespace hftest {
             int sMode = -1, sXSamples = 0, sYSamples = 0, sXOffset = 0, sYOffset = 0;
             const float *pKernel = nullptr;
             bool sFunctionSet = false;
-            bool sameFunction = false;                   // the film's function is the static's (same pointer)
-            std::vector<float> sKernel;                  // the static's kernel, copied (the same size)
+            bool sameFunction = false;                       // the film's function is the static's (same pointer)
+            std::vector<float> sKernel;                      // the static's kernel, copied (the same size)
             std::vector<float> filmResponse, staticResponse; // both functions on the same points (the film's answers what the static does)
     };
 

@@ -552,3 +552,41 @@ The oracle on this host is in the table above; `df`: 5.5 GB free on `/home` afte
 ### Timing gate
 
 Not run in this phase (the maintainer: no code moved; two constant names and the include order only).
+
+## Phase 7: the residual list and the by-value fixes (T150 to T159)
+
+### Approved edits and new tests
+
+- T150, `tests/preview/test_data_world_init.cpp` (shown as a diff, approved): the `renderer.h` include, the seeding of `CRenderer::fromWorld`/`toWorld`, the corrupting of the four statics before `open()` and the four CHECKs on those statics go; the fixture builds `CPhotonMap(path, NULL, identity, identity)`. The assertions on the loaded map (`to` and `from` are identity, the bound is finite) stay. The four dropped CHECKs read statics that `dataLoad.cpp` no longer writes; the two new tests below keep what they covered.
+- T151, `tests/preview/test_dataview_chunking.cpp` (approved): the constructor line only (a local identity matrix passed twice). The test never called `write(NULL)`.
+- New, 064's own (approved by the maintainer), label `preview`, both in `tests/preview/CMakeLists.txt`:
+  - `test_photonmap_by_value`: a `CPhotonMap` built with a non-identity `fromWorld`/`toWorld` pair whose `write(NULL)` file reads back, through `CDataDocument` (identity given), with exactly those matrices (`to` = file's fromWorld, `from` = file's toWorld, the reader's own combination), with `CRenderer::fromWorld`/`toWorld` poisoned to zero. Red on the tree before the change: does not compile (no four-argument constructor). Mutation: `write()` writing identity matrices instead of the members: 2 of 4 CHECKs FAIL.
+  - `test_data_cache_by_value`: an irradiance cache file whose tree cannot be read (header and tree depth only) is opened through `CDataDocument` twice, with every `CRenderer` world static poisoned to zero and then to garbage (1e30 bounds, matrices of 7): the bound is bit-identical both times and is a finite box, `(-1e30 ...) (1e30 ...)` (the +-infinity seed of `dataLoad.cpp` clamped by the reader), not the zero point the zero statics would give. Green on the tree before the change too (the old `dataLoad.cpp` overwrote the statics, so poisoning them changed nothing); its evidence is the mutation: `dataLoad.cpp` passing a zero bound (the value an unset static has) FAILS 3 of 13 CHECKs (the box is the origin).
+
+### Code
+
+- `photonMap.h`: the constructor takes `(name, in, fromWorld, toWorld)`, copies the pair into two private members and `write(NULL)` writes them; the `renderer.h` include and every `CRenderer::` name are gone. Still header-only. Removing the include exposed one core file that had it only through this header: `render/rendererContext.cpp` now includes `renderer.h` itself (no other file changed).
+- `rendererFiles.cpp:168` passes `fromWorld`, `toWorld` (the values the inline constructor read). `dataLoad.cpp` keeps local identity matrices and a local bound of +-infinity (no static written, no `renderer.h`).
+
+### The residual list (T155)
+
+`oracle/ribvector-sweep-final.txt` (`ribvector_core_sweep.sh build .`, run on the tree of this phase): `UNREFERENCED render/rendererStatics.cpp`, `RESIDUAL (0 Core files)`. Outcome (a): no file references a static `rendererStatics.cpp` defines (the three #289 rows were already gone at T001), so the row is removed from `tests/architecture/ribvector-core-residual.txt` and `render/rendererStatics.cpp` is added to the `REMOVE_ITEM` list of `ribVector_sources` (`src/ri/CMakeLists.txt`, comment reworded). `libRIBVector`, `ribVector_static` and `libribpreview` link without it; `SceneInterface_RibVectorResidual` passes with an empty list.
+
+### Green (macOS)
+
+- Build exit 0. `-L '^(preview|hider_host|hider_film|hiders|registry|architecture|gi_split|gi_determinism|photon|link)$'`: 198 of 198 (preview 27 = 25 + the two new, hider_host 13, hider_film 8, hiders 3, registry 24, architecture 59, gi_split 10, gi_determinism 23, photon 29, link 15). `-R 'Raster_|Precomp_|HiderFrame_|SceneInterface_|Link_'`: 33 of 33.
+- The first run of the labels had one failure, `test_photonmap_by_value`, my own test: the reader stores `to = fileFromWorld * curToWorld` and `from = curFromWorld * fileToWorld`, so the read-back pair is swapped; the checks were corrected (the test, not the code).
+
+### Mutations (T158), each undone (`cmp`) and the tree rebuilt
+
+- `dataLoad.cpp` with `CRenderer::worldBmin`/`worldBmax` passed again (and `renderer.h` back): `libRIBVector` FAILS to link (`Undefined symbols ... CRenderer::worldBmin`), which is the guard that replaces the sweep row now that `rendererStatics.cpp` is not in `ribVector_sources`.
+- `dataLoad.cpp` passing a zero bound: `test_data_cache_by_value` FAILS (3 of 13).
+- `photonMap.h` `write()` writing identity: `test_photonmap_by_value` FAILS (2 of 4).
+
+### The byte oracle against the Phase 1 base (T157), macOS
+
+`tools/oracle.py --build build --check base ...`: `--case t1 --filter photon` 33 renders, 0 differing; the 35 scenes of `tools/scenes-gi.txt` (every scene under `examples/rib` and `tests` that names an irradiance cache, `.gpm`, a photon, global or caustic map or `indirectdiffuse`: the files written are hashed too) 35 renders, 0 differing; `--case p2` 7 renders, 0 differing. Linux validation host: not run, it did not answer (`No route to host`); the `master-gate` runs it on its own.
+
+### Formatting (the maintainer's request after the first pre-push check)
+
+`scripts/ci/check-format.sh` against the merge base of master listed 12 files that were new or clean before and are not clean now. Ten were formatted with the repo's `.clang-format` (local clang-format 23.1.8): `src/ri/hiders/{hiderHost.h,pixelFilter.h}`, `tests/hider_film/{filmDouble.cpp,filmDouble.h,test_hider_film.cpp}`, `tests/hider_host/{hostDouble.cpp,hostDouble.h,test_hider_host_drives.cpp,test_hider_host_lifetime.cpp,test_hider_host_replay.cpp}`. The two fixture files under `tests/architecture/fixtures/hider_host_slots/src/ri/hiders/` were formatted too: clang-format only appended `// namespace detail` to a closing brace on the same line, no line moved, and `HiderHost_SlotWriters_Fixture` still passes. A working-tree version of the check (same rule: files added, or modified and clean at the merge base, must be clean now; untracked files included) reports nothing after the edit, with this phase's files included. Rebuild and the label run above were made after the formatting: no behaviour changed.

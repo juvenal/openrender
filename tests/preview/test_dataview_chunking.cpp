@@ -43,7 +43,9 @@ class CMaxXSink : public CPrimitiveSink {
 };
 
 static void runCase(int count) {
-    CPhotonMap *map = new CPhotonMap("test_dataview_chunking_scratch", NULL);
+    matrix identity;
+    identitym(identity);
+    CPhotonMap *map = new CPhotonMap("test_dataview_chunking_scratch", NULL, identity, identity);
 
     for (int i = 0; i < count; i++) {
         float P[3] = {(float)(i + 1), 0, 0};

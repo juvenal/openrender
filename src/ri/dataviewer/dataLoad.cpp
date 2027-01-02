@@ -10,7 +10,6 @@
 #include "common/memory.h"
 #include "photonMap.h"
 #include "pointCloudView.h"
-#include "renderer.h"
 #include "riInterface.h"
 #include "riServices.h"
 
@@ -178,34 +177,26 @@ EDataFileType CDataDocument::open(const char *fileName) {
     sink = new CRiInterface();
     riInstallContext(sink);
 
-    // CRenderer::fromWorld/toWorld/fromWorld1/toWorld1/fromNDC/toNDC and worldBmin/worldBmax
-    // are file-scope statics only ever initialized in beginFrame(), which this headless path
-    // never reaches -- yet CPhotonMap's and CIrradianceCache's read constructors read them
-    // (photonStore.cpp, irradianceCache.cpp). Seed them to identity/+-infinity before
-    // constructing any reader, or a photon map/cache silently loads with a degenerate transform.
-    identitym(CRenderer::fromWorld);
-    identitym(CRenderer::toWorld);
-    identitym(CRenderer::fromWorld1);
-    identitym(CRenderer::toWorld1);
-    identitym(CRenderer::fromNDC);
-    identitym(CRenderer::toNDC);
-    initv(CRenderer::worldBmin, C_INFINITY, C_INFINITY, C_INFINITY);
-    initv(CRenderer::worldBmax, -C_INFINITY, -C_INFINITY, -C_INFINITY);
-
+    // The readers take the world matrices and the world bound as values (spec 064): a headless load never reaches beginFrame(), so the
+    // CRenderer statics of the same meaning are never set and are not read here. Identity matrices and a bound of +-infinity (a photon
+    // map or a cache that holds nothing to read loads with a degenerate transform otherwise).
     matrix from, to;
     identitym(from);
     identitym(to);
+    vector worldBmin, worldBmax;
+    initv(worldBmin, C_INFINITY, C_INFINITY, C_INFINITY);
+    initv(worldBmax, -C_INFINITY, -C_INFINITY, -C_INFINITY);
 
     switch (type) {
         case DATA_PHOTONMAP:
-            dataView = new CPhotonMap(fileName, in);
+            dataView = new CPhotonMap(fileName, in, from, to);
             fclose(in); // CPhotonMap neither closes nor retains `in`
             break;
 
         case DATA_IRRADIANCECACHE:
         case DATA_GATHERCACHE:
             // CIrradianceCache closes `in` itself once the read succeeds.
-            dataView = new CIrradianceCacheDocument(fileName, CACHE_READ | CACHE_RDONLY, in, from, to, NULL, CRenderer::worldBmin, CRenderer::worldBmax);
+            dataView = new CIrradianceCacheDocument(fileName, CACHE_READ | CACHE_RDONLY, in, from, to, NULL, worldBmin, worldBmax);
             break;
 
         case DATA_POINTCLOUD:
