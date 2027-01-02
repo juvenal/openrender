@@ -1,0 +1,8 @@
+/* GitHub #512: a whole array as a texture3d() channel is an error (GitHub #499), at every level and in both formats */
+surface tex512_whole()
+{
+    float fa[2];
+    float ok = texture3d("x.ptc", P, N, "_a", fa);
+    Ci = color(ok, 0, 0);
+    Oi = 1;
+}
