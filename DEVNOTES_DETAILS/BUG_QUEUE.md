@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2027-01-02, master `32f4552b`.
+Updated 2027-01-02, master `bb635982`.
 
 ## How the order is set
 
@@ -25,7 +25,7 @@ Updated 2027-01-02, master `32f4552b`.
 
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
-| 1 | [#543](https://github.com/juvenal/openrender/issues/543) | A varying expression (such as `r*2`) or a varying element as the value of an optional parameter fails to compile ("Varying to uniform assignment"). | The general case of #512 (RISpec 3.2 Table 15.1/15.2 type the values varying); a plain varying variable works. |
+| 1 | [#579](https://github.com/juvenal/openrender/issues/579) | `gather()` refuses an expression as an option value (`Gather was expecting a variable`). | The gather side of #543 (found while fixing it); spec 045 reviews the compiler diff. |
 | 2 | [#544](https://github.com/juvenal/openrender/issues/544) | The RIB writer refuses an inline-declared `Attribute` or `Option` parameter whose name is not declared. | Filed by the 045 session; RIB side, independent of the shader work. |
 | 3 | [#547](https://github.com/juvenal/openrender/issues/547) | The RIB reader casts a number outside the `int` range to `int` (undefined behaviour: INT_MIN on x86_64, saturated on ARM), at 29 sites in `rib.y`. | Filed by the 045 session; RIB side, independent of the shader work. |
 | 4 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
@@ -38,21 +38,22 @@ Updated 2027-01-02, master `32f4552b`.
 | 11 | [#296](https://github.com/juvenal/openrender/issues/296) | A JIT shader reads the uniform `ncomps` per point, past its buffer. | Before 045's JIT phase: memory safety. |
 | 12 | [#114](https://github.com/juvenal/openrender/issues/114) | A one-sample JIT/interpreter difference in `teapot-wood-reyes`. | Before 045's JIT phase: format parity. |
 | 13 | [#513](https://github.com/juvenal/openrender/issues/513) | Under `.slo`, `spline()` with a whole array of values fails to compile. | Before 045's JIT phase: format parity, found with #503. |
-| 14 | [#468](https://github.com/juvenal/openrender/issues/468) | Interpreter: `mneql` answers 1 for equal matrices. | Compiler and binding: 045's members and defaults meet it. |
-| 15 | [#139](https://github.com/juvenal/openrender/issues/139) | CSE reuses a uniform DSO call's result across calls with different arguments. | Compiler and binding. |
-| 16 | [#303](https://github.com/juvenal/openrender/issues/303) | A malformed parameter list compiles to a `.rslo` the renderer cannot load. | Compiler and binding. |
-| 17 | [#175](https://github.com/juvenal/openrender/issues/175) | The `.rslo` loader rejects a matrix default written in a named space. | Compiler and binding. |
-| 18 | [#264](https://github.com/juvenal/openrender/issues/264) | A declaration with no storage class is `vertex`; RISpec 3.2 makes it `uniform`. | Compiler and binding. |
-| 19 | [#302](https://github.com/juvenal/openrender/issues/302) | A pre-world shader instance shares its key with the default surface. | Compiler and binding. |
-| 20 | [#292](https://github.com/juvenal/openrender/issues/292) | Parameter defaults in `"object"` space are converted with the identity. | Compiler and binding. |
-| 21 | [#293](https://github.com/juvenal/openrender/issues/293) | RIB-given parameters in a named space are converted at shutter open only. | Compiler and binding. |
-| 22 | [#406](https://github.com/juvenal/openrender/issues/406) | An RSL array index outside the array is not detected. | Compiler and binding. |
-| 23 | [#99](https://github.com/juvenal/openrender/issues/99) | `visibility()` and float `trace()` reject optional parameter lists. | Compiler and binding. |
-| 24 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
-| 25 | [#460](https://github.com/juvenal/openrender/issues/460) | `orender -s` is killed by SIGPIPE when the server hangs up at once. | A crash with no message. |
-| 26 | [#486](https://github.com/juvenal/openrender/issues/486) | A start-up cancelled during `connect()` reports `Interrupted system call` and `Failed to connect`. | Low priority: the status is right (130, no frame); only the message is misleading. |
-| 27 | [#534](https://github.com/juvenal/openrender/issues/534) | A `-P:N` server sends an unset word after `NET_NACK`. | Held until spec 064 merges: it moves 064's recorded `net-reyes.bin`; the 045 session sees the diff first. |
-| 28 | [#540](https://github.com/juvenal/openrender/issues/540) | `dispatchReyes` reads `jobAssignment` one row past its end after the last bucket. | Low priority: the value is discarded, no image changes; found with #312. |
+| 14 | [#578](https://github.com/juvenal/openrender/issues/578) | Several `occlusion()` calls in one expression all take the first call's options. | Before 045's JIT phase: a wrong result (found while fixing #543). |
+| 15 | [#468](https://github.com/juvenal/openrender/issues/468) | Interpreter: `mneql` answers 1 for equal matrices. | Compiler and binding: 045's members and defaults meet it. |
+| 16 | [#139](https://github.com/juvenal/openrender/issues/139) | CSE reuses a uniform DSO call's result across calls with different arguments. | Compiler and binding. |
+| 17 | [#303](https://github.com/juvenal/openrender/issues/303) | A malformed parameter list compiles to a `.rslo` the renderer cannot load. | Compiler and binding. |
+| 18 | [#175](https://github.com/juvenal/openrender/issues/175) | The `.rslo` loader rejects a matrix default written in a named space. | Compiler and binding. |
+| 19 | [#264](https://github.com/juvenal/openrender/issues/264) | A declaration with no storage class is `vertex`; RISpec 3.2 makes it `uniform`. | Compiler and binding. |
+| 20 | [#302](https://github.com/juvenal/openrender/issues/302) | A pre-world shader instance shares its key with the default surface. | Compiler and binding. |
+| 21 | [#292](https://github.com/juvenal/openrender/issues/292) | Parameter defaults in `"object"` space are converted with the identity. | Compiler and binding. |
+| 22 | [#293](https://github.com/juvenal/openrender/issues/293) | RIB-given parameters in a named space are converted at shutter open only. | Compiler and binding. |
+| 23 | [#406](https://github.com/juvenal/openrender/issues/406) | An RSL array index outside the array is not detected. | Compiler and binding. |
+| 24 | [#99](https://github.com/juvenal/openrender/issues/99) | `visibility()` and float `trace()` reject optional parameter lists. | Compiler and binding. |
+| 25 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
+| 26 | [#460](https://github.com/juvenal/openrender/issues/460) | `orender -s` is killed by SIGPIPE when the server hangs up at once. | A crash with no message. |
+| 27 | [#486](https://github.com/juvenal/openrender/issues/486) | A start-up cancelled during `connect()` reports `Interrupted system call` and `Failed to connect`. | Low priority: the status is right (130, no frame); only the message is misleading. |
+| 28 | [#534](https://github.com/juvenal/openrender/issues/534) | A `-P:N` server sends an unset word after `NET_NACK`. | Held until spec 064 merges: it moves 064's recorded `net-reyes.bin`; the 045 session sees the diff first. |
+| 29 | [#540](https://github.com/juvenal/openrender/issues/540) | `dispatchReyes` reads `jobAssignment` one row past its end after the last bucket. | Low priority: the value is discarded, no image changes; found with #312. |
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
 to #370 added on 2026-12-17, gives #294, #157, #167, #279 and #107 (all five are fixed). #367, #146, #330
@@ -125,6 +126,7 @@ Not yet placed; the maintainer decides where they go:
 - [#512](https://github.com/juvenal/openrender/issues/512), fixed by the change that removes it from this queue.
 - [#541](https://github.com/juvenal/openrender/issues/541), fixed by the change that removes it from this queue.
 - [#261](https://github.com/juvenal/openrender/issues/261), fixed by the change that removes it from this queue.
+- [#543](https://github.com/juvenal/openrender/issues/543), fixed by the change that removes it from this queue.
 - [#563](https://github.com/juvenal/openrender/issues/563), fixed by the change that removes it from this queue.
 - [#562](https://github.com/juvenal/openrender/issues/562), fixed by the change that removes it from this queue.
 - [#559](https://github.com/juvenal/openrender/issues/559), fixed by the change that removes it from this queue.
