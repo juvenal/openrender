@@ -703,6 +703,13 @@ float **CProgrammableShaderInstance::prepare(CMemPage *&namedMemory, float **var
         }
     }
 
+    // A parameter that is a declared global variable (GitHub #261) is that variable's storage: its slot is the global's buffer, for every backend.
+    // The interpreter reads the global through its own accessor, so this changes nothing for it; a JIT module reads and writes the slot.
+    for (cVariable = parameters; cVariable != NULL; cVariable = cVariable->next) {
+        if (cVariable->storage == STORAGE_GLOBAL && cVariable->slot >= 0 && cVariable->slot < numVariables)
+            locals[cVariable->slot] = (float *)varying[cVariable->entry];
+    }
+
     // For each parameter, copy over the default value of the parameter
     for (cVariable = parameters; cVariable != NULL; cVariable = cVariable->next) {
         float *destf;

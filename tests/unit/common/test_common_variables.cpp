@@ -24,8 +24,7 @@ namespace {
 constexpr int kSentinel = -7;
 
 std::string describe(const char *decl, const char *name) {
-    CVariable var;
-    memset(&var, 0, sizeof(var));
+    CVariable var = {};
     strcpy(var.name, "<unset>");
     var.numItems = kSentinel;
     var.numFloats = kSentinel;

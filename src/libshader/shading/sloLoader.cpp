@@ -215,11 +215,21 @@ static CShader *makeSloDescription(const char *shaderName, const SLOShaderInfo &
         // An output parameter is a mutable one, as rslo.y makes it: CShader::analyse finds a light's __nondiffuse and __nonspecular
         // among them and the light's saved state holds them (GitHub #197)
         v->storage = p.writable ? STORAGE_MUTABLEPARAMETER : STORAGE_PARAMETER;
-        if (p.writable)
-            numMutable++;
+        // A parameter that is a declared global variable is that variable's storage (GitHub #261), as rslo.y makes it: the test is the one the
+        // .rslo loader calls, the storage class is STORAGE_GLOBAL, the slot keeps no memory of its own and prepare() points it at the global.
+        // The instance's init relinks `entry` to the global (CSloBackend::initialise), as rsloInit.cpp does.
+        if (p.storage != "resizable" &&
+            libshader::matchDeclaredGlobal(p.name.c_str(), v->type, p.arraySize, totalFloats, v->container == CONTAINER_UNIFORM) != nullptr) {
+            v->storage = STORAGE_GLOBAL;
+            payload->varyingSizes[i] = 0;
+            payload->stringSlot[i] = 0;
+        }
+        if (p.writable || v->storage == STORAGE_GLOBAL)
+            numMutable++; // the count of the mutable and the global parameters, as rslo.y counts them
         v->numItems = p.arraySize;
         v->numFloats = totalFloats;
         v->entry = i; // slot i in varyingSizes[] and locals[]
+        v->slot = i;
         v->accessor = SL_VARYING_OPERAND;
         v->usageMarker = 0;
 

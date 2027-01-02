@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2027-01-01, master `1d5ab969`.
+Updated 2027-01-02, master `bac0e414`.
 
 ## How the order is set
 
@@ -28,7 +28,7 @@ Updated 2027-01-01, master `1d5ab969`.
 | 1 | [#543](https://github.com/juvenal/openrender/issues/543) | A varying expression (such as `r*2`) or a varying element as the value of an optional parameter fails to compile ("Varying to uniform assignment"). | The general case of #512 (RISpec 3.2 Table 15.1/15.2 type the values varying); a plain varying variable works. |
 | 2 | [#544](https://github.com/juvenal/openrender/issues/544) | The RIB writer refuses an inline-declared `Attribute` or `Option` parameter whose name is not declared. | Filed by the 045 session; RIB side, independent of the shader work. |
 | 3 | [#547](https://github.com/juvenal/openrender/issues/547) | The RIB reader casts a number outside the `int` range to `int` (undefined behaviour: INT_MIN on x86_64, saturated on ARM), at 29 sites in `rib.y`. | Filed by the 045 session; RIB side, independent of the shader work. |
-| 4 | [#261](https://github.com/juvenal/openrender/issues/261) | Under `.slo` an output parameter does not reach the AOV of the same name. | Before 045's JIT phase: class shaders deliver outputs. |
+| 4 | [#552](https://github.com/juvenal/openrender/issues/552) | Under `.slo` an `output varying` parameter assigned only constants is recorded as `uniform` (UniformLifting), so its AOV stays black. | Right after #261, before 045's JIT phase; spec 045 reviews the compiler diff. |
 | 5 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
 | 6 | [#325](https://github.com/juvenal/openrender/issues/325) | JIT `smoothstep()` with equal edges answers 0 everywhere (`uberlight` black under `.slo`). | Before 045's JIT phase: format parity. |
 | 7 | [#331](https://github.com/juvenal/openrender/issues/331) | `pow()` of a negative base: NaN under the JIT, 0 in the interpreter. | Before 045's JIT phase: format parity. |
@@ -66,7 +66,8 @@ Not yet placed; the maintainer decides where they go:
 - [#412](https://github.com/juvenal/openrender/issues/412) and [#550](https://github.com/juvenal/openrender/issues/550), as one pair: the photon hider reads the live session light list,
   so it emits from lights of earlier frames (#412) and, within a frame, from a light a procedural creates during the pass
   only in the bundles that start after it (#550: the photon map depends on thread timing). A frame-begin snapshot would fix
-  both; the fix must decide whether a light created during the pass emits.
+  both; the fix must decide whether a light created during the pass emits. Held until spec 064 merges (it rewrites the photon
+  hider's light and work reads); spec 064 sees the diff first.
 - [#409](https://github.com/juvenal/openrender/issues/409): a shader parameter of unspecified array length does not parse (held for spec 044, which has merged).
 - [#378](https://github.com/juvenal/openrender/issues/378): `ReadArchive` in
   the RIB lexer copies the file name into a 256-byte buffer with no length
@@ -124,3 +125,4 @@ Not yet placed; the maintainer decides where they go:
 - [#536](https://github.com/juvenal/openrender/issues/536), fixed by the change that removes it from this queue.
 - [#512](https://github.com/juvenal/openrender/issues/512), fixed by the change that removes it from this queue.
 - [#541](https://github.com/juvenal/openrender/issues/541), fixed by the change that removes it from this queue.
+- [#261](https://github.com/juvenal/openrender/issues/261), fixed by the change that removes it from this queue.

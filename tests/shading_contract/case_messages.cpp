@@ -44,7 +44,7 @@ namespace {
             float values[16];
             float *entries[1];
             SProducerLocals() {
-                memset(&variable, 0, sizeof(variable));
+                variable = CVariable();
                 parseVariable(&variable, "cmfloat", "varying float");
                 variable.storage = STORAGE_MUTABLEPARAMETER;
                 variable.entry = 0;

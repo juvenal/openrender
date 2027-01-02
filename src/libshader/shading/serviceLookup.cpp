@@ -79,6 +79,16 @@ namespace libshader {
         return nullptr;
     }
 
+    CVariable *matchDeclaredGlobal(const char *name, EVariableType type, int numItems, int numFloats, bool uniform) {
+        CVariable *global = lookupVariable(name);
+        if (global == nullptr || global->storage != STORAGE_GLOBAL)
+            return nullptr;
+        const bool globalUniform = (global->container == CONTAINER_UNIFORM) || (global->container == CONTAINER_CONSTANT);
+        if (type != global->type || numItems != global->numItems || numFloats != global->numFloats || uniform != globalUniform)
+            return nullptr;
+        return global;
+    }
+
     int parseCategories(const char *categoryString, int *out) {
         const std::string list = categoryString ? categoryString : "";
         const char *const delimiters = ",\t ";

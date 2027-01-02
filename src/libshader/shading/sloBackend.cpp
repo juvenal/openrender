@@ -85,7 +85,19 @@ namespace {
             }
 
             // The bind-time init: the JIT block of the core's former CRendererContext::init()
-            void initialise(CShaderInstance &base) const override { runInit(static_cast<CProgrammableShaderInstance &>(base), nullptr); }
+            void initialise(CShaderInstance &base) const override {
+                CProgrammableShaderInstance &instance = static_cast<CProgrammableShaderInstance &>(base);
+                // A parameter that is a declared global variable (GitHub #261) is relinked to it, as rsloInit.cpp does: `entry` is the global's number
+                // and `slot` stays the parameter's place in the module's locals (prepare() points it at the global's buffer)
+                for (CVariable *v = instance.parameters; v != nullptr; v = v->next) {
+                    if (v->storage != STORAGE_GLOBAL)
+                        continue;
+                    const CVariable *global = libshader::lookupVariable(v->name);
+                    if (global != nullptr)
+                        v->entry = global->entry;
+                }
+                runInit(instance, nullptr);
+            }
 
             // The init again for the points of a shading call (GitHub #285): the results land in the caller's storage
             bool initialiseAt(CShaderInstance &base, const SInitRerun &rerun) const override {
@@ -123,8 +135,8 @@ namespace {
                         jitLocals[vi] = scratch + vi * 3;
                     int parameterIndex = 0;
                     for (CVariable *v = currentShaderInstance->parameters; v; v = v->next, parameterIndex++)
-                        if (v->entry < nVars && v->defaultValue != nullptr)
-                            jitLocals[v->entry] = rerun != nullptr ? rerun->storage[parameterIndex] : v->defaultValue;
+                        if (v->slot < nVars && v->defaultValue != nullptr)
+                            jitLocals[v->slot] = rerun != nullptr ? rerun->storage[parameterIndex] : v->defaultValue;
 
                     void **stuffInit[3];
                     stuffInit[SL_IMMEDIATE_OPERAND] = nullptr; // a .slo has no constant table
