@@ -1,0 +1,9 @@
+DisplayV "polygon.tif" "file" "rgba"
+ProjectionV "perspective" "fov"= [#41f00000]
+Translate #bf000000 #bf000000 #40400000
+WorldBegin
+LightSourceV "pointlight" "from"= [#c0000000 #40000000 #c0000000] "intensity"= [#40e00000] "__handleid"= [#40000000] 1
+Color [#3f800000 #00000000 #00000000]
+SurfaceV "plastic"
+PolygonV 4 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #3f800000 #3f800000 #00000000 #00000000 #3f800000 #00000000]
+WorldEnd

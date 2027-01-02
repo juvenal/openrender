@@ -1,0 +1,20 @@
+Declare "location" "uniform point"
+Declare "intensity" "uniform float"
+Declare "bgcolor" "uniform color"
+ProjectionV "perspective"
+Clipping #3f800000 #47c35000
+Transform [#3f800000 #00000000 #00000000 #00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #00000000 #00000000 #3f800000]
+ScreenWindow #bed423d9 #3ed423d9 #be9f1aa0 #3e9f1aa0
+ImagerV "background" "bgcolor"= [#3f19999a #3f4ccccd #3e99999a]
+WorldBegin
+LightSourceV "ambientlight" "intensity"= [#3f19999a] "__handleid"= [#3f800000] 1
+LightSourceV "finite" "location"= [#c1300000 #00000000 #00000000] "intensity"= [#3ecccccd] "__handleid"= [#40000000] 2
+LightSourceV "finite" "location"= [#00000000 #41200000 #41200000] "intensity"= [#3f19999a] "__handleid"= [#40400000] 3
+AttributeBegin
+Translate #bf800000 #425c0000 #bfc00000
+Rotate #41a00000 #3f800000 #00000000 #00000000
+Rotate #c1f00000 #00000000 #00000000 #3f800000
+SurfaceV "blue_marble"
+GeometryV "gumbo"
+AttributeEnd
+WorldEnd

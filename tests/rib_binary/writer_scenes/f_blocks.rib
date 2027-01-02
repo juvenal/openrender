@@ -1,0 +1,17 @@
+FrameBegin 1
+WorldBegin
+AttributeBegin
+TransformBegin
+Translate 1 0 0
+TransformEnd
+MotionBegin [0 1]
+Translate 0 0 0
+Translate 1 1 1
+MotionEnd
+AttributeEnd
+ObjectBegin "thing"
+Sphere 1 -1 1 360
+ObjectEnd
+ObjectInstance "thing"
+WorldEnd
+FrameEnd

@@ -78,6 +78,7 @@ prefix  src/ri/dataviewer/                           Consumer
 prefix  src/orender/                                 Consumer
 prefix  src/oshader/                                 Consumer
 prefix  src/otexmake/                                Consumer
+prefix  src/ribconvert/                              Consumer
 prefix  src/precomp/                                 Consumer
 prefix  src/preview/                                 Consumer
 prefix  src/sloinfo/                                 Consumer

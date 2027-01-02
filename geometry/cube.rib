@@ -1,6 +1,5 @@
 ##RenderMan RIB-Structure 1.0 Entity
 # cube.rib
-ObjectBegin "cube"
   AttributeBegin
     Attribute "identifier" "name" ["cube"]
     Bound -0.5 0.5 -0.5 0.5 -0.5 0.5
@@ -13,4 +12,3 @@ ObjectBegin "cube"
       Polygon "P" [-0.5 0.5 -0.5 0.5 0.5 -0.5 0.5 -0.5 -0.5 -0.5 -0.5 -0.5]
     TransformEnd
   AttributeEnd
-ObjectEnd

@@ -1,0 +1,12 @@
+##RenderMan RIB-Structure 1.1
+# a comment between statements
+Declare "Kd" "uniform float"
+Declare "tint" "uniform color"
+##a structure comment
+Format 640 480 1
+FrameAspectRatio 1.333
+ScreenWindow -1.5 1.5 -1 1
+Clipping 0.1 1000
+Exposure 1 2.2
+Quantize "rgba" 255 0 255 0.5
+# final comment

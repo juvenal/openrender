@@ -1,0 +1,10 @@
+##RenderMan RIB-Structure 1.1
+##Creator openRender <version>
+##CreationDate <date>
+Display "test_output.tif" "tiff" "rgba" 
+Format 256 256 1
+Projection "perspective"  "fov" [45 ] 
+Translate 0 0 5
+WorldBegin
+Geometry "test_object" 
+WorldEnd

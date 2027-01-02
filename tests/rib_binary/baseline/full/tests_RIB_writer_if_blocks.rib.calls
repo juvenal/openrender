@@ -1,0 +1,12 @@
+AttributeV "user" "float level"= [#40000000]
+FrameBegin 1
+WorldBegin
+IfBeginV "$user:level == 1"
+SphereV #3f800000 #bf800000 #3f800000 #43b40000
+ElseIfV "$user:level == 2"
+SphereV #40000000 #c0000000 #40000000 #43b40000
+Else
+SphereV #40400000 #c0400000 #40400000 #43b40000
+IfEnd
+WorldEnd
+FrameEnd

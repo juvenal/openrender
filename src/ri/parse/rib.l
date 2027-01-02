@@ -1,17 +1,36 @@
 %{
+// Spec 073: flex rescans the token it has so far each time it refills the buffer in the middle of one, so a token of many megabytes (a
+// binary string up to 2^26 bytes is legal) costs the square of its length divided by the size of a read. The refill is therefore 1 MiB,
+// not flex's 8192; the buffer a file starts with is the 16 KiB it always was. A filter's read returns what it has, never more, so a
+// larger request waits for nothing. flex 2.6 defines its defaults (under #ifndef) after this block and flex 2.7 before it (without a
+// guard): the #undef makes the two orders give the same scanner, and the macros are read where the scanner reads a file, after this
+// block (the generated rib_generated.cpp holds the two values).
+#undef YY_BUF_SIZE
+#undef YY_READ_BUF_SIZE
+#define YY_BUF_SIZE				16384
+#define YY_READ_BUF_SIZE		1048576
+
 #include "common/ribString.h"
 #include "common/cancel.h"
+#include "ribInputFilter.h"
 
 // Saves information about a rib file
 typedef struct TRibFile {
-	int				ribLineno;
-	const char		*ribFile;
-	YY_BUFFER_STATE	ribState;
-	FILE			*ribIn;		// the input the pushed file was being read from (spec 067: ribAbandonArchives)
-	TRibFile		*next;
+	int					ribLineno;
+	const char			*ribFile;
+	YY_BUFFER_STATE		ribState;
+	FILE				*ribIn;		// the input the pushed file was being read from (spec 067: ribAbandonArchives)
+	CRibInputFilter		*filter;	// the includer's input filter, with its own tables (spec 073)
+	TRibFile			*next;
 } TRibFile;
 
-static	TRibFile	*ribStack	=	NULL;
+static	TRibFile			*ribStack	=	NULL;
+
+// Spec 073: the filter of the file being read. Every file has one, so every text the scanner sees has come through it; it decodes the binary
+// forms of RISpec 3.2 Appendix C and passes ASCII on untouched. ribErrorReported: the \002 rule has reported a binary error, and the parse error
+// the grammar raises for the token it returns is not reported a second time (riberror).
+static	CRibInputFilter		*ribFilter			=	NULL;
+static	bool				ribErrorReported	=	false;
 
 // A string may span lines (a backslash and a newline, RISpec 3.2): count them for the error messages
 static inline void ribCountLines(const char *text,int &lineno) {
@@ -35,26 +54,41 @@ static void ribInputFailed(gzFile file) {
 	fatal(CODE_BADFILE,"Cannot read the RIB input: %s\n",(text != NULL && text[0] != '\0') ? text : "the data is damaged");
 }
 
-// Overwrite the YYinput so that it uses libz
-#undef YY_INPUT
-// A read that blocks on a pipe or a terminal is ended by a cancel request (spec 067, R15): the scope makes SIGINT and SIGTERM interrupt it,
-// and a failed read with the request set is the end of the input, not an error.
-#define YY_INPUT(buf, retval, maxlen)	{																\
-											/* flex's count (retval) is unsigned: test the signed result */	\
-											int	ribRead	=	0;												\
-											{	CInterruptibleRead	interruptible;							\
-												if (!cancelRequested())										\
-													ribRead	=	gzread((gzFile)ribin,buf,maxlen);			\
-											}																\
-											if (ribRead < 0) {												\
-												ribRead	=	0;												\
-												if (!cancelRequested())										\
-													ribInputFailed((gzFile)ribin);							\
-											}																\
-											retval	=	ribRead;											\
-										}
+// What the filter reads the file with. A read that blocks on a pipe or a terminal is ended by a cancel request (spec 067, R15): the scope makes
+// SIGINT and SIGTERM interrupt it, and a failed read with the request set is the end of the input, not an error.
+static int ribFilterSource(void *context,char *buffer,int maxLength) {
+	/* flex's count is unsigned: test the signed result */
+	int	ribRead	=	0;
+	{	CInterruptibleRead	interruptible;
+		if (!cancelRequested())
+			ribRead	=	gzread((gzFile) context,buffer,maxLength);
+	}
+	if (ribRead < 0) {
+		ribRead	=	0;
+		if (!cancelRequested())
+			ribInputFailed((gzFile) context);
+	}
+	return ribRead;
+}
+
+#else
+
+static int ribFilterSource(void *context,char *buffer,int maxLength) {
+	return (int) fread(buffer,1,(size_t) maxLength,(FILE *) context);
+}
 
 #endif
+
+// The scanner reads what the filter makes of the file (spec 073)
+#undef YY_INPUT
+#define YY_INPUT(buf, retval, maxlen)	{																\
+											retval	=	(ribFilter != NULL) ? ribFilter->read(buf,(int) maxlen) : 0;	\
+										}
+
+// The file name the filter's messages carry: "<stdin>" for standard input, "|N" for a descriptor, else the name as it was given
+static const char *ribFilterNameFor(const char *fileName) {
+	return (fileName[0] == '-') ? "<stdin>" : fileName;
+}
 
 %}
 %option never-interactive
@@ -62,6 +96,7 @@ static void ribInputFailed(gzFile file) {
 %option nounput noinput 
 %option nodefault
 %%
+	ribErrorReported	=	false;
 Declare												return RIB_DECLARE;
 FrameBegin											return RIB_FRAME_BEGIN;
 FrameEnd											return RIB_FRAME_END;
@@ -194,7 +229,9 @@ Else												return RIB_ELSE;
 
 
 ReadArchive[ \t]*\"([^\"\\]|\\(.|\n))*\"							{
-														char			fileName[256];
+														// The name is as long as the token: a name of any length fits (spec 073, FR-014)
+														std::vector<char>	nameBuffer((size_t) ribleng + 1);
+														char			*fileName	=	nameBuffer.data();
 														char			*start	=	strchr(ribtext,'\"');
 														char			location[OS_MAX_PATH_LENGTH];
 														COptions		*options;
@@ -214,8 +251,9 @@ ReadArchive[ \t]*\"([^\"\\]|\\(.|\n))*\"							{
 														// degrades to no search path here, rather than crashing --
 														// an explicit relative/absolute archive path still resolves,
 														// since that's the branch of locateFile() that never touches
-														// the search path at all.
-														if (riLocateFile(location,fileName,options ? options->archivePath : NULL,TRUE) == TRUE) {
+														// the search path at all. A name that cannot fit a path (OS_MAX_PATH_LENGTH,
+														// the size of the buffers the search fills) names no file.
+														if (strlen(fileName) < OS_MAX_PATH_LENGTH && riLocateFile(location,fileName,options ? options->archivePath : NULL,TRUE) == TRUE) {
 															FILE	*in;
 
 															info(CODE_RESOLUTION,"\"%s\" -> \"%s\"\n",fileName,location);
@@ -233,12 +271,14 @@ ReadArchive[ \t]*\"([^\"\\]|\\(.|\n))*\"							{
 																newFile->ribState		=	YY_CURRENT_BUFFER;
 																newFile->ribIn			=	ribin;
 																newFile->ribFile		=	ribFile;
+																newFile->filter			=	ribFilter;
 																newFile->next			=	ribStack;
 																ribStack				=	newFile;
 
 																ribFile					=	strdup(fileName);
 																ribLineno				=	1;																
 																ribin					=	in;
+																ribFilter				=	new CRibInputFilter(ribFilterSource,in,fileName,ribPlainFileSize(location));
 																rib_switch_to_buffer(rib_create_buffer( ribin, YY_BUF_SIZE ) );
 																BEGIN(INITIAL);
 															} else {
@@ -257,10 +297,30 @@ version												return RIB_VERSION;
 \[													return RIB_ARRAY_BEGIN;
 \]													return RIB_ARRAY_END;
 
-\"([^\"\\]|\\(.|\n))*\"								{   ribCountLines(ribtext,ribLineno); yylval->string	=	rstrdup(ribtext+1,globalArena);	yylval->string[strlen(yylval->string)-1] = '\0'; ribDecodeString(yylval->string); return RIB_TEXT;}
+\"([^\"\\]|\\(.|\n))*\"								{   ribCountLines(ribtext,ribLineno); yylval->string	=	rstrdup(ribtext+1,globalArena);	if (yylval->string[0] != '\0') yylval->string[strlen(yylval->string)-1] = '\0'; /* a string that starts with a NUL copies as empty: nothing to cut (GitHub #538) */ ribDecodeString(yylval->string); return RIB_TEXT;}
 [+-]?([0-9]+|([0-9]*(\.[0-9]+)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 [+-]?([0-9]+|([0-9]+(\.[0-9]*)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 
+\001[0-9a-f]{8}										{	// a number the filter decoded: the bit pattern of the float (spec 073)
+														unsigned int	bits	=	(unsigned int) strtoul(ribtext+1,NULL,16);
+														memcpy(&yylval->real,&bits,sizeof(float));
+														return RIB_FLOAT;
+													}
+\002													{	// an error the filter found: its record is the oldest in the queue (spec 073)
+														SRibFilterError	filterError;
+
+														if (ribFilter != NULL && ribFilter->popError(filterError)) {
+															ribReportFilterError(ribFilter->name(),filterError);
+															if (filterError.kind == RIBERR_NUL_STRING)	;	// a warning: the string was delivered
+															else	{
+																// the grammar raises its parse error for this token: the report above is the message
+																ribErrorReported	=	true;
+																return RIB_UNKNOWN_CHARACTER;
+															}
+														} else {
+															return RIB_UNKNOWN_CHARACTER;
+														}
+													}
 [\t\r ]												;
 #\!.*												{	yylval->string	=	rstrdup(ribtext+2,globalArena);	return RIB_STRUCTURE_COMMENT;	}
 #.*													;
@@ -278,6 +338,8 @@ version												return RIB_VERSION;
 #endif
 															free((char *) ribFile);
 															rib_switch_to_buffer(ribStack->ribState);
+															delete ribFilter;
+															ribFilter	=	ribStack->filter;
 															ribLineno	=	ribStack->ribLineno;
 															ribFile		=	ribStack->ribFile;
 															delete ribStack;
@@ -299,6 +361,8 @@ version												return RIB_VERSION;
 
 															free((char *) ribFile);
 															rib_switch_to_buffer(ribStack->ribState);
+															delete ribFilter;
+															ribFilter	=	ribStack->filter;
 															ribLineno	=	ribStack->ribLineno;
 															ribFile		=	ribStack->ribFile;
 															delete ribStack;

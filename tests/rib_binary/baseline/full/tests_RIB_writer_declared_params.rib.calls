@@ -1,0 +1,12 @@
+OptionV "limits" "bucketsize"= [16 16]
+OptionV "limits" "gridsize"= [128]
+AttributeV "displacementbound" "sphere"= [#3f000000]
+Format 64 48 #3f800000
+ProjectionV "perspective" "fov"= [#42340000]
+FrameBegin 1
+WorldBegin
+AttributeV "identifier" "name"= ["declared"]
+PolygonV 3 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000] "Cs"= [#3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000] "N"= [#00000000 #00000000 #3f800000 #00000000 #00000000 #3f800000 #00000000 #00000000 #3f800000]
+!diag 43 2 "Unexpected number of varyings (4 expected, 1 found)\n"
+WorldEnd
+FrameEnd

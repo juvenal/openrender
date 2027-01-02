@@ -1,0 +1,24 @@
+Sides 1
+ProjectionV "perspective" "fov"= [#41f00000]
+Translate #00000000 #00000000 #40800000
+Rotate #41c80000 #bf800000 #00000000 #00000000
+WorldBegin
+LightSourceV "ambientlight" "intensity"= [#3f333333] "__handleid"= [#00000000] 1
+LightSourceV "distantlight" "intensity"= [#3f666666] "from"= [#40800000 #40800000 #c0400000] "to"= [#00000000 #00000000 #00000000] "__handleid"= [#3f800000] 2
+AttributeBegin
+AttributeV "identifier" "name"= ["bowl"]
+Translate #00000000 #bf800000 #00000000
+Rotate #42b40000 #bf800000 #00000000 #00000000
+Color [#3f800000 #3f3ae148 #3ed1eb85]
+AttributeBegin
+!diag 41 2 "Parameter \"shadinggroup\" is not declared\n"
+SurfaceV "somewood"
+ParaboloidV #3f800000 #3f000000 #3fc00000 #43b40000
+ReverseOrientation
+ParaboloidV #3f75c28f #3f000000 #3fc00000 #43b40000
+ReverseOrientation
+Translate #00000000 #00000000 #3fc00000
+TorusV #3f7ae148 #3ca3d70a #00000000 #43340000 #43b40000
+AttributeEnd
+AttributeEnd
+WorldEnd

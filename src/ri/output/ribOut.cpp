@@ -29,20 +29,171 @@
 #include <string.h>
 #include <time.h>
 
+#include <string>
+#include <vector>
+
 #include "common/os.h"
 #include "common/ribString.h"
 #include "common/diagnostics.h"
 #include "ri.h"
 #include "riHooks.h"
 #include "ri_config.h"
+#include "ribBinaryEncoder.h"
 #include "ribOut.h"
+#include "ribOutFormats.h"
 #include "common/variable.h"
 
 // This is the size of the temporary buffer we use before going to the file
 const int ribOutScratchSize = 1000;
 
-// Options for rib
+// Options for rib: what Option "rib" set, read when a writer is created. -1 is "not given" (then the environment, then the default). The compression one
+// is the old preferCompressedRibOut (TRUE or FALSE), which ri.cpp and the tools have always reached
 int preferCompressedRibOut = FALSE;
+static bool compressionOptionGiven = false;
+static int formatOption = -1;     // 0 ascii, 1 binary
+static int asciiStyleOption = -1; // the flags of the styles given (bit 0 indented, bit 1 wide), -1 when no option was given
+
+namespace {
+
+    // The words a control takes, as the build lists them (ribOutFormats.h)
+    std::vector<std::string> formatChoices() { return std::vector<std::string>(openrender::ribout::kFormats, openrender::ribout::kFormats + openrender::ribout::kNumFormats); }
+    std::vector<std::string> compressionChoices() {
+        std::vector<std::string> choices(1, "none");
+        for (int i = 0; i < openrender::ribout::kNumCompressions; ++i)
+            choices.push_back(openrender::ribout::kCompressions[i]);
+        return choices;
+    }
+    std::vector<std::string> asciiStyleChoices() {
+        return std::vector<std::string>(openrender::ribout::kAsciiStyles, openrender::ribout::kAsciiStyles + openrender::ribout::kNumAsciiStyles);
+    }
+
+    std::string listOf(const std::vector<std::string> &choices) {
+        std::string list;
+        for (size_t i = 0; i < choices.size(); ++i)
+            list += (i == 0 ? "" : ", ") + choices[i];
+        return list;
+    }
+
+    // The index of `value` among the choices, or -1
+    int indexOf(const std::vector<std::string> &choices, const char *value) {
+        for (size_t i = 0; i < choices.size(); ++i)
+            if (choices[i] == value)
+                return static_cast<int>(i);
+        return -1;
+    }
+
+    // The flags of a comma-separated list of styles (`indented`, `wide`, `indented,wide`; white space around a name is ignored), or -1 when a name is not a style
+    // or the list is empty. A name listed twice is the one flag. Bit i is the style i of asciiStyleChoices().
+    int styleFlagsOf(const char *value) {
+        const std::vector<std::string> choices = asciiStyleChoices();
+        int flags = 0;
+        const char *at = value;
+        while (true) {
+            const char *end = strchr(at, ',');
+            std::string name(at, end != NULL ? static_cast<size_t>(end - at) : strlen(at));
+            const size_t first = name.find_first_not_of(" \t");
+            name = first == std::string::npos ? std::string() : name.substr(first, name.find_last_not_of(" \t") - first + 1);
+            const int index = indexOf(choices, name.c_str());
+            if (index < 0)
+                return -1;
+            flags |= 1 << index;
+            if (end == NULL)
+                return flags;
+            at = end + 1;
+        }
+    }
+
+    // A control from the environment: the variable's value when it is one of the choices, else the default (0), with one warning for a value that is not
+    int fromEnvironment(const char *variable, const std::vector<std::string> &choices) {
+        const char *value = osEnvironment(variable);
+        if (value == NULL || *value == '\0')
+            return 0;
+        const int index = indexOf(choices, value);
+        if (index >= 0)
+            return index;
+        warning(CODE_BADTOKEN, "The environment variable %s is \"%s\", which is not one of %s: \"%s\" is used\n", variable, value, listOf(choices).c_str(), choices[0].c_str());
+        return 0;
+    }
+
+    // The styles from RIASCIISTYLE: the flags, or none (0) with one warning for a value that is not a list of styles
+    int styleFromEnvironment() {
+        const char *value = osEnvironment("RIASCIISTYLE");
+        if (value == NULL || *value == '\0')
+            return 0;
+        const int flags = styleFlagsOf(value);
+        if (flags >= 0)
+            return flags;
+        warning(CODE_BADTOKEN, "The environment variable RIASCIISTYLE is \"%s\", which is not a list of %s: no style is used\n", value, listOf(asciiStyleChoices()).c_str());
+        return 0;
+    }
+
+    // What a writer is created with: the option, else the environment, else the default (D7)
+    struct SWriterControls {
+            bool binary;
+            bool gzip;
+            int style; // the flags of the text styles
+    };
+
+    SWriterControls resolveControls() {
+        SWriterControls c;
+        c.binary = (formatOption >= 0 ? formatOption : fromEnvironment("RIFORMAT", formatChoices())) == 1;
+        c.gzip = (compressionOptionGiven ? (preferCompressedRibOut == TRUE ? 1 : 0) : fromEnvironment("RICOMPRESSION", compressionChoices())) == 1;
+        c.style = asciiStyleOption >= 0 ? asciiStyleOption : styleFromEnvironment();
+        return c;
+    }
+
+    // `token` of Option "rib" names the control `name`: bare ("format") or with its type ("string format")
+    bool namesControl(const char *token, const char *name) {
+        while (*token == ' ' || *token == '\t')
+            ++token;
+        if (strncmp(token, "string", 6) == 0 && (token[6] == ' ' || token[6] == '\t')) {
+            token += 6;
+            while (*token == ' ' || *token == '\t')
+                ++token;
+        }
+        const size_t length = strlen(name);
+        if (strncmp(token, name, length) != 0)
+            return false;
+        for (const char *rest = token + length; *rest != '\0'; ++rest)
+            if (*rest != ' ' && *rest != '\t')
+                return false;
+        return true;
+    }
+
+} // namespace
+
+// Option "rib" "format", "compression" or "asciistyle" (before RiBegin in ri.cpp, in a writer in CRibOut::RiOptionV): the value is kept for the writers created
+// after it. True when the token names one of the three (an unknown value is reported and the control is left as it was)
+bool ribOutControlOption(const char *token, const void *param) {
+    const char *value = ((const char **)param)[0];
+    if (namesControl(token, RI_COMPRESSION)) {
+        const int index = indexOf(compressionChoices(), value);
+        if (index >= 0) {
+            preferCompressedRibOut = (index == 1) ? TRUE : FALSE;
+            compressionOptionGiven = true;
+        }
+        else
+            error(CODE_BADTOKEN, "Unknown compression type \"%s\"\n", value);
+        return true;
+    }
+    if (namesControl(token, RI_FORMAT)) {
+        const int index = indexOf(formatChoices(), value);
+        if (index >= 0)
+            formatOption = index;
+        else
+            error(CODE_BADTOKEN, "Unknown RIB format \"%s\" (it is one of %s)\n", value, listOf(formatChoices()).c_str());
+        return true;
+    }
+    if (namesControl(token, RI_ASCIISTYLE)) {
+        const int flags = styleFlagsOf(value);
+        if (flags >= 0)
+            asciiStyleOption = flags;
+        else
+            error(CODE_BADTOKEN, "Unknown RIB ascii style \"%s\" (it is a comma-separated list of %s)\n", value, listOf(asciiStyleChoices()).c_str());
+        return true;
+    }
+    return false;
+}
 
 static const char *getFilter(float (*function)(float, float, float, float)) {
     if (function == RiGaussianFilter) {
@@ -92,6 +243,7 @@ CRibOut::CRibAttributes::~CRibAttributes() {
 }
 
 CRibOut::CRibOut(const char *n) : CRiInterface() {
+    const SWriterControls controls = resolveControls();
     outName = strdup(n);
     if (*outName == '|') {
         outFile = popen(outName + 1, "w");
@@ -108,7 +260,7 @@ CRibOut::CRibOut(const char *n) : CRiInterface() {
                                 (nameLength >= 2 && (strcmp(outName + nameLength - 2, ".z") == 0 ||
                                                      strcmp(outName + nameLength - 2, ".Z") == 0));
 
-        if (gzipSuffix || (preferCompressedRibOut == TRUE)) {
+        if (gzipSuffix || controls.gzip) {
             outFile = (FILE *)gzopen(outName, "wb");
             outputCompressed = TRUE;
         }
@@ -123,18 +275,62 @@ CRibOut::CRibOut(const char *n) : CRiInterface() {
 
         outputIsPipe = FALSE;
     }
-    completeInit();
+    completeInit(controls.binary, controls.style);
 }
 
 CRibOut::CRibOut(FILE *o) : CRiInterface() {
+    const SWriterControls controls = resolveControls();
     outName = NULL;
     outFile = o;
     outputCompressed = FALSE;
     outputIsPipe = FALSE;
-    completeInit();
+    completeInit(controls.binary, controls.style);
 }
 
-void CRibOut::completeInit() {
+// The bytes of the binary writer (and nothing else) go to the file, or to its gzip stream, in the steps the encoder sends them
+void CRibOut::writeBytes(const char *bytes, size_t count) {
+#ifdef HAVE_ZLIB
+    if (outputCompressed) {
+        gzwrite((gzFile)outFile, bytes, static_cast<unsigned>(count));
+        return;
+    }
+#endif
+    fwrite(bytes, 1, count, outFile);
+}
+
+void CRibOut::binaryOut(const char *mes, va_list args) {
+    encoder->format(mes, args);
+}
+
+// The text of a statement, with a tab per open block at the start of each line (`indented`); a binary writer never gets here
+void CRibOut::indentedOut(const char *mes, va_list args) {
+    int l = vsnprintf(scratch, ribOutScratchSize, mes, args);
+    if (l >= ribOutScratchSize)
+        l = ribOutScratchSize - 1;
+    const char tabs[] = "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t";
+    int at = 0;
+    while (at < l) {
+        if (atLineStart && scratch[at] != '\n') {
+            for (int remaining = blockDepth; remaining > 0; remaining -= 16)
+                writeBytes(tabs, remaining > 16 ? 16 : static_cast<size_t>(remaining));
+            atLineStart = false;
+        }
+        int end = at;
+        while (end < l && scratch[end] != '\n')
+            ++end;
+        if (end < l) {
+            ++end; // the newline goes with its line
+            atLineStart = true;
+        }
+        else
+            atLineStart = false;
+        writeBytes(scratch + at, static_cast<size_t>(end - at));
+        at = end;
+    }
+}
+
+void CRibOut::completeInit(bool binaryFormat, int style) {
+    indented = !binaryFormat && (style & 1) != 0; // `wide` changes nothing (D8)
     struct tm *newtime;
     time_t aclock;
 
@@ -146,6 +342,10 @@ void CRibOut::completeInit() {
     numObjects = 1;
     attributes = new CRibAttributes;
     scratch = new char[ribOutScratchSize];
+    if (binaryFormat) {
+        encoder = new CRibBinaryEncoder([](void *user, const char *bytes, size_t count) { static_cast<CRibOut *>(user)->writeBytes(bytes, count); }, this);
+        binary = true;
+    }
 
     out("##RenderMan RIB-Structure 1.1\n");
     out("##Creator openRender %s\n", openrender_version_string());
@@ -155,6 +355,12 @@ void CRibOut::completeInit() {
 }
 
 CRibOut::~CRibOut() {
+
+    if (encoder != NULL) {
+        encoder->finish();
+        delete encoder;
+        encoder = NULL;
+    }
 
     if (outName != NULL) {
         if (outputIsPipe) {
@@ -193,18 +399,22 @@ void CRibOut::RiDeclare(const char *name, const char *type) {
 void CRibOut::RiFrameBegin(int number) {
     savedColorSamples = colorSamples;
     out("FrameBegin %d\n", number);
+    openBlock();
 }
 
 void CRibOut::RiFrameEnd(void) {
     colorSamples = savedColorSamples;
+    closeBlock();
     out("FrameEnd\n");
 }
 
 void CRibOut::RiWorldBegin(void) {
     out("WorldBegin\n");
+    openBlock();
 }
 
 void CRibOut::RiWorldEnd(void) {
+    closeBlock();
     out("WorldEnd\n");
 }
 
@@ -385,7 +595,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -457,7 +668,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -503,7 +715,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -521,7 +734,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -547,7 +761,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -569,7 +784,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -591,7 +807,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -609,7 +826,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -631,7 +849,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -649,7 +868,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -667,7 +887,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -689,7 +910,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -707,7 +929,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -725,7 +948,8 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -757,23 +981,13 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
         writePL(n, tokens, params);
     }
     else if (strcmp(name, RI_RIB) == 0) {
+        // format, compression and asciistyle are the writer's own controls (spec 073): they are kept for the writers created after this one and are not written
         for (i = 0; i < n; i++) {
-            if (strcmp(tokens[i], RI_COMPRESSION) == 0) {
-                const char *val = ((const char **)params[i])[0];
-                if (strcmp(val, "gzip") == 0) {
-                    preferCompressedRibOut = TRUE;
-                }
-                else if (strcmp(val, "none") == 0) {
-                    preferCompressedRibOut = FALSE;
-                }
-                else {
-                    error(CODE_BADTOKEN, "Unknown compression type \"%s\"\n", val);
-                }
-            }
-            else {
+            if (!ribOutControlOption(tokens[i], params[i])) {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiOption(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Option", name, tokens[i], params[i]))
+                        RiOption(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -788,6 +1002,7 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
 
 void CRibOut::RiAttributeBegin(void) {
     out("AttributeBegin\n");
+    openBlock();
 
     attributes = new CRibAttributes(attributes);
 }
@@ -795,6 +1010,7 @@ void CRibOut::RiAttributeBegin(void) {
 void CRibOut::RiAttributeEnd(void) {
     CRibAttributes *old = attributes;
 
+    closeBlock();
     out("AttributeEnd\n");
 
     attributes = attributes->next;
@@ -820,45 +1036,83 @@ void CRibOut::RiTextureCoordinates(float s1, float t1, float s2, float t2, float
     out("TextureCoordinates [%g %g %g %g %g %g %g %g]\n", s1, t1, s2, t2, s3, t3, s4, t4);
 }
 
-// The parser hands a light's RIB handle on as "__handleid" / "__handlename" (spec 039); the writer numbers the
-// lights itself and must not write them.
-static int withoutLightHandle(int n, const char *tokens[], const void *params[], const char **tokensOut, const void **paramsOut) {
+// The parser hands a light's RIB handle on as "__handleid" (a number) or "__handlename" (a string), after the light's own parameters
+// (spec 039). The light is written with the handle the scene gave it (spec 073): the renderer keys a light's instance on its handle,
+// so a renumbered light is a different light, and Illuminate names the light by it. A light made through the API, with no handle of
+// its own, is numbered from 1 as before.
+static int withoutLightHandle(int n, const char *tokens[], const void *params[], const char **tokensOut, const void **paramsOut, const float **handleId,
+                              const char **handleName) {
     int m = 0;
-    for (int i = 0; i < n; i++)
-        if (strcmp(tokens[i], "__handleid") != 0 && strcmp(tokens[i], "__handlename") != 0) {
+    *handleId = NULL;
+    *handleName = NULL;
+    for (int i = 0; i < n; i++) {
+        if (strcmp(tokens[i], "__handleid") == 0)
+            *handleId = (const float *)params[i];
+        else if (strcmp(tokens[i], "__handlename") == 0)
+            *handleName = ((const char **)params[i])[0];
+        else {
             tokensOut[m] = tokens[i];
             paramsOut[m] = params[i];
             m++;
         }
+    }
     return m;
 }
 
 void *CRibOut::RiLightSourceV(const char *name, int n, const char *tokens[], const void *params[]) {
     const char **ownTokens = (const char **)alloca((n + 1) * sizeof(const char *));
     const void **ownParams = (const void **)alloca((n + 1) * sizeof(const void *));
-    n = withoutLightHandle(n, tokens, params, ownTokens, ownParams);
+    const float *handleId;
+    const char *handleName;
+    n = withoutLightHandle(n, tokens, params, ownTokens, ownParams, &handleId, &handleName);
     tokens = ownTokens;
     params = ownParams;
-    out("LightSource %s %d ", ribQuoted(name).c_str(), numLightSources);
-    writePL(n, tokens, params);
-
-    return (void *)(uintptr_t)numLightSources++;
+    return writeLightStatement("LightSource", name, handleId, handleName, n, tokens, params);
 }
 
 void *CRibOut::RiAreaLightSourceV(const char *name, int n, const char *tokens[], const void *params[]) {
     const char **ownTokens = (const char **)alloca((n + 1) * sizeof(const char *));
     const void **ownParams = (const void **)alloca((n + 1) * sizeof(const void *));
-    n = withoutLightHandle(n, tokens, params, ownTokens, ownParams);
+    const float *handleId;
+    const char *handleName;
+    n = withoutLightHandle(n, tokens, params, ownTokens, ownParams, &handleId, &handleName);
     tokens = ownTokens;
     params = ownParams;
-    out("AreaLightSource %s %d ", ribQuoted(name).c_str(), numLightSources);
-    writePL(n, tokens, params);
+    return writeLightStatement("AreaLightSource", name, handleId, handleName, n, tokens, params);
+}
 
-    return (void *)(uintptr_t)numLightSources++;
+void *CRibOut::writeLightStatement(const char *request, const char *name, const float *handleId, const char *handleName, int n, const char *tokens[],
+                                   const void *params[]) {
+    void *handle;
+
+    if (handleName != NULL) {
+        lightNames.push_back(handleName);
+        handle = (void *)lightNames.back().c_str();
+        out("%s %s %s ", request, ribQuoted(name).c_str(), ribQuoted(handleName).c_str());
+    }
+    else if (handleId != NULL) {
+        const int id = (int)handleId[0];
+        handle = (void *)(uintptr_t)id;
+        if (id >= numLightSources)
+            numLightSources = id + 1; // a light with no handle of its own is numbered past every handle written so far
+        out("%s %s %d ", request, ribQuoted(name).c_str(), id);
+    }
+    else {
+        handle = (void *)(uintptr_t)numLightSources;
+        out("%s %s %d ", request, ribQuoted(name).c_str(), numLightSources++);
+    }
+    writePL(n, tokens, params);
+    return handle;
 }
 
 void CRibOut::RiIlluminate(const void *light, int onoff) {
-    out("Illuminate %d %d\n", light, onoff);
+    for (const std::string &lightName : lightNames) {
+        if ((const void *)lightName.c_str() == light) {
+            out("Illuminate %s %d\n", ribQuoted(lightName.c_str()).c_str(), onoff);
+            return;
+        }
+    }
+    out("Illuminate %d %d\n", (int)(intptr_t)light, onoff);
 }
 
 void CRibOut::RiSurfaceV(const char *name, int n, const char *tokens[], const void *params[]) {
@@ -997,9 +1251,11 @@ RtPoint *CRibOut::RiTransformPoints(const char *, const char *, int, RtPoint *) 
 
 void CRibOut::RiTransformBegin(void) {
     out("TransformBegin\n");
+    openBlock();
 }
 
 void CRibOut::RiTransformEnd(void) {
+    closeBlock();
     out("TransformEnd\n");
 }
 
@@ -1044,7 +1300,8 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -1061,7 +1318,8 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -1082,7 +1340,8 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -1108,10 +1367,15 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
                 const int *val = (const int *)params[i];
                 out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
+            else if (strcmp(tokens[i], RI_SAMPLEMOTION) == 0) {
+                const int *val = (const int *)params[i]; // spec 073: the renderer reads it, the writer refused it
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -1134,10 +1398,15 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
                 const float *val = (const float *)params[i];
                 out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
+            else if (strcmp(tokens[i], RI_MAXPIXELDIST) == 0) {
+                const float *val = (const float *)params[i]; // spec 073: the renderer reads it, the writer refused it
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -1171,10 +1440,15 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
                 const int *val = (const int *)params[i];
                 out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
+            else if (strcmp(tokens[i], RI_IORRANGE) == 0) {
+                const float *val = (const float *)params[i]; // spec 073: the renderer reads it, the writer refused it
+                out("Attribute %s %s [%g %g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0], val[1]);
+            }
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -1196,7 +1470,8 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s attribute: \"%s\"\n", name, tokens[i]);
@@ -1233,7 +1508,8 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -1263,10 +1539,19 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
                 const char *val = ((const char **)params[i])[0]; // spec 042
                 out("Attribute %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
+            else if (strcmp(tokens[i], RI_CAMERAHITMODE) == 0) {
+                const char *val = ((const char **)params[i])[0]; // spec 073: the attribute the renderer reads (it was refused here)
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else if (strcmp(tokens[i], RI_SHADERFORMAT) == 0) {
+                const char *val = ((const char **)params[i])[0]; // spec 073: written bare, read back through the pre-declared "shaderformat"
+                out("Attribute %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -1283,10 +1568,53 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_USER) == 0) {
+        // Attribute "user" (spec 073): the tokens are declared inline or predeclared; writePL writes each with its own type and arity, as Option "user" does
+        out("Attribute %s", ribQuoted(name).c_str());
+        writePL(n, tokens, params);
+    }
+    else if (strcmp(name, RI_BLOBBY) == 0) {
+        // Attribute "blobby" "tolerance" (spec 073): the renderer accepts the bare name and the inline declaration alike; written bare
+        for (i = 0; i < n; i++) {
+            CVariable var;
+            const char *tokenName = tokens[i];
+
+            if (parseVariable(&var, NULL, tokens[i]) == TRUE)
+                tokenName = var.name;
+
+            if (strcmp(tokenName, RI_BLOBBYTOLERANCE) == 0) {
+                const float *val = (const float *)params[i];
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokenName).c_str(), val[0]);
+            }
+            else {
+                error(CODE_BADTOKEN, "Unknown %s attribute: \"%s\"\n", name, tokens[i]);
+            }
+        }
+    }
+    else if (strcmp(name, RI_TRIMCURVE) == 0) {
+        // Attribute "trimcurve" "sense" (spec 073)
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_SENSE) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Attribute %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s attribute: \"%s\"\n", name, tokens[i]);
                 }
             }
         }
@@ -1304,7 +1632,8 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
-                    RiAttribute(name, var.name, params[i], RI_NULL);
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
@@ -1931,19 +2260,23 @@ void CRibOut::RiProcFree(const char *) {
 
 void CRibOut::RiSolidBegin(const char *type) {
     out("SolidBegin %s\n", ribQuoted(type).c_str());
+    openBlock();
 }
 
 void CRibOut::RiSolidEnd(void) {
+    closeBlock();
     out("SolidEnd\n");
 }
 
 void *CRibOut::RiObjectBegin(void) {
     out("ObjectBegin %d\n", numObjects);
+    openBlock();
 
     return (void *)(uintptr_t)numObjects++;
 }
 
 void CRibOut::RiObjectEnd(void) {
+    closeBlock();
     out("ObjectEnd\n");
 }
 
@@ -1959,9 +2292,11 @@ void CRibOut::RiMotionBeginV(int N, float times[]) {
         out(" %g ", times[i]);
     }
     out("]\n");
+    openBlock();
 }
 
 void CRibOut::RiMotionEnd(void) {
+    closeBlock();
     out("MotionEnd\n");
 }
 
@@ -2002,7 +2337,57 @@ void CRibOut::RiErrorHandler(void (*handler)(int, int, const char *)) {
     errorHandler = handler;
 }
 
+// GitHub #528. A statement with the fallback `RiAttribute(name, var.name, ...)`/`RiOption(...)` gives a token's bare name back to the same call, and the bare name reaches a branch
+// written for the type it is declared with. When the token declared its own type and that is not the declared one, the bare name would read the value as the declared
+// type (a string's address printed as an integer): the statement is written here, with the token as it was given, and its inline declaration decides the type.
+// True when it wrote the statement. A name declared nowhere is not this case (still open: #544) and takes the old path.
+bool CRibOut::writeInlineMismatch(const char *statement, const char *name, const char *token, const void *param) {
+    CVariable inlined, *declared;
+
+    if (parseVariable(&inlined, NULL, token) != TRUE || strcmp(inlined.name, token) == 0)
+        return false;
+    if (declaredVariables->find(inlined.name, declared) != TRUE)
+        return false;
+    if (declared->type == inlined.type && declared->numItems == inlined.numItems)
+        return false;
+
+    out("%s %s", statement, ribQuoted(name).c_str());
+    writePL(1, &token, &param);
+    return true;
+}
+
 void CRibOut::RiArchiveRecord(const char *type, const char *format, va_list args) {
+    if (binary) {
+        // A comment, a structure comment and a verbatim record are text in a binary file too (D3): what the caller formats with its own printf directives is
+        // written as it is, and the bytes go out at once (a RunProgram child ends its stream with a verbatim marker and its parent reads on)
+        const char *prefix;
+        if (strcmp(type, RI_COMMENT) == 0)
+            prefix = "#";
+        else if (strcmp(type, RI_STRUCTURE) == 0)
+            prefix = "##";
+        else if (strcmp(type, RI_VERBATIM) == 0)
+            prefix = "";
+        else {
+            error(CODE_BADTOKEN, "Unknown record type: \"%s\"\n", type);
+            return;
+        }
+        va_list copy;
+        va_copy(copy, args);
+        const int length = vsnprintf(NULL, 0, format, copy);
+        va_end(copy);
+        std::string record(prefix);
+        if (length > 0) {
+            const size_t start = record.size();
+            record.resize(start + static_cast<size_t>(length) + 1);
+            vsnprintf(&record[start], static_cast<size_t>(length) + 1, format, args);
+            record.resize(start + static_cast<size_t>(length));
+        }
+        record.push_back('\n');
+        encoder->raw(record.data(), record.size());
+        encoder->flush();
+        return;
+    }
+
     if (strcmp(type, RI_COMMENT) == 0) {
         out("#");
         vout(format, args);
@@ -2029,10 +2414,12 @@ void CRibOut::RiReadArchiveV(const char *filename, void (*)(const char *, ...), 
 void *CRibOut::RiArchiveBeginV(const char *name, int n, const char *tokens[], const void *parms[]) {
     out("ArchiveBegin %s ", ribQuoted(name).c_str());
     writePL(n, tokens, parms);
+    openBlock();
     return NULL;
 }
 
 void CRibOut::RiArchiveEnd(void) {
+    closeBlock();
     out("ArchiveEnd\n");
 }
 
@@ -2043,27 +2430,42 @@ void CRibOut::RiResourceV(const char *handle, const char *type, int n, const cha
 
 void CRibOut::RiResourceBegin(void) {
     out("ResourceBegin\n");
+    openBlock();
 }
 
 void CRibOut::RiResourceEnd(void) {
+    closeBlock();
     out("ResourceEnd\n");
 }
 
 void CRibOut::RiIfBeginV(const char *expr, int n, const char *tokens[], const void *parms[]) {
     out("IfBegin %s ", ribQuoted(expr).c_str());
     writePL(n, tokens, parms);
+    openBlock();
 }
 
 void CRibOut::RiElseIfV(const char *expr, int n, const char *tokens[], const void *parms[]) {
+    // the line is one level out; with no block open (an ElseIf with no IfBegin) there is no level to leave and none to enter
+    const bool out1 = blockDepth > 0;
+    if (out1)
+        closeBlock();
     out("ElseIf %s ", ribQuoted(expr).c_str());
     writePL(n, tokens, parms);
+    if (out1)
+        openBlock();
 }
 
 void CRibOut::RiElse(void) {
+    const bool out1 = blockDepth > 0;
+    if (out1)
+        closeBlock();
     out("Else\n");
+    if (out1)
+        openBlock();
 }
 
 void CRibOut::RiIfEnd(void) {
+    closeBlock();
     out("IfEnd\n");
 }
 
@@ -2406,6 +2808,8 @@ void CRibOut::declareDefaultVariables() {
     declareVariable("far", "float");
     declareVariable("Software", "string");
     declareVariable("compression", "string");
+    declareVariable(RI_FORMAT, "string");     // spec 073
+    declareVariable(RI_ASCIISTYLE, "string"); // spec 073
     declareVariable("NP", "float[16]");
     declareVariable("Nl", "float[16]");
 
@@ -2481,7 +2885,9 @@ namespace {
     // the moment this translation unit is linked -- ri.cpp itself never names
     // CRibOut.
     struct CRibOutRegistrar {
-            CRibOutRegistrar() { RiRegisterRibOutFactory(&makeRibOut); }
+            CRibOutRegistrar() {
+                RiRegisterRibOutFactory(&makeRibOut);
+            }
     };
     const CRibOutRegistrar g_ribOutRegistrar;
 

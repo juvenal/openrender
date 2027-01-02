@@ -11,7 +11,6 @@
 # I.N or Ng, Sides 1 and displacement along N all see the outside).
 # A Y-up scene should stand the teapot up with Rotate -90 1 0 0.
 #
-ObjectBegin "teapot"
   AttributeBegin
     Attribute "identifier" "name" ["teapot"]
 
@@ -664,4 +663,3 @@ ObjectBegin "teapot"
       AttributeEnd
     TransformEnd
   AttributeEnd
-ObjectEnd

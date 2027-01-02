@@ -1,0 +1,15 @@
+Declare "location" "uniform point"
+ProjectionV "perspective"
+Clipping #3f800000 #47c35000
+Transform [#3f800000 #00000000 #00000000 #00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #00000000 #00000000 #3f800000]
+ScreenWindow #bed423d9 #3ed423d9 #be9f1aa0 #3e9f1aa0
+WorldBegin
+LightSourceV "ambientlight" "intensity"= [#3fc00000] "__handleid"= [#3f800000] 1
+LightSourceV "finite" "location"= [#c1300000 #00000000 #00000000] "intensity"= [#3ecccccd] "__handleid"= [#40000000] 2
+LightSourceV "finite" "location"= [#00000000 #41200000 #41200000] "intensity"= [#3f19999a] "__handleid"= [#40400000] 3
+Translate #bf800000 #41200000 #bfc00000
+Rotate #41a00000 #3f800000 #00000000 #00000000
+Rotate #c1f00000 #00000000 #00000000 #3f800000
+SurfaceV "potwood"
+GeometryV "teapot"
+WorldEnd

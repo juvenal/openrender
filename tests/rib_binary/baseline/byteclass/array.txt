@@ -1,0 +1,1029 @@
+# byte class "array": the file is
+#   WorldBegin
+Polygon "P" [0 0 0 1 0 0 0 1 0 <byte>]
+WorldEnd
+# for each byte 0x00 to 0xff: the status of the parse and its log (call-log double)
+== 0x00 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x01 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x02 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x03 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x04 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x05 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x06 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x07 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x08 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x09 exit 0
+WorldBegin
+PolygonV 3 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000]
+WorldEnd
+== 0x0a exit 0
+WorldBegin
+PolygonV 3 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000]
+WorldEnd
+== 0x0b exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x0c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x0d exit 0
+WorldBegin
+PolygonV 3 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000]
+WorldEnd
+== 0x0e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x0f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x10 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x11 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x12 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x13 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x14 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x15 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x16 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x17 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x18 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x19 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x1a exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x1b exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x1c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x1d exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x1e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x1f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x20 exit 0
+WorldBegin
+PolygonV 3 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000]
+WorldEnd
+== 0x21 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x22 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x23 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x24 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x25 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x26 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x27 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x28 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x29 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x2a exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x2b exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x2c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x2d exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x2e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x2f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x30 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x31 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x32 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x33 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x34 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x35 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x36 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x37 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x38 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x39 exit 0
+WorldBegin
+!diag 46 2 "Invalid number of items for the parameter \"P\" (expecting n*3, found 10)\n"
+WorldEnd
+== 0x3a exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x3b exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x3c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x3d exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x3e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x3f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x40 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x41 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x42 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x43 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x44 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x45 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x46 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x47 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x48 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x49 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x4a exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x4b exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x4c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x4d exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x4e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x4f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x50 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x51 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x52 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x53 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x54 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x55 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x56 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x57 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x58 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x59 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x5a exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x5b exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x5c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x5d exit 0
+WorldBegin
+PolygonV 3 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000]
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x5e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x5f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x60 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x61 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x62 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x63 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x64 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x65 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x66 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x67 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x68 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x69 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x6a exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x6b exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x6c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x6d exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x6e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x6f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x70 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x71 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x72 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x73 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x74 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x75 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x76 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x77 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x78 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x79 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x7a exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x7b exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x7c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x7d exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x7e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x7f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x80 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x81 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x82 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x83 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x84 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x85 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x86 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x87 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x88 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x89 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x8a exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x8b exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x8c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x8d exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x8e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x8f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x90 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x91 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x92 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x93 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x94 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x95 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x96 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x97 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x98 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x99 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x9a exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x9b exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x9c exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x9d exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x9e exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0x9f exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa0 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa1 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa2 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa3 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa4 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa5 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa6 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa7 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa8 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xa9 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xaa exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xab exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xac exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xad exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xae exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xaf exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb0 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb1 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb2 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb3 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb4 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb5 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb6 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb7 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb8 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xb9 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xba exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xbb exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xbc exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xbd exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xbe exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xbf exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc0 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc1 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc2 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc3 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc4 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc5 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc6 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc7 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc8 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xc9 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xca exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xcb exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xcc exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xcd exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xce exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xcf exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd0 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd1 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd2 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd3 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd4 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd5 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd6 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd7 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd8 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xd9 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xda exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xdb exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xdc exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xdd exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xde exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xdf exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe0 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe1 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe2 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe3 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe4 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe5 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe6 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe7 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe8 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xe9 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xea exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xeb exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xec exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xed exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xee exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xef exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf0 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf1 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf2 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf3 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf4 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf5 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf6 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf7 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf8 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xf9 exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xfa exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xfb exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xfc exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xfd exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xfe exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"
+WorldEnd
+== 0xff exit 0
+WorldBegin
+!diag 47 2 "RIB Parse error\n"

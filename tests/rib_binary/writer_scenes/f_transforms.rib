@@ -1,0 +1,12 @@
+Projection "perspective" "float fov" [45]
+Translate 0 0 5
+Rotate 30 0 1 0
+Scale 1 2 0.5
+Skew 15 1 0 0 0 1 0
+Identity
+Transform [1 0 0 0 0 1 0 0 0 0 1 0 0.5 -0.25 3 1]
+ConcatTransform [1 0 0 0 0 1 0 0 0 0 1 0 100000 -2147483648 16777216 1]
+CoordinateSystem "marker"
+CoordSysTransform "camera"
+ReverseOrientation
+Orientation "rh"

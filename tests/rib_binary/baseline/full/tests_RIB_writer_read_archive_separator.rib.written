@@ -1,0 +1,8 @@
+##RenderMan RIB-Structure 1.1
+##Creator openRender <version>
+##CreationDate <date>
+FrameBegin 1
+WorldBegin
+Sphere 3 -3 3 360 
+WorldEnd
+FrameEnd

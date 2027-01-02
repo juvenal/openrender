@@ -1,0 +1,7 @@
+FrameBegin 1
+WorldBegin
+Procedural "DelayedReadArchive" "archive_inc.rib" <null> [#bf800000 #3f800000 #bf800000 #3f800000 #bf800000 #3f800000]
+Procedural "RunProgram" "generator" "arg1 arg2" [#c0000000 #40000000 #c0000000 #40000000 #c0000000 #40000000]
+Procedural "DynamicLoad" "module.so" "init" [#c0400000 #40400000 #c0400000 #40400000 #c0400000 #40400000]
+WorldEnd
+FrameEnd

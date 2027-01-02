@@ -1,0 +1,7 @@
+FrameBegin 1
+WorldBegin
+!diag 41 2 "Parameter \"bogus\" is not declared\n"
+!diag 41 2 "Parameter \"bogus2\" is not declared\n"
+PolygonV 3 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000]
+WorldEnd
+FrameEnd

@@ -7,6 +7,7 @@ Sampling_Discrepancy | 156 s
 Sampling_CameraSeedsPerFrame | 155 s
 ShadingParity_JitPL_trace_samples_cone | 109 s
 Visual_teapot-motion-raytrace | 61 s
+RibBinary_Visual_teapot-motion-raytrace | 54 s
 ShadingParity_JitPLEngaged_trace_samples_cone_slo | 41 s
 ShadingParity_JitPLEngaged_trace_samples_cone_rslo | 37 s
 PluginAbi_InstallLayouts | 24 s
@@ -20,3 +21,4 @@ CellShade_ReyesByteIdentical | 18 s
 Convergence_glossy-mirror-raytrace | 18 s
 AreaLight_ThreadIdentity | 17 s
 Compiler_PackageConsumer | 17 s
+RibBinary_Limits_FullSize | 17 s

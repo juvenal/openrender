@@ -1,6 +1,5 @@
 ##RenderMan RIB-Structure 1.0 Entity
 # gumbo.rib
-ObjectBegin "gumbo"
   AttributeBegin
     Attribute "identifier" "name" ["gumbo"]
     TransformBegin
@@ -163,4 +162,3 @@ ObjectBegin "gumbo"
       AttributeEnd
     TransformEnd
   AttributeEnd
-ObjectEnd
