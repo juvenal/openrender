@@ -2,10 +2,6 @@
 # and the reyes hider and read back at one pixel against counts worked out by hand (2 outer passes, 3 inner ones; a sheet at z = 3 that every ray along +z
 # hits, or no sheet). Before the fix the nested header replaced the outer gather's bookkeeping: .rslo crashed, .slo ran one outer pass and lost the rest.
 #  * NestedGather536_<case>_<hider>_<format>   the pixel probes.
-# The raytrace scenes set Option "shadingrate" "camerahits" "hits" (one shading per camera hit, every point of the batch active in the hit block). With the
-# default cells a grid's vertices that no camera ray needs trace no ray (GitHub #279), so point 0 of the grid is inactive inside the outer hit block, and
-# gather() reads its sample count from point 0 of the varying operand (GitHub #541, a separate bug that is not fixed here): the inner gather would run with
-# 0 passes for a reason that has nothing to do with nesting. The reyes scenes are unchanged.
 # The test shader lives in tests/nested_gather536, never in shaders/ or tests/shaders/probes/, so the 138-shader checks do not move.
 
 set(NESTGATHER536_DIR ${CMAKE_BINARY_DIR}/tests/nested_gather536)
@@ -66,10 +62,6 @@ foreach(_h raytrace reyes)
             list(GET _p 5 _b)
             set(_scene ${_name}_${_h}_${_f})
             set(_sheet_rib "")
-            set(_hits_rib "")
-            if(_h STREQUAL "raytrace")
-                set(_hits_rib "Option \"shadingrate\" \"string camerahits\" [\"hits\"]\n")
-            endif()
             if(_sheet)
                 set(_sheet_rib "  AttributeBegin
     Attribute \"visibility\" \"int diffuse\" [1] \"int specular\" [1]
@@ -86,7 +78,7 @@ Hider \"${_h}\" \"jitter\" [0]
 PixelSamples 1 1
 PixelFilter \"box\" 1 1
 Option \"shaderformat\" \"default\" [\"${_f}\"]
-${_hits_rib}Option \"limits\" \"numthreads\" [1]
+Option \"limits\" \"numthreads\" [1]
 Quantize \"rgba\" 0 0 0 0
 Display \"${_scene}.tif\" \"file\" \"rgba\"
 Format 4 4 1

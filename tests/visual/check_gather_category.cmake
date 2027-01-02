@@ -1,6 +1,6 @@
 # GitHub #202, run by ctest with cmake -P. Modes:
-#   -DMODE=abi   -DSLO_V3=<probe.slo> -DSLO_V2=<literal.slo>: the string literal "" or "illuminance" keeps op_gatherHeader_v2 (the bytes of a .slo compiled
-#                before #202), a category that is not a literal calls op_gatherHeader_v3.
+#   -DMODE=abi   -DSLO_V3=<probe.slo> -DSLO_V2=<literal.slo>: the string literal "" or "illuminance" calls op_gatherHeader_v4 (a .slo compiled
+#                before #541 calls _v2, before #202 too), a category that is not a literal calls op_gatherHeader_v5 (_v3 before #541).
 #   -DMODE=warn  -DORENDER= -DRIB= -DWORKDIR=: one warning "unknown category" per shader, however many points and gather() calls meet it.
 #   -DMODE=identity -DORENDER= -DRIBS="a.rib;b.rib;..." -DTIFS="a.tif;b.tif;..." -DWORKDIR=: render each and require the files to be byte for byte equal.
 function(contains_name file name out)
@@ -22,12 +22,12 @@ function(contains_name file name out)
 endfunction()
 
 if(MODE STREQUAL "abi")
-    contains_name(${SLO_V3} "op_gatherHeader_v3" a)
-    contains_name(${SLO_V3} "op_gatherHeader_v2" b)
-    contains_name(${SLO_V2} "op_gatherHeader_v2" c)
-    contains_name(${SLO_V2} "op_gatherHeader_v3" d)
+    contains_name(${SLO_V3} "op_gatherHeader_v5" a)
+    contains_name(${SLO_V3} "op_gatherHeader_v4" b)
+    contains_name(${SLO_V2} "op_gatherHeader_v4" c)
+    contains_name(${SLO_V2} "op_gatherHeader_v5" d)
     if(NOT a OR b OR NOT c OR d)
-        message(FATAL_ERROR "gather ABI: variable category v3=${a} v2=${b}; literal v2=${c} v3=${d} (expected TRUE FALSE TRUE FALSE)")
+        message(FATAL_ERROR "gather ABI: variable category v5=${a} v4=${b}; literal v4=${c} v5=${d} (expected TRUE FALSE TRUE FALSE)")
     endif()
 elseif(MODE STREQUAL "warn")
     execute_process(COMMAND ${ORENDER} ${RIB} WORKING_DIRECTORY ${WORKDIR} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)

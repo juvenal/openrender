@@ -1848,7 +1848,7 @@ void op_gatherHeader_v2(const char *const *names, void *const *valuePtrs, const 
         return;
     ctx->jitGatherHeaderBegin(names, valuePtrs, steps, isVarying, numPairs,
                               P, strideP, D, strideD, sampleCone, strideSampleCone,
-                              samples, callSite);
+                              &samples, 0, callSite);
 }
 
 void op_gatherHeader_v3(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samples, uint32_t callSite, const char *const *category) {
@@ -1857,7 +1857,26 @@ void op_gatherHeader_v3(const char *const *names, void *const *valuePtrs, const 
         return;
     ctx->jitGatherHeaderBegin(names, valuePtrs, steps, isVarying, numPairs,
                               P, strideP, D, strideD, sampleCone, strideSampleCone,
-                              samples, callSite, category != nullptr ? category[0] : nullptr);
+                              &samples, 0, callSite, category != nullptr ? category[0] : nullptr);
+}
+
+// GitHub #541: the count is the operand's pointer and stride, read at the first active point (CShadingContext::gatherSamplesCount)
+void op_gatherHeader_v4(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, const float *samples, int strideSamples, uint32_t callSite) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (!ctx)
+        return;
+    ctx->jitGatherHeaderBegin(names, valuePtrs, steps, isVarying, numPairs,
+                              P, strideP, D, strideD, sampleCone, strideSampleCone,
+                              samples, strideSamples, callSite);
+}
+
+void op_gatherHeader_v5(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, const float *samples, int strideSamples, uint32_t callSite, const char *const *category) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (!ctx)
+        return;
+    ctx->jitGatherHeaderBegin(names, valuePtrs, steps, isVarying, numPairs,
+                              P, strideP, D, strideD, sampleCone, strideSampleCone,
+                              samples, strideSamples, callSite, category != nullptr ? category[0] : nullptr);
 }
 
 // =========================================================================

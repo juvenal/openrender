@@ -97,8 +97,7 @@ int main(int argc, char **argv) {
         EXPECT_MSG(d != declared.end(), "SHAPE: declarations.cpp has no declare() for " << order[i].first);
         if (d == declared.end())
             continue;
-        CVariable expected;
-        std::memset(&expected, 0, sizeof(expected));
+        CVariable expected = {};
         EXPECT_MSG(parseVariable(&expected, d->first.c_str(), d->second.c_str()) != FALSE, "SHAPE: '" << d->second << "' does not parse");
         EXPECT_MSG(v->type == expected.type && v->container == expected.container && v->numItems == expected.numItems && v->numFloats == expected.numFloats && v->storage == expected.storage,
                    "SHAPE: global '" << v->name << "' is type " << (int)v->type << " container " << (int)v->container << " but declarations.cpp says '" << d->second << "'");

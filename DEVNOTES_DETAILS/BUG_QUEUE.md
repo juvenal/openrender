@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-31, master `f1368174`.
+Updated 2027-01-02, master `7ca5fce2`.
 
 ## How the order is set
 
@@ -25,21 +25,21 @@ Updated 2026-12-31, master `f1368174`.
 
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
-| 1 | [#541](https://github.com/juvenal/openrender/issues/541) | `gather()` takes its sample count and cone from point 0, which may be inactive in the enclosing branch. | Found with #536; wrong gather counts in any branch, both formats. A runtime fix needs new JIT entries, or a compiler fix. |
-| 2 | [#543](https://github.com/juvenal/openrender/issues/543) | A varying expression (such as `r*2`) or a varying element as the value of an optional parameter fails to compile ("Varying to uniform assignment"). | The general case of #512 (RISpec 3.2 Table 15.1/15.2 type the values varying); a plain varying variable works. |
-| 3 | [#544](https://github.com/juvenal/openrender/issues/544) | The RIB writer refuses an inline-declared `Attribute` or `Option` parameter whose name is not declared. | Filed by the 045 session; RIB side, independent of the shader work. |
-| 4 | [#547](https://github.com/juvenal/openrender/issues/547) | The RIB reader casts a number outside the `int` range to `int` (undefined behaviour: INT_MIN on x86_64, saturated on ARM), at 29 sites in `rib.y`. | Filed by the 045 session; RIB side, independent of the shader work. |
-| 5 | [#261](https://github.com/juvenal/openrender/issues/261) | Under `.slo` an output parameter does not reach the AOV of the same name. | Before 045's JIT phase: class shaders deliver outputs. |
-| 6 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
-| 7 | [#325](https://github.com/juvenal/openrender/issues/325) | JIT `smoothstep()` with equal edges answers 0 everywhere (`uberlight` black under `.slo`). | Before 045's JIT phase: format parity. |
-| 8 | [#331](https://github.com/juvenal/openrender/issues/331) | `pow()` of a negative base: NaN under the JIT, 0 in the interpreter. | Before 045's JIT phase: format parity. |
-| 9 | [#332](https://github.com/juvenal/openrender/issues/332) | JIT `transform()` with a string variable as the space looks up the variable's name. | Before 045's JIT phase: format parity. |
-| 10 | [#262](https://github.com/juvenal/openrender/issues/262) | Under `.slo`, `filterstep()` is an unfiltered `step()`. | Before 045's JIT phase: format parity. |
-| 11 | [#97](https://github.com/juvenal/openrender/issues/97) | The JIT ignores the optional lists of `texture3d`/`bake3d`, `photonmap` and `filterstep`. | Before 045's JIT phase: format parity. |
-| 12 | [#145](https://github.com/juvenal/openrender/issues/145) | JIT `photonmap()` ignores `"estimator"`. | Before 045's JIT phase: format parity. |
-| 13 | [#296](https://github.com/juvenal/openrender/issues/296) | A JIT shader reads the uniform `ncomps` per point, past its buffer. | Before 045's JIT phase: memory safety. |
-| 14 | [#114](https://github.com/juvenal/openrender/issues/114) | A one-sample JIT/interpreter difference in `teapot-wood-reyes`. | Before 045's JIT phase: format parity. |
-| 15 | [#513](https://github.com/juvenal/openrender/issues/513) | Under `.slo`, `spline()` with a whole array of values fails to compile. | Before 045's JIT phase: format parity, found with #503. |
+| 1 | [#579](https://github.com/juvenal/openrender/issues/579) | `gather()` refuses an expression as an option value (`Gather was expecting a variable`). | The gather side of #543 (found while fixing it); spec 045 reviews the compiler diff. |
+| 2 | [#544](https://github.com/juvenal/openrender/issues/544) | The RIB writer refuses an inline-declared `Attribute` or `Option` parameter whose name is not declared. | Filed by the 045 session; RIB side, independent of the shader work. |
+| 3 | [#547](https://github.com/juvenal/openrender/issues/547) | The RIB reader casts a number outside the `int` range to `int` (undefined behaviour: INT_MIN on x86_64, saturated on ARM), at 29 sites in `rib.y`. | Filed by the 045 session; RIB side, independent of the shader work. |
+| 4 | [#552](https://github.com/juvenal/openrender/issues/552) | Under `.slo` an `output varying` parameter assigned only constants is recorded as `uniform` (UniformLifting), so its AOV stays black. | Right after #261, before 045's JIT phase; spec 045 reviews the compiler diff. |
+| 5 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
+| 6 | [#325](https://github.com/juvenal/openrender/issues/325) | JIT `smoothstep()` with equal edges answers 0 everywhere (`uberlight` black under `.slo`). | Before 045's JIT phase: format parity. |
+| 7 | [#331](https://github.com/juvenal/openrender/issues/331) | `pow()` of a negative base: NaN under the JIT, 0 in the interpreter. | Before 045's JIT phase: format parity. |
+| 8 | [#332](https://github.com/juvenal/openrender/issues/332) | JIT `transform()` with a string variable as the space looks up the variable's name. | Before 045's JIT phase: format parity. |
+| 9 | [#262](https://github.com/juvenal/openrender/issues/262) | Under `.slo`, `filterstep()` is an unfiltered `step()`. | Before 045's JIT phase: format parity. |
+| 10 | [#97](https://github.com/juvenal/openrender/issues/97) | The JIT ignores the optional lists of `texture3d`/`bake3d`, `photonmap` and `filterstep`. | Before 045's JIT phase: format parity. |
+| 11 | [#145](https://github.com/juvenal/openrender/issues/145) | JIT `photonmap()` ignores `"estimator"`. | Before 045's JIT phase: format parity. |
+| 12 | [#296](https://github.com/juvenal/openrender/issues/296) | A JIT shader reads the uniform `ncomps` per point, past its buffer. | Before 045's JIT phase: memory safety. |
+| 13 | [#114](https://github.com/juvenal/openrender/issues/114) | A one-sample JIT/interpreter difference in `teapot-wood-reyes`. | Before 045's JIT phase: format parity. |
+| 14 | [#513](https://github.com/juvenal/openrender/issues/513) | Under `.slo`, `spline()` with a whole array of values fails to compile. | Before 045's JIT phase: format parity, found with #503. |
+| 15 | [#578](https://github.com/juvenal/openrender/issues/578) | Several `occlusion()` calls in one expression all take the first call's options. | Before 045's JIT phase: a wrong result (found while fixing #543). |
 | 16 | [#468](https://github.com/juvenal/openrender/issues/468) | Interpreter: `mneql` answers 1 for equal matrices. | Compiler and binding: 045's members and defaults meet it. |
 | 17 | [#139](https://github.com/juvenal/openrender/issues/139) | CSE reuses a uniform DSO call's result across calls with different arguments. | Compiler and binding. |
 | 18 | [#303](https://github.com/juvenal/openrender/issues/303) | A malformed parameter list compiles to a `.rslo` the renderer cannot load. | Compiler and binding. |
@@ -64,6 +64,11 @@ turn on 2026-12-21 and is fixed. #155 was placed first on 2026-12-20 (orthograph
 
 Not yet placed; the maintainer decides where they go:
 
+- [#412](https://github.com/juvenal/openrender/issues/412) and [#550](https://github.com/juvenal/openrender/issues/550), as one pair: the photon hider reads the live session light list,
+  so it emits from lights of earlier frames (#412) and, within a frame, from a light a procedural creates during the pass
+  only in the bundles that start after it (#550: the photon map depends on thread timing). A frame-begin snapshot would fix
+  both; the fix must decide whether a light created during the pass emits. Held until spec 064 merges (it rewrites the photon
+  hider's light and work reads); spec 064 sees the diff first.
 - [#409](https://github.com/juvenal/openrender/issues/409): a shader parameter of unspecified array length does not parse (held for spec 044, which has merged).
 - [#378](https://github.com/juvenal/openrender/issues/378): `ReadArchive` in
   the RIB lexer copies the file name into a 256-byte buffer with no length
@@ -120,3 +125,7 @@ Not yet placed; the maintainer decides where they go:
 - [#312](https://github.com/juvenal/openrender/issues/312), fixed by the change that removes it from this queue.
 - [#536](https://github.com/juvenal/openrender/issues/536), fixed by the change that removes it from this queue.
 - [#512](https://github.com/juvenal/openrender/issues/512), fixed by the change that removes it from this queue.
+- [#541](https://github.com/juvenal/openrender/issues/541), fixed by the change that removes it from this queue.
+- [#261](https://github.com/juvenal/openrender/issues/261), fixed by the change that removes it from this queue.
+- [#543](https://github.com/juvenal/openrender/issues/543), fixed by the change that removes it from this queue.
+- [#563](https://github.com/juvenal/openrender/issues/563), fixed by the change that removes it from this queue.

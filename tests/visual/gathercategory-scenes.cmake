@@ -6,10 +6,10 @@
 #       illuminance, empty, unknown (sheet, 4 samples)   4 0 0    illuminance-nosheet   0 4 0
 #       samplepattern (with or without the sheet)        0 4 0    (no ray is traced: 4 0 0 on the starting tree)
 #       samplepattern-zero (0 samples)                   0 0 0
-#       literal (the literal "illuminance", op_gatherHeader_v2)   4 0 0
+#       literal (the literal "illuminance", op_gatherHeader_v4)   4 0 0
 #   GatherCategory202_Warning_<fmt>        the unknown category warns exactly once per shader
 #   GatherCategory202_Identity_<hider>     samplepattern's directions are the same bytes in .rslo and .slo and at -t:1 and -t:4
-#   GatherCategory202_Abi                  a literal category keeps op_gatherHeader_v2, a variable one calls op_gatherHeader_v3
+#   GatherCategory202_Abi                  a literal category calls op_gatherHeader_v4, a variable one calls op_gatherHeader_v5
 
 set(GC202_DIR ${CMAKE_CURRENT_BINARY_DIR}/gathercategory202)
 file(MAKE_DIRECTORY ${GC202_DIR})

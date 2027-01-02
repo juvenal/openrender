@@ -1429,9 +1429,9 @@ static bool emitFunction(const IRFunction &irFn,
             // string; both backends read it since GitHub #202: "" and
             // "illuminance" are the plain gather, "samplepattern" traces no
             // ray, anything else warns once per shader). The literal "" and
-            // "illuminance" keep op_gatherHeader_v2 (a plain gather, and the
-            // bytes of every such .slo unchanged); any other operand calls
-            // op_gatherHeader_v3 with the string), [1]=P, [2]=D, [3]=sampleCone,
+            // "illuminance" call op_gatherHeader_v4 (a plain gather); any other operand calls
+            // op_gatherHeader_v5 with the string; v2 and v3 are the entries of a .slo compiled before GitHub #541, which
+            // pass the count as element 0 of its operand), [1]=P, [2]=D, [3]=sampleCone,
             // [4]=samples, [5..]=alternating name/value pairs (the named
             // overrides bias/maxdist/samplebase/distribution/label, and any
             // surface:/ray: output bindings). Marshals those pairs with
@@ -1449,21 +1449,24 @@ static bool emitFunction(const IRFunction &irFn,
                 auto [samplesPtr, sSam] = getVar(ins, 4);
                 if (!operandsOk(ins, 0, {{"P", P != nullptr}, {"D", D != nullptr}, {"sampleCone", sampleCone != nullptr}, {"samplesPtr", samplesPtr != nullptr}}))
                     return false;
-                llvm::Value *samplesVal = B.CreateLoad(f32Ty, samplesPtr);
-
                 ParamListArgs pl;
                 if (!emitParamList(ins, 5, pl))
                     return false;
 
-                // strideP/sD/ssc come from getVar() above (0=uniform, 1=float,
-                // 3=vector) -- must be threaded through, not discarded, so
-                // op_gatherHeader's per-vertex walk doesn't advance a uniform
-                // source (e.g. a compile-time-constant sampleCone promoted by
-                // CUniformLiftingPass) past its single-element allocation.
-                auto *ghTy = llvm::FunctionType::get(voidTy,
-                                                     {ptrTy, ptrTy, ptrTy, ptrTy, i32Ty,
-                                                      ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, f32Ty, i32Ty},
-                                                     false);
+                // strideP/sD/ssc/sSam come from getVar() above (0=uniform, 1=float, 3=vector) -- must be threaded through, not discarded, so
+                // op_gatherHeader's per-vertex walk doesn't advance a uniform source (e.g. a compile-time-constant sampleCone promoted by
+                // CUniformLiftingPass) past its single-element allocation. The pass count goes as its pointer and stride, not as element 0 (GitHub #541):
+                // under an enclosing branch element 0 is written only when point 0 is active, so the runtime reads it at the first active point.
+                auto emitGatherHeader = [&](const char *name, llvm::Value *category) {
+                    std::vector<llvm::Type *> tys = {ptrTy, ptrTy, ptrTy, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty};
+                    std::vector<llvm::Value *> args = {pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs), P, B.getInt32(sP), D, B.getInt32(sD),
+                                                       sampleCone, B.getInt32(ssc), samplesPtr, B.getInt32(sSam), callSiteArg(B, ins)};
+                    if (category != nullptr) {
+                        tys.push_back(ptrTy);
+                        args.push_back(category);
+                    }
+                    B.CreateCall(declareOp(mod, name, llvm::FunctionType::get(voidTy, tys, false)), args);
+                };
                 // The category is a string literal, or a compiler temporary that one vustring (or movess) gives a literal (the usual form) and nothing else writes
                 const std::string &cat = ins.operands[0].token;
                 std::string catLiteral = cat;
@@ -1483,10 +1486,7 @@ static bool emitFunction(const IRFunction &irFn,
                     catLiteral = writes == 1 ? moved : std::string();
                 }
                 if (catLiteral == "\"\"" || catLiteral == "\"illuminance\"") {
-                    auto *fn = declareOp(mod, "op_gatherHeader_v2", ghTy);
-                    B.CreateCall(fn, {pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs),
-                                      P, B.getInt32(sP), D, B.getInt32(sD), sampleCone, B.getInt32(ssc),
-                                      samplesVal, callSiteArg(B, ins)});
+                    emitGatherHeader("op_gatherHeader_v4", nullptr);
                     continue;
                 }
                 auto *categoryPtr = getVar(ins, 0).first;
@@ -1494,14 +1494,7 @@ static bool emitFunction(const IRFunction &irFn,
                     emitterMessage("llvmEmitter: in '%s', the category operand of 'gather' does not resolve ('%s')\n", std::string(func->getName()).c_str(), cat.c_str());
                     return false;
                 }
-                auto *gh3Ty = llvm::FunctionType::get(voidTy,
-                                                      {ptrTy, ptrTy, ptrTy, ptrTy, i32Ty,
-                                                       ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, f32Ty, i32Ty, ptrTy},
-                                                      false);
-                auto *fn3 = declareOp(mod, "op_gatherHeader_v3", gh3Ty);
-                B.CreateCall(fn3, {pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs),
-                                   P, B.getInt32(sP), D, B.getInt32(sD), sampleCone, B.getInt32(ssc),
-                                   samplesVal, callSiteArg(B, ins), categoryPtr});
+                emitGatherHeader("op_gatherHeader_v5", categoryPtr);
                 continue;
             }
 

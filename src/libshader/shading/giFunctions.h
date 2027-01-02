@@ -393,8 +393,10 @@ DEFSHORTFUNC(Photonmap2, "photonmap", "c=Sp!", PHOTONMAP2EXPR_PRE, PHOTONMAP2EXP
     operand(3, sampleCone, float *);                                                            \
     operand(4, samples, float *);                                                               \
                                                                                                 \
+    const float samplesCount = gatherSamplesCount(samples, code->uniform ? 0 : 1, tags, code->uniform ? 0 : currentShadingState->numRealVertices); \
+                                                                                                \
     float *dPdu, *dPdv;                                                                         \
-    lastGather = gatherHeaderBegin(lookup, P, *samples, dPdu, dPdv, category != nullptr ? *category : nullptr);                            \
+    lastGather = gatherHeaderBegin(lookup, P, samplesCount, dPdu, dPdv, category != nullptr ? *category : nullptr);                            \
                                                                                                 \
     CGatherVariable *var;                                                                       \
     int cOutput;                                                                                \
@@ -414,7 +416,7 @@ DEFSHORTFUNC(Photonmap2, "photonmap", "c=Sp!", PHOTONMAP2EXPR_PRE, PHOTONMAP2EXP
 
 #define GATHERHEADEREXPR \
     plReady();           \
-    gatherHeaderRay(rays, P, D, *sampleCone, dPdu, dPdv, *du, *dv, drawVertex, drawCounts, code->callSite, *samples > 0 ? (uint32_t)*samples : 0u);
+    gatherHeaderRay(rays, P, D, *sampleCone, dPdu, dPdv, *du, *dv, drawVertex, drawCounts, code->callSite, samplesCount > 0 ? (uint32_t)samplesCount : 0u);
 
 #define GATHERHEADEREXPR_UPDATE \
     dPdu += 3;                  \
