@@ -256,6 +256,10 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   The category rule of §13.3 (a category selects, a leading `-` excludes) is now applied by the interpreter's 6-operand `illuminance` as well, and a light's
   `Ol` is opaque by default and per light (§12.2, table 12.1). Not diagnosed: a use of `L`, `Cl` or `Ol` outside a block (GitHub #271).
 
+- [x] **`RtVector`, `RtNormal`, `RtHpoint` (Appendix C).** Declared in `ri.h`
+  (`RtFloat[3]`, `RtFloat[3]`, `RtFloat[4]`) and in `common/riVocabulary.h`, the
+  second copy of the type block (GitHub #563). `Common_RiVectorTypes*`.
+
 ## How to re-check this file
 
 Statuses rot silently, and three of the entries above were wrong for a year
