@@ -128,4 +128,5 @@ Not yet placed; the maintainer decides where they go:
 - [#261](https://github.com/juvenal/openrender/issues/261), fixed by the change that removes it from this queue.
 - [#563](https://github.com/juvenal/openrender/issues/563), fixed by the change that removes it from this queue.
 - [#562](https://github.com/juvenal/openrender/issues/562), fixed by the change that removes it from this queue.
+- [#559](https://github.com/juvenal/openrender/issues/559), fixed by the change that removes it from this queue.
 - [#558](https://github.com/juvenal/openrender/issues/558), fixed by the change that removes it from this queue.
