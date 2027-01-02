@@ -104,7 +104,8 @@ between are dropped without a warning, so a curved path becomes a straight one.
   same from the command line.
 - `MakeCubeFaceEnvironment` ignores its field-of-view argument.
 - `ErrorHandler` works, with the three standard handlers (ignore, print, abort).
-- `ReadArchive` works; its parameter list is ignored. `ArchiveRecord` is written out when you generate RIB, and ignored when you
+- `ReadArchive` works. The specification defines no parameter for it: one given to it is ignored, with a warning.
+  `ArchiveRecord` is written out when you generate RIB, and ignored when you
   render.
 
 ## Part II: the Shading Language
@@ -188,7 +189,6 @@ What a 3.2.1 scene or shader can ask for that openRender does not do:
 - **`ColorSamples`.** Converts `Color`, `Opacity` and the colour parameters given to a `Bxdf`; the colours given to
   shaders and lights and the `Cs` and `Os` of a primitive are not converted (GitHub #557).
 - **`MakeCubeFaceEnvironment`.** The field of view is ignored (GitHub #558).
-- **`ReadArchive` parameters.** Ignored (GitHub #559).
 - **`Dtime()`.** Missing from the shading language (GitHub #560).
 - **`"sblur"` and `"tblur"`.** `shadow()` takes them; `texture()` and `environment()` refuse them as an unknown
   parameter (GitHub #561).
@@ -220,7 +220,9 @@ Some of them are in the RISpec 3.3 draft, which is marked on each.
 
 - `IfBegin`/`ElseIf`/`Else`/`IfEnd` (in RISpec 3.3, not 3.2): [Conditional RIB](/manual/reference/conditional-rib)
 - `Resource` (in RISpec 3.3, not 3.2): [RIB Resources](/manual/reference/rib-resources)
-- `DisplayChannel`, `ArchiveBegin`/`ArchiveEnd`, `HierarchicalSubdivisionMesh` (in RISpec 3.3, not 3.2)
+- `DisplayChannel`, `ArchiveBegin`/`ArchiveEnd`, `HierarchicalSubdivisionMesh` (in RISpec 3.3, not 3.2). `ArchiveBegin` takes
+  PRMan's `__handleid` as the archive's name and warns for any other parameter. An archive with no name and the handle
+  `ArchiveBegin` returns are not supported yet (GitHub #576).
 - `MakeBrickMap` and the 3D texture functions (in RISpec 3.3, not 3.2): [Baking 3D Textures](/manual/reference/baking-3d-textures)
 - `GeometricApproximation "motionfactor"` (in RISpec 3.3, not 3.2: named as an attribute `attribute()` can read)
 - `GeometricApproximation "focusfactor"`

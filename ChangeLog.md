@@ -27,6 +27,9 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   shaders and methods are refused by name until spec 045.
 - `ri.h` declares the types `RtVector`, `RtNormal` and `RtHpoint` that RISpec 3.2 added, so a C program that uses
   them compiles (#563).
+- `ArchiveBegin` takes PRMan's `__handleid` parameter: its value becomes the archive's name, and a RIB file written
+  by openRender names the archive with it. Any other parameter given to `ArchiveBegin` or `ReadArchive` is still
+  ignored, as RISpec defines none, but it now gets a warning instead of being dropped without a word (#559).
 
 ### Changed
 
