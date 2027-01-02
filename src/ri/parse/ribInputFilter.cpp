@@ -529,7 +529,8 @@ void CRibInputFilter::stepText() {
         const unsigned char *p = in.data() + inPos;
         const unsigned char *end = in.data() + inEnd;
         switch (text) {
-            case Text::Token: {
+            case Text::Token:
+            {
                 const unsigned char c = *p;
                 if (c >= 0x80) {
                     decodeBinary();
@@ -570,7 +571,8 @@ void CRibInputFilter::stepText() {
                 }
                 break;
             }
-            case Text::InString: {
+            case Text::InString:
+            {
                 const unsigned char *q = p;
                 while (q < end && *q != '"' && *q != '\\')
                     q++;
@@ -590,7 +592,8 @@ void CRibInputFilter::stepText() {
                 inPos++;
                 text = Text::InString;
                 break;
-            case Text::InComment: {
+            case Text::InComment:
+            {
                 const unsigned char *q = (const unsigned char *)memchr(p, '\n', (size_t)(end - p));
                 const size_t run = q != nullptr ? (size_t)(q - p) + 1 : (size_t)(end - p);
                 out.append((const char *)p, run);

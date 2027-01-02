@@ -130,13 +130,211 @@ function Ri:new()
         _is_pipe = false,
         _indent = 0,
         _light_count = 0,
-        _object_count = 0
+        _object_count = 0,
+        _encoder = nil,     -- the binary encoder of the Begin that is open, or nil for text
+        _style = nil,       -- the ascii style of the open text writer (a set of names), or nil for the two-space indent of the bindings
+        _rib_options = {}   -- what Option("rib", ...) set, for the next Begin
     }
     setmetatable(obj, self)
     return obj
 end
 
-local function is_array(t)
+local is_array   -- defined below, with the text writer
+
+local function warn(text)
+    io.stderr:write("prman.lua: warning: " .. text .. "\n")
+end
+
+-- RIB in its binary encoding (RISpec 3.2 Appendix C) for the calls of a binding (spec 073, FR-026). It makes the choices of the C writer
+-- (src/ri/output/ribBinaryEncoder.cpp, specs/073-binary-rib/contracts/binary-encoding.md section 5), which the Python binding makes too, so that both
+-- write the same bytes for the same calls. The type of a value is the type it has here (math.type): an integer is an integer token, a float an
+-- integer token when it is integral and fits in 32 bits and a single otherwise (never a double), an array of floats one float array, an array with an
+-- integer or a string the bracket form. A request is defined at its first use, a string of 4 bytes or more at its second. The tables are the writer's
+-- own: one encoder is made for each Begin. It needs string.pack, so it is Lua 5.3 or newer.
+local Encoder = {}
+Encoder.__index = Encoder
+
+local MAX_REQUESTS = 256
+local ONE_BYTE_TOKENS = 256
+local MAX_TOKENS = 256 + 65536
+local MAX_REQUEST_LETTERS = 40
+local SHORT_STRING = 15
+
+local function new_encoder()
+    return setmetatable({
+        requests = {}, num_requests = 0,
+        tokens = {}, num_tokens = 0,
+        seen_once = {}, num_seen_once = 0,
+        out = {}
+    }, Encoder)
+end
+
+function Encoder:take()
+    local data = table.concat(self.out)
+    self.out = {}
+    return data
+end
+
+local function length_bytes(length)
+    if length < 256 then return 1 end
+    if length < 65536 then return 2 end
+    if length < 16777216 then return 3 end
+    return 4
+end
+
+function Encoder:put(...)
+    local out = self.out
+    for _, piece in ipairs({...}) do
+        out[#out + 1] = piece
+    end
+end
+
+function Encoder:long_string(data)
+    if #data <= SHORT_STRING then
+        self:put(string.char(144 + #data))   -- 0220
+    else
+        local width = length_bytes(#data)
+        self:put(string.char(160 + width - 1), string.pack(">I" .. width, #data))   -- 0240
+    end
+    self:put(data)
+end
+
+-- A string: in full the first time, defined as a token at its second use, a token after that
+function Encoder:string(data)
+    if #data >= 4 then
+        local token = self.tokens[data]
+        if token == nil and self.num_tokens < MAX_TOKENS and self.seen_once[data] then
+            self.seen_once[data] = nil
+            self.num_seen_once = self.num_seen_once - 1
+            token = self.num_tokens
+            self.tokens[data] = token
+            self.num_tokens = self.num_tokens + 1
+            if token < ONE_BYTE_TOKENS then
+                self:put(string.char(205, token))                                   -- 0315
+            else
+                self:put(string.char(206), string.pack(">I2", token - ONE_BYTE_TOKENS))   -- 0316
+            end
+            self:long_string(data)
+        elseif token == nil and self.num_tokens < MAX_TOKENS and self.num_seen_once < MAX_TOKENS then
+            self.seen_once[data] = true
+            self.num_seen_once = self.num_seen_once + 1
+        end
+        if token ~= nil then
+            if token < ONE_BYTE_TOKENS then
+                self:put(string.char(207, token))                                   -- 0317
+            else
+                self:put(string.char(208), string.pack(">I2", token - ONE_BYTE_TOKENS))   -- 0320
+            end
+            return
+        end
+    end
+    self:long_string(data)
+end
+
+function Encoder:request(name)
+    local code = self.requests[name]
+    if code == nil and self.num_requests < MAX_REQUESTS and name:match("^[A-Za-z]+$") and #name <= MAX_REQUEST_LETTERS then
+        code = self.num_requests
+        self.requests[name] = code
+        self.num_requests = self.num_requests + 1
+        self:put(string.char(204, code))                                            -- 0314
+        self:long_string(name)
+    end
+    if code ~= nil then
+        self:put(string.char(166, code))                                            -- 0246
+    else
+        self:put(name .. " ")
+    end
+end
+
+local function single_bytes(value)
+    -- string.pack rounds to the nearest single and gives an infinity for a value too large for one
+    return string.pack(">f", value)
+end
+
+function Encoder:single(value)
+    self:put(string.char(164), single_bytes(value))                                 -- 0244
+end
+
+function Encoder:integer(value)
+    local width = 4
+    if value >= -128 and value <= 127 then width = 1
+    elseif value >= -32768 and value <= 32767 then width = 2
+    elseif value >= -8388608 and value <= 8388607 then width = 3 end
+    self:put(string.char(128 + width - 1), string.pack(">i" .. width, value))      -- 0200
+end
+
+-- A number that is not in an array: an integer token when it is integral, in 32 bits and not negative zero, else a single
+function Encoder:scalar(value)
+    if math.type(value) == "integer" then
+        if value >= -2147483648 and value <= 2147483647 then
+            self:integer(value)
+        else
+            self:single(value + 0.0)
+        end
+        return
+    end
+    if value == value and value ~= math.huge and value ~= -math.huge and value == math.floor(value)
+            and not (value == 0 and 1 / value < 0) and value >= -2147483648.0 and value <= 2147483647.0 then
+        self:integer(math.tointeger(value))
+    else
+        self:single(value)
+    end
+end
+
+-- [...]: one float array when every element is a float, else the bracket form
+function Encoder:array(items)
+    local all_floats = #items > 0
+    for _, x in ipairs(items) do
+        if math.type(x) ~= "float" then all_floats = false end
+    end
+    if all_floats then
+        local width = length_bytes(#items)
+        self:put(string.char(200 + width - 1), string.pack(">I" .. width, #items))  -- 0310
+        for _, x in ipairs(items) do
+            self:put(single_bytes(x))
+        end
+        return
+    end
+    self:put("[")
+    for _, x in ipairs(items) do
+        if type(x) == "number" then
+            self:scalar(x)
+        else
+            self:string(tostring(x))
+        end
+    end
+    self:put("]")
+end
+
+function Encoder:value(arg)
+    local kind = type(arg)
+    if kind == "string" then
+        self:string(arg)
+    elseif kind == "number" then
+        self:scalar(arg)
+    elseif kind == "table" then
+        if is_array(arg) then
+            self:array(arg)
+        else
+            -- A parameter list: a name and its values, whose value is an array even when it is one number or one string
+            for k, v in pairs(arg) do
+                self:string(tostring(k))
+                if type(v) == "table" and is_array(v) then
+                    self:array(v)
+                elseif type(v) == "table" then
+                    self:array({})
+                else
+                    self:array({v})
+                end
+            end
+        end
+    else
+        self:string(tostring(arg))
+    end
+end
+
+function is_array(t)
     if type(t) ~= "table" then return false end
     local i = 0
     for _ in pairs(t) do
@@ -189,9 +387,82 @@ function Ri:_to_rib(arg)
     return tostring(arg)
 end
 
+-- The output controls (spec 073): the values each takes. An Option("rib", ...) sets one, the environment variable is read when there is none, and
+-- Begin resolves them
+local CONTROLS = {
+    format = {values = {ascii = true, binary = true}, names = "ascii, binary", variable = "RIFORMAT"},
+    compression = {values = {none = true, gzip = true}, names = "none, gzip", variable = "RICOMPRESSION"},
+    asciistyle = {names = "indented, wide", variable = "RIASCIISTYLE"},
+}
+
+-- "format" or "string format": the control a key of Option("rib", ...) names, or nil
+local function control_named(key)
+    local words = {}
+    for word in tostring(key):gmatch("%S+") do words[#words + 1] = word end
+    if #words == 2 and words[1] == "string" then table.remove(words, 1) end
+    if #words == 1 and CONTROLS[words[1]] then return words[1] end
+    return nil
+end
+
+-- the value of a control, or nil when it is not one: a name, and for asciistyle a set of names ("indented", "wide" or both, separated by commas)
+local function parse_control(control, value)
+    if control == "asciistyle" then
+        local set = {}
+        for name in (value .. ","):gmatch("%s*([^,]-)%s*,") do
+            if name ~= "indented" and name ~= "wide" then return nil end
+            set[name] = true
+        end
+        return set
+    end
+    if CONTROLS[control].values[value] then return value end
+    return nil
+end
+
+function Ri:_set_control(control, value)
+    if type(value) == "table" and #value == 1 then value = value[1] end
+    local parsed = type(value) == "string" and parse_control(control, value) or nil
+    if parsed == nil then
+        warn('Option "rib": "' .. tostring(value) .. '" is not a value of ' .. control .. ' (' .. CONTROLS[control].names
+             .. '): the option is ignored')
+    else
+        self._rib_options[control] = parsed
+    end
+end
+
+-- The option, else the environment variable, else nil (the default)
+function Ri:_resolve_control(control)
+    if self._rib_options[control] ~= nil then return self._rib_options[control] end
+    local variable = CONTROLS[control].variable
+    local value = os.getenv(variable)
+    if value == nil or value == "" then return nil end
+    local parsed = parse_control(control, value)
+    if parsed == nil then
+        warn("the environment variable " .. variable .. ' is "' .. value .. '", which is not '
+             .. (control == "asciistyle" and "a list of " or "one of ") .. CONTROLS[control].names .. ": the default is used")
+    end
+    return parsed
+end
+
+-- No style is set: two spaces a block, as the bindings have always written. A style has the C writer's meaning: a tab a block for `indented`,
+-- flush left otherwise (`wide` changes nothing)
+function Ri:_indentation()
+    if self._style == nil then return string.rep("  ", self._indent) end
+    if self._style.indented then return string.rep("\t", self._indent) end
+    return ""
+end
+
 function Ri:_write(cmd, ...)
     if not self._stream then return end
     local args = {...}
+    if self._encoder then
+        self._encoder:request(cmd)
+        for _, a in ipairs(args) do
+            self._encoder:value(a)
+        end
+        self._stream:write(self._encoder:take())
+        self._stream:flush()
+        return
+    end
     local rib_args = {}
     for _, a in ipairs(args) do
         local r = self:_to_rib(a)
@@ -199,7 +470,7 @@ function Ri:_write(cmd, ...)
             table.insert(rib_args, r)
         end
     end
-    local line = string.rep("  ", self._indent) .. cmd .. " " .. table.concat(rib_args, " ")
+    local line = self:_indentation() .. cmd .. " " .. table.concat(rib_args, " ")
     self._stream:write(line:gsub("%s+$", "") .. "\n")
     self._stream:flush()
 end
@@ -212,12 +483,29 @@ local function write_header(stream, version)
 end
 
 function Ri:Begin(name, options)
+    local binary = self:_resolve_control("format") == "binary"
+    local compress = self:_resolve_control("compression") == "gzip"
+    self._style = self:_resolve_control("asciistyle")
+    self._encoder = nil
+    -- Lua has no gzip: it is one warning and an uncompressed file. Binary output needs string.pack (Lua 5.3): an older Lua writes text, with one warning
+    if compress then
+        warn("compression \"gzip\" is not available in Lua, which has no gzip: the output is not compressed")
+    end
+    if binary then
+        if string.pack then
+            self._encoder = new_encoder()
+        else
+            warn('format "binary" needs string.pack (Lua 5.3 or newer): the output is text')
+            binary = false
+        end
+    end
+    local mode = binary and "wb" or "w"
     if name == nil or name == "" or name == "render" then
         self._stream = io.stdout
     elseif name:match("%.rib$") then
-        self._stream = io.open(name, "w")
+        self._stream = io.open(name, mode)
     else
-        -- Command mode
+        -- Command mode. A name such as "scene.rib.gz" is a command, as it has always been (GitHub #319, open: it is not a choice of spec 073)
         local cmd = name
         if options and options ~= "" then
             cmd = cmd .. " " .. options
@@ -234,6 +522,7 @@ function Ri:End()
         self._stream = nil
         self._is_pipe = false
     end
+    self._encoder = nil
 end
 
 function Ri:FrameBegin(number)
@@ -344,6 +633,21 @@ function Ri:RelativeDetail(relativedetail)
 end
 
 function Ri:Option(name, parameterlist)
+    if name == "rib" and type(parameterlist) == "table" and not is_array(parameterlist) and next(parameterlist) ~= nil then
+        -- format, compression and asciistyle are the writer's own controls: they are kept for the next Begin and are not written
+        local rest, any = {}, false
+        for key, value in pairs(parameterlist) do
+            local control = control_named(key)
+            if control == nil then
+                rest[key] = value
+                any = true
+            else
+                self:_set_control(control, value)
+            end
+        end
+        if not any then return end
+        parameterlist = rest
+    end
     self:_write("Option", name, parameterlist)
 end
 
@@ -706,7 +1010,12 @@ function Ri:ArchiveEnd()
 end
 
 function Ri:ArchiveRecord(type_str, message)
-    if type_str == self.COMMENT then
+    if self._encoder and self._stream and (type_str == self.COMMENT or type_str == self.STRUCTURE or type_str == self.VERBATIM) then
+        -- Comments and verbatim text are text in a binary file too, as the C writer writes them
+        local prefix = (type_str == self.COMMENT) and "#" or (type_str == self.STRUCTURE) and "##" or ""
+        self._stream:write(prefix .. message .. "\n")
+        self._stream:flush()
+    elseif type_str == self.COMMENT then
         self:_write("#", message)
     elseif type_str == self.VERBATIM then
         if self._stream then

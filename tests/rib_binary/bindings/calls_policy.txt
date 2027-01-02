@@ -1,0 +1,27 @@
+# calls_policy.txt: the calls of the policy test of spec 073 (test_bindings_binary.cmake); policy_expected.txt holds the bytes each call writes.
+# Request codes are given in the order of first use: Translate 0, Color 1, PointsPolygons 2, Projection 3, Option 4, Surface 5, Transform 6, MotionBegin 7.
+Begin	s:@OUT@
+Translate	i:0	i:-1	i:127
+Translate	i:128	i:-129	i:32767
+Translate	i:2147483647	i:-2147483648	i:32768
+Translate	f:2147483648	f:-0.0	f:0.5
+Translate	f:inf	f:-inf	f:0.1
+Translate	i:2147483648	f:3.0	f:-3.0
+Color	a:f:1.0,f:0.3,f:0.1
+PointsPolygons	a:i:3	a:i:0,i:1,i:2	d:P=a:f:0.0,f:0.5,f:1.0,f:0.0,f:0.5,f:1.0,f:0.0,f:0.5,f:1.0
+Projection	s:perspective	d:fov=f:30.0
+Option	s:user	d:int n=i:3
+Surface	s:plastic
+Surface	s:plastic
+Surface	s:plastic
+Surface	s:abc
+Surface	s:abc
+Surface	s:abcdefghijklmnopq
+Color	a:f:0.5,i:1
+Transform	a:i:1,i:0,i:0,i:0,i:0,i:1,i:0,i:0,i:0,i:0,i:1,i:0,i:0,i:0,i:0,i:1
+Transform	a:f:1.0,f:0.0,f:0.0,f:0.0,f:0.0,f:1.0,f:0.0,f:0.0,f:0.0,f:0.0,f:1.0,f:0.0,f:0.0,f:0.0,f:0.0,f:1.0
+MotionBegin	a:f:0.0,f:1.0
+ArchiveRecord	s:comment	s:hello
+ArchiveRecord	s:structure	s:hello
+ArchiveRecord	s:verbatim	s:WorldBegin
+End

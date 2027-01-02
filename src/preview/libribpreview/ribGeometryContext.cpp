@@ -1,5 +1,6 @@
 #include "ribGeometryContext.h"
 
+#include "common/diagnostics.h"
 #include "curves.h"
 #include "delayed.h"
 #include "patches.h"
@@ -9,7 +10,6 @@
 #include "quadrics.h"
 #include "ri.h"
 #include "rib.h"
-#include "common/diagnostics.h"
 #include "subdivisionCreator.h"
 
 #include <cmath>

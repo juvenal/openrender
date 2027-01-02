@@ -155,7 +155,10 @@ namespace {
         const std::string dir = rbh::workDir("Mixed_RunProgramMarker");
         rbh::Both scene;
         scene.req("Translate").num(-1).num(-1).num(-129).nl();
-        scene.req("Attribute").str("identifier").str("name").ascii("[ ").str("a\xff" "b").ascii("] ").nl();
+        scene.req("Attribute").str("identifier").str("name").ascii("[ ").str("a\xff"
+                                                                             "b")
+            .ascii("] ")
+            .nl();
         scene.req("Polygon").str("P").arr({-1.0f, 0.0f, 1.0f}).nl();
         const std::string tail = "Translate 9 9 9\n";
         const std::string textStream = scene.text + "\xff" + tail;

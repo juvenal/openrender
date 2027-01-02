@@ -84,9 +84,16 @@ class CRibInputFilter {
         const char *name() const { return fileName.c_str(); }
 
     private:
-        enum class Mode { Token, StringBody, ArrayBody, Skip };
-        enum class Text { Token, InString, InStringEscape, InComment };
-        enum StringResult { STRING_OK, STRING_FAILED };
+        enum class Mode { Token,
+                          StringBody,
+                          ArrayBody,
+                          Skip };
+        enum class Text { Token,
+                          InString,
+                          InStringEscape,
+                          InComment };
+        enum StringResult { STRING_OK,
+                            STRING_FAILED };
 
         void step();
         void stepText();

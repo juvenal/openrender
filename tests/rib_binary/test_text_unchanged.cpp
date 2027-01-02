@@ -220,13 +220,15 @@ namespace {
             RB_CHECK(rbh::countDiag(log, "RIB Parse error") == 1);
         }
         // the text of a marker with its eight hex digits, typed by a person, is an unknown character followed by an ordinary word and not a number
-        const std::string typed = rbh::writeAndLog(dir, "typed.rib", "Translate \x01" "3f800000 2 3\n");
+        const std::string typed = rbh::writeAndLog(dir, "typed.rib", "Translate \x01"
+                                                                     "3f800000 2 3\n");
         RB_CHECK(typed.find("Translate #3f800000 #40000000 #40400000") == std::string::npos);
         RB_CHECK(rbh::countDiag(typed, "RIB Parse error") >= 1);
         const std::string sub = rbh::writeAndLog(dir, "typed2.rib", "Translate \x02 1 2 3\n");
         RB_CHECK(rbh::countDiag(sub, "badtoken") == 0 && rbh::countDiag(sub, "RIB Parse error") >= 1);
         // the same inside a string and a comment: data
-        const std::string inString = rbh::writeAndLog(dir, "s.rib", "Attribute \"identifier\" \"name\" [\"a\x01" "3f800000\x02z\"]\n");
+        const std::string inString = rbh::writeAndLog(dir, "s.rib", "Attribute \"identifier\" \"name\" [\"a\x01"
+                                                                    "3f800000\x02z\"]\n");
         RB_CHECK(inString.find("a\\x013f800000\\x02z") != std::string::npos && rbh::diagnostics(inString).empty());
     }
 

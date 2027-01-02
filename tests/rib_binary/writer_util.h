@@ -70,8 +70,7 @@ namespace wu {
 
     // The scene parsed into CRibOut writing `out`, in a child whose working directory is the scene's. `before` runs in the child before RiBegin
     // (an Option given ahead of the writer); `after` runs after RiEnd.
-    inline Written writeScene(const std::string &scene, const std::string &out, const Env &env = Env(), const std::function<void()> &before = nullptr,
-                              const std::function<void()> &after = nullptr) {
+    inline Written writeScene(const std::string &scene, const std::string &out, const Env &env = Env(), const std::function<void()> &before = nullptr, const std::function<void()> &after = nullptr) {
         const path file(scene);
         std::error_code ec;
         rbh::fs::remove(out, ec);
@@ -104,8 +103,7 @@ namespace wu {
     }
 
     // The same, for a scene given as text (written under `work` first)
-    inline Written writeText(const std::string &work, const std::string &name, const std::string &scene, const Env &env = Env(),
-                             const std::function<void()> &before = nullptr) {
+    inline Written writeText(const std::string &work, const std::string &name, const std::string &scene, const Env &env = Env(), const std::function<void()> &before = nullptr) {
         const std::string in = work + "/" + name + ".rib";
         rbh::put(in, scene);
         return writeScene(in, work + "/" + name + ".out", env, before);

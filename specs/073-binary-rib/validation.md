@@ -322,3 +322,40 @@ A statement that came from binary is `Word` plus one space: a request with no ar
 - The dependency test now allows the system zlib (`ZLIB::ZLIB`): the converter reads and writes gzip itself. This is an edit of this phase's own new test, not of an existing one.
 - A filter error stops the whole run (the inputs after it are not converted); a missing input file or a missing archive does not.
 - GitHub #569 (`MakeLatLongEnvironment` written as `MakeBump`) and #496 (`CRibOut` cannot write `Procedural`) are still open and no longer reach the converter; #102 is the one named exception of the visual set; still open: #547 and #544, not touched.
+
+
+## Phase 6: the Python and Lua bindings (US4, FR-026; T084 to T092)
+
+### Approvals
+Tests 1 to 10, the driver files (`calls_scene.txt`, `calls_policy.txt`, `policy_expected.txt`), the edits of `prman.py`, `prman.lua`, the registration block and the new `docs/RI_API.md` subsection were approved by the maintainer through the coordinator. Decisions with the approval: (a) a name such as `scene.rib.gz` stays a command (GitHub #319, still open, cited in a comment of `prman.lua` and in `RI_API.md`); (b) the type of a value comes from the language, and one case shows that the int and float forms of one `Transform` read back equal (`TransformTypes`); the identity test compares after the three header lines and compares the `##Creator` line, which is the same in both bindings (only `##CreationDate` differs). No existing test, reference, list, schema or count was edited.
+
+### Contract correction
+`contracts/output-controls.md` rule 8 said Lua compressed "through a pipe to `gzip`, or one warning and uncompressed output where no `gzip` can be started". The FR-026 clarification of `spec.md` says Lua has no gzip: gzip asked for gives one warning and uncompressed output. Rule 8 now says that; the code and the tests follow the clarification.
+
+### New tests (20, label `rib_binary`)
+`RibBinary_Bindings_Identical` (both interpreters found), `RibBinary_Bindings_{ReadBack,Policy,TransformTypes}_{Python,Lua}`, `RibBinary_BindingsControls_{Precedence,NotWritten,BinaryMode,Gzip,Style,Unknown}_{Python,Lua}` and `RibBinary_BindingsControls_LuaNoPack_Lua`. Each language is registered only where its interpreter is found (and a Lua without `string.pack` has none); here Python 3.15.3 and Lua 5.5.1.
+
+### Red (T086), the unmodified bindings
+`cpujob 073-p6-red`: 20 of 20 new tests failed (log `p6/red.log`), `Bindings_FirstScene_Python` and `_Lua` and `Docs_RiApiTable` passed. Reasons: binary never written (`ReadBack`, `Policy`, `Identical`, `TransformTypes`: the file is text), the controls written into the file as `Option "rib"` (`NotWritten`), not honoured (`Precedence`, `Style`: two spaces for every style; `Unknown`: no warning), files opened in text mode (`BinaryMode`), no gzip (`Gzip`, Python), no warning (`Gzip` and `LuaNoPack`, Lua).
+
+### Green (T090)
+- `-L 'rib_binary|bindings'`: 503 of 503 (the 20 new included). No reference changed.
+- The 77 regression names plus `Helpers_Prman*`, `Fallback_Token_Bindings_*`, `Bxdf_Bindings_*`, `Pattern_Bindings_*` and `Docs_*`: 86 of 86. `Bindings_FirstScene_*` and `Docs_RiApiTable` green (the call table does not change: the encoder and the control helpers are private).
+- `-L architecture`: 55 of 55.
+
+### Mutations (T091), each reverted, each failing named tests
+| # | mutation | fails |
+|---|---|---|
+| 1 | Python writes a non-integral scalar as a double | `Bindings_Identical`, `Bindings_Policy_Python` |
+| 2 | Lua repeats a token use after its definition (a different token order) | `Bindings_Identical`, `Bindings_ReadBack_Lua`, `Bindings_Policy_Lua` |
+| 3 | Lua opens its output in text mode | `BindingsControls_BinaryMode_Lua` |
+| 4 | Python writes `Option("rib")` with its controls into the file | `BindingsControls_NotWritten_Python` |
+| 5 | Python reads the environment before the stored option | `BindingsControls_Precedence_Python`, `_Unknown_Python` |
+| 6 | Lua reads the environment before the stored option | `BindingsControls_Precedence_Lua`, `_Unknown_Lua` |
+
+After the mutations the bindings tests were rerun: 28 of 28.
+
+### Things to know
+- Known quirks of the existing Lua text path, left alone: `{...}` with a nil hole drops the later arguments (`ipairs` stops at the first nil), a dictionary with several keys is written in `pairs` order, and an empty table `{}` is written as nothing (in binary too).
+- Python's text stdout keeps its old behaviour (`_stream` is not reset by `End`); a binary or compressed writer resets it.
+- The bindings type an array by the language (an array of integers is the bracket form); the C writer writes a float array for a `Transform` whatever the numbers are. Both read back to the same values.

@@ -24,12 +24,12 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <fcntl.h>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -153,8 +153,8 @@ namespace rbh {
     // ---- a parse in a child process ---------------------------------------------------------------------------------------
 
     struct Child {
-            int status = -1;      // the exit status, or 128 + the signal
-            std::string output;   // what the function returned
+            int status = -1;    // the exit status, or 128 + the signal
+            std::string output; // what the function returned
             std::string standardError;
     };
 

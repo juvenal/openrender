@@ -31,10 +31,10 @@
 #include <iterator>
 #include <set>
 #include <string>
-#include <vector>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <vector>
 
 #include "call_log.h"
 #include "vector_encoder.h"
@@ -147,7 +147,8 @@ namespace {
             case 1:
                 s.resize(rng.below(s.size() + 1));
                 break;
-            case 2: {
+            case 2:
+            {
                 // the length byte after a long string (0240 to 0243) or an array (0310 to 0313) header: make it large, small or random
                 for (size_t i = 0; i + 1 < s.size(); ++i) {
                     const unsigned char c = static_cast<unsigned char>(s[i]);
@@ -166,7 +167,8 @@ namespace {
             case 4:
                 s.insert(rng.below(s.size() + 1), 1, static_cast<char>(0x80 | rng.below(0x80)));
                 break;
-            default: {
+            default:
+            {
                 s.assign(rng.below(200), '\0');
                 for (char &c : s)
                     c = static_cast<char>(rng.next());

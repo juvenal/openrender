@@ -154,9 +154,11 @@ namespace {
                                      "\t\tAttributeBegin\n"
                                      "\t\t\tTransformBegin\n"
                                      "\t\t\t\tAttributeBegin\n"
-                                     "\t\t\t\t\t" + s +
+                                     "\t\t\t\t\t" +
+                                     s +
                                      "\t\t\t\tAttributeEnd\n"
-                                     "\t\t\t\t" + t +
+                                     "\t\t\t\t" +
+                                     t +
                                      "\t\t\tTransformEnd\n"
                                      "\t\tAttributeEnd\n"
                                      "\tWorldEnd\n"
@@ -186,17 +188,22 @@ namespace {
         const std::string s = kSphere, t = kTranslate;
         const std::string expected = "WorldBegin\n"
                                      "\tIfBegin \"a\" \n"
-                                     "\t\t" + s +
+                                     "\t\t" +
+                                     s +
                                      "\tElseIf \"b\" \n"
-                                     "\t\t" + s +
+                                     "\t\t" +
+                                     s +
                                      "\tElse\n"
                                      "\t\tIfBegin \"c\" \n"
-                                     "\t\t\t" + s +
+                                     "\t\t\t" +
+                                     s +
                                      "\t\tElse\n"
-                                     "\t\t\t" + t +
+                                     "\t\t\t" +
+                                     t +
                                      "\t\tIfEnd\n"
                                      "\tIfEnd\n"
-                                     "\t" + s +
+                                     "\t" +
+                                     s +
                                      "WorldEnd\n";
         expectText(writer(dir, "a", indented(), body), expected, "if, elseif, else and a nested if");
     }

@@ -56,11 +56,16 @@ class CRibBinaryEncoder {
         void finish();
 
     private:
-        enum State { Between, InWord, InString, InComment };
+        enum State { Between,
+                     InWord,
+                     InString,
+                     InComment };
 
         // An element of an array in progress
         struct Element {
-                enum Kind { Float, Integer, String } kind;
+                enum Kind { Float,
+                            Integer,
+                            String } kind;
                 double number;
                 std::string text;
         };
@@ -87,10 +92,10 @@ class CRibBinaryEncoder {
         void *user;
         std::string pending; // bytes not sent yet
         State state = Between;
-        bool escaped = false;      // the last character of a string was a backslash
-        bool inArray = false;      // between `[` and `]`
-        std::string word;          // the word in progress
-        std::string quoted;        // the text of the string in progress, between its quotes
+        bool escaped = false; // the last character of a string was a backslash
+        bool inArray = false; // between `[` and `]`
+        std::string word;     // the word in progress
+        std::string quoted;   // the text of the string in progress, between its quotes
         std::vector<Element> elements;
 
         std::unordered_map<std::string, unsigned> requests; // the request names defined so far, with their codes

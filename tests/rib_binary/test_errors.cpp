@@ -133,19 +133,23 @@ namespace {
         };
         const std::string t = defineRequest(1, "Translate") + request(1) + integer(1);
         const Vector vectors[] = {
-            {"FixedNoValue", std::string("\x80", 1) + ""},                     // 0200: one value byte promised, none given
-            {"FixedShort", std::string("\x8b\x01", 2)},                        // 0213: w = 3: four value bytes, one given
-            {"ShortString", std::string("\x95" "ab", 3)},                      // 0225: five bytes promised, two given
-            {"LongStringNoLength", std::string("\xa2\x00", 2)},                // 0242: a length of three bytes, one given
-            {"LongStringShort", longStringHeader(10, 1) + "abc"},              // ten bytes claimed, three given
-            {"Single", std::string("\xa4\x3f\x80\x00", 4)},                    // 0244: four bytes promised, three given
-            {"Double", std::string("\xa5\x3f\xf0\x00\x00\x00\x00\x00", 8)},    // 0245: eight bytes promised, seven given
-            {"EncodedRequest", std::string("\xa6", 1)},                        // 0246 and no code
-            {"ArrayNoLength", std::string("\xc9\x00", 2)},                     // 0311: a length of two bytes, one given
+            {"FixedNoValue", std::string("\x80", 1) + ""}, // 0200: one value byte promised, none given
+            {"FixedShort", std::string("\x8b\x01", 2)},    // 0213: w = 3: four value bytes, one given
+            {"ShortString", std::string("\x95"
+                                        "ab",
+                                        3)},                                                                                     // 0225: five bytes promised, two given
+            {"LongStringNoLength", std::string("\xa2\x00", 2)},                                                                  // 0242: a length of three bytes, one given
+            {"LongStringShort", longStringHeader(10, 1) + "abc"},                                                                // ten bytes claimed, three given
+            {"Single", std::string("\xa4\x3f\x80\x00", 4)},                                                                      // 0244: four bytes promised, three given
+            {"Double", std::string("\xa5\x3f\xf0\x00\x00\x00\x00\x00", 8)},                                                      // 0245: eight bytes promised, seven given
+            {"EncodedRequest", std::string("\xa6", 1)},                                                                          // 0246 and no code
+            {"ArrayNoLength", std::string("\xc9\x00", 2)},                                                                       // 0311: a length of two bytes, one given
             {"ArrayShort", floatArrayHeader(3, 1) + singleFromBits(0x3f800000u).substr(1) + std::string("\x00\x00\x00\x00", 4)}, // three floats claimed, one and a half given
             {"RequestDefinitionNoCode", std::string("\xcc", 1)},
             {"RequestDefinitionNoName", std::string("\xcc\x01", 2)},
-            {"RequestDefinitionTruncatedName", std::string("\xcc\x01\x99" "Tr", 5)},
+            {"RequestDefinitionTruncatedName", std::string("\xcc\x01\x99"
+                                                           "Tr",
+                                                           5)},
             {"StringDefinitionNoToken", std::string("\xcd", 1)},
             {"StringDefinitionNoString", std::string("\xcd\x05", 2)},
             {"StringDefinition2OneByte", std::string("\xce\x01", 2)},

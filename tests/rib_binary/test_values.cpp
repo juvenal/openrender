@@ -98,7 +98,8 @@ namespace {
             std::vector<float> values(count);
             for (size_t i = 0; i < count; ++i)
                 values[i] = static_cast<float>(static_cast<int>(i % 977) - 400) * 0.37f;
-            int smallest = count < 256 ? 1 : count < 65536 ? 2 : 3;
+            int smallest = count < 256 ? 1 : count < 65536 ? 2
+                                                           : 3;
             for (int lb = smallest; lb <= 4; ++lb) {
                 Both scene;
                 scene.req("Polygon").str("P").arr(values, lb).nl();
@@ -139,7 +140,8 @@ namespace {
             std::string value(n, 'x');
             for (size_t i = 0; i < n; i += 7)
                 value[i] = static_cast<char>(1 + i % 254);
-            const int smallest = n < 256 ? 1 : n < 65536 ? 2 : 3;
+            const int smallest = n < 256 ? 1 : n < 65536 ? 2
+                                                         : 3;
             for (int lb = smallest; lb <= 4; ++lb)
                 big.req("Attribute").str("identifier").str("name").ascii("[ ").longStr(value, lb).ascii("] ").nl();
         }

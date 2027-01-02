@@ -209,3 +209,58 @@ add_test(NAME RibBinary_Visual_mixed
                  -DRIBCONVERT=${RB_RIBCONVERT} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/visual/mixed
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/test_visual_binary.cmake)
 set_tests_properties(RibBinary_Visual_mixed PROPERTIES TIMEOUT 3600 LABELS "rib_binary_visual")
+
+# --- Phase 6: the Python and Lua bindings take the output controls and write binary RIB themselves (T084 to T091; FR-026) -------------------------------------------------
+# The drivers and the call lists are in bindings/ (drive.py and drive.lua read the same lists, so that both bindings make the same calls). A language is
+# tested only where its interpreter is found (as tests/bindings does); binary output needs Lua 5.3 (string.pack), so an older Lua has no test here.
+find_program(RB_BINDINGS_PYTHON NAMES python3 python)
+find_program(RB_BINDINGS_LUA NAMES lua lua5.4 lua5.3 luajit)
+set(RB_BINDINGS_LANGUAGES)
+if(RB_BINDINGS_PYTHON)
+    list(APPEND RB_BINDINGS_LANGUAGES Python)
+else()
+    message(STATUS "RibBinary_Bindings_*_Python skipped: no python3 found")
+endif()
+if(RB_BINDINGS_LUA)
+    execute_process(COMMAND ${RB_BINDINGS_LUA} -e "os.exit(string.pack and 0 or 1)" RESULT_VARIABLE RB_LUA_HAS_PACK OUTPUT_QUIET ERROR_QUIET)
+    if(RB_LUA_HAS_PACK EQUAL 0)
+        list(APPEND RB_BINDINGS_LANGUAGES Lua)
+    else()
+        message(STATUS "RibBinary_Bindings_*_Lua skipped: ${RB_BINDINGS_LUA} has no string.pack (Lua 5.3 or newer is needed)")
+    endif()
+else()
+    message(STATUS "RibBinary_Bindings_*_Lua skipped: no lua interpreter found")
+endif()
+
+set(RB_BINDINGS_ARGS -DPYTHON=${RB_BINDINGS_PYTHON} -DLUA=${RB_BINDINGS_LUA} -DTOOL=$<TARGET_FILE:rib_binary_tool> -DRIBCONVERT=${RB_RIBCONVERT}
+    -DDATA=${CMAKE_CURRENT_SOURCE_DIR}/bindings -DPRMAN_PYTHON_DIR=${CMAKE_SOURCE_DIR}/src/python -DPRMAN_LUA_DIR=${CMAKE_SOURCE_DIR}/src/lua)
+set(RB_BINDINGS_WORK ${CMAKE_CURRENT_BINARY_DIR}/work/bindings)
+
+# T084: what the bindings write in binary
+if("Python" IN_LIST RB_BINDINGS_LANGUAGES AND "Lua" IN_LIST RB_BINDINGS_LANGUAGES)
+    add_test(NAME RibBinary_Bindings_Identical
+             COMMAND ${CMAKE_COMMAND} -DCASE=Identical ${RB_BINDINGS_ARGS} -DWORK=${RB_BINDINGS_WORK}/Identical
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/test_bindings_binary.cmake)
+    set_tests_properties(RibBinary_Bindings_Identical PROPERTIES TIMEOUT 120 LABELS "rib_binary")
+endif()
+foreach(language ${RB_BINDINGS_LANGUAGES})
+    foreach(case ReadBack Policy TransformTypes)
+        add_test(NAME RibBinary_Bindings_${case}_${language}
+                 COMMAND ${CMAKE_COMMAND} -DCASE=${case} -DLANGUAGE=${language} ${RB_BINDINGS_ARGS} -DWORK=${RB_BINDINGS_WORK}/${case}_${language}
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/test_bindings_binary.cmake)
+        set_tests_properties(RibBinary_Bindings_${case}_${language} PROPERTIES TIMEOUT 120 LABELS "rib_binary")
+    endforeach()
+    # T085: the controls
+    foreach(case Precedence NotWritten BinaryMode Gzip Style Unknown)
+        add_test(NAME RibBinary_BindingsControls_${case}_${language}
+                 COMMAND ${CMAKE_COMMAND} -DCASE=${case} -DLANGUAGE=${language} ${RB_BINDINGS_ARGS} -DWORK=${RB_BINDINGS_WORK}/c_${case}_${language}
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/test_bindings_controls.cmake)
+        set_tests_properties(RibBinary_BindingsControls_${case}_${language} PROPERTIES TIMEOUT 120 LABELS "rib_binary")
+    endforeach()
+endforeach()
+if("Lua" IN_LIST RB_BINDINGS_LANGUAGES)
+    add_test(NAME RibBinary_BindingsControls_LuaNoPack_Lua
+             COMMAND ${CMAKE_COMMAND} -DCASE=LuaNoPack -DLANGUAGE=Lua ${RB_BINDINGS_ARGS} -DWORK=${RB_BINDINGS_WORK}/c_LuaNoPack_Lua
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/test_bindings_controls.cmake)
+    set_tests_properties(RibBinary_BindingsControls_LuaNoPack_Lua PROPERTIES TIMEOUT 120 LABELS "rib_binary")
+endif()

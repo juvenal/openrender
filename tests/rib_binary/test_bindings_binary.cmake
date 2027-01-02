@@ -1,0 +1,142 @@
+# RibBinary_Bindings_<Case>[_<Language>] (spec 073, T084; FR-026, SC-009): the Python and Lua bindings write binary RIB themselves.
+#
+#   Identical       the two bindings write the same bytes for the same calls (both header lines but the date, and the body)
+#   ReadBack        a binding's binary file reads back, directly and through `ribconvert --ascii`, to the calls of its own text output
+#   Policy          the bytes follow the policy of the C writer (contracts/binary-encoding.md section 5), call by call
+#   TransformTypes  a Transform given as integers and as floats is two encodings of one call
+#
+#   cmake -DCASE=<name> [-DLANGUAGE=Python|Lua] -DPYTHON=<exe> -DLUA=<exe> -DTOOL=<rib_binary_tool> -DRIBCONVERT=<exe> -DDATA=<tests/rib_binary/bindings>
+#         -DWORK=<dir> -DPRMAN_PYTHON_DIR=<dir> -DPRMAN_LUA_DIR=<dir> -P test_bindings_binary.cmake
+cmake_minimum_required(VERSION 3.19)
+
+foreach(_v CASE DATA WORK TOOL RIBCONVERT PRMAN_PYTHON_DIR PRMAN_LUA_DIR)
+    if(NOT DEFINED ${_v} OR "${${_v}}" STREQUAL "")
+        message(FATAL_ERROR "Bindings: ${_v} is not set")
+    endif()
+endforeach()
+include("${DATA}/bindings_common.cmake")
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}")
+
+# --- the same bytes from both bindings
+function(case_Identical)
+    foreach(language Python Lua)
+        bb_run(${language} ${language} "${DATA}/calls_scene.txt" "${WORK}/${language}.rib" ENV RIFORMAT=binary)
+        bb_check("${language} exit status (${${language}_ERR})" "${${language}_RC}" 0)
+        bb_kind(kind_${language} "${WORK}/${language}.rib")
+        bb_check("${language} writes binary" "${kind_${language}}" binary)
+        bb_split(${language} "${WORK}/${language}.rib")
+    endforeach()
+    # the version line is the same in both; only the date differs
+    bb_check("the first header line" "${Python_LINE1}" "${Lua_LINE1}")
+    bb_check("the ##Creator line" "${Python_LINE2}" "${Lua_LINE2}")
+    string(SUBSTRING "${Python_LINE3}" 0 28 python_date)
+    string(SUBSTRING "${Lua_LINE3}" 0 28 lua_date)
+    bb_check("the date line starts as ##CreationDate" "${python_date}" "23234372656174696f6e44617465")
+    bb_check("the date line of Lua" "${lua_date}" "23234372656174696f6e44617465")
+    bb_matches("the body is not empty" "${Python_BODY}" "^[0-9a-f]+$")
+    bb_check("the bodies are the same bytes" "${Lua_BODY}" "${Python_BODY}")
+    # real binary: a request use (0246) and a single (0244) and a float array (0310) are in it, and no word of the text form is written twice
+    bb_matches("a request use is in the body" "${Python_BODY}" "a6")
+    bb_matches("a string token definition is in the body (plastic is used three times)" "${Python_BODY}" "cd00")
+endfunction()
+
+# --- what the binary file reads back to
+function(case_ReadBack)
+    bb_language(language)
+    bb_run(text ${language} "${DATA}/calls_scene.txt" "${WORK}/text.rib")
+    bb_run(bin ${language} "${DATA}/calls_scene.txt" "${WORK}/bin.rib" ENV RIFORMAT=binary)
+    bb_check("text run exit status (${text_ERR})" "${text_RC}" 0)
+    bb_check("binary run exit status (${bin_ERR})" "${bin_RC}" 0)
+    bb_kind(kind "${WORK}/bin.rib")
+    bb_check("the file is binary" "${kind}" binary)
+    bb_nlog(text_log "${WORK}/text.rib")
+    bb_nlog(bin_log "${WORK}/bin.rib")
+    bb_matches("the text scene has calls" "${text_log}" "PointsPolygonsV")
+    bb_check("the binary file's calls equal the text's" "${bin_log}" "${text_log}")
+    execute_process(COMMAND "${RIBCONVERT}" --ascii "${WORK}/bin.rib" -o "${WORK}/ascii.rib" RESULT_VARIABLE rc ERROR_VARIABLE err)
+    bb_check("ribconvert --ascii exit status (${err})" "${rc}" 0)
+    bb_nlog(ascii_log "${WORK}/ascii.rib")
+    bb_check("ribconvert --ascii of the binary file gives the text's calls" "${ascii_log}" "${text_log}")
+endfunction()
+
+# --- the policy of the C writer, call by call (policy_expected.txt: the bytes of each call of calls_policy.txt)
+function(case_Policy)
+    bb_language(language)
+    bb_run(run ${language} "${DATA}/calls_policy.txt" "${WORK}/policy.rib" ENV RIFORMAT=binary)
+    bb_check("exit status (${run_ERR})" "${run_RC}" 0)
+    bb_split(got "${WORK}/policy.rib")
+    string(HEX "##RenderMan RIB-Structure 1.1\n" header)
+    bb_check("the first header line" "${got_LINE1}" "${header}")
+    file(STRINGS "${DATA}/calls_policy.txt" calls)
+    file(STRINGS "${DATA}/policy_expected.txt" expected)
+    list(FILTER calls EXCLUDE REGEX "^#")
+    list(FILTER expected EXCLUDE REGEX "^#")
+    list(LENGTH calls n_calls)
+    list(LENGTH expected n_expected)
+    bb_check("one line of expected bytes for each call" "${n_expected}" "${n_calls}")
+    # the bytes up to each call: the first call whose prefix differs is named
+    set(want "")
+    set(index 0)
+    foreach(call IN LISTS calls)
+        list(GET expected ${index} hex)
+        if(NOT hex STREQUAL "-")
+            string(APPEND want "${hex}")
+        endif()
+        string(LENGTH "${want}" want_length)
+        string(SUBSTRING "${got_BODY}" 0 ${want_length} got_prefix)
+        if(NOT got_prefix STREQUAL want)
+            string(REPLACE "\t" " " shown "${call}")
+            bb_fail("call ${index} [${shown}]: the bytes so far differ: got [${got_prefix}] expected [${want}]")
+            break()
+        endif()
+        math(EXPR index "${index}+1")
+    endforeach()
+    string(LENGTH "${got_BODY}" got_length)
+    string(LENGTH "${want}" want_length)
+    bb_check("nothing is written after the last call" "${got_length}" "${want_length}")
+endfunction()
+
+# --- integers and floats in one call
+function(case_TransformTypes)
+    bb_language(language)
+    set(identity_i "1,i:0,i:0,i:0,i:0,i:1,i:0,i:0,i:0,i:0,i:1,i:0,i:0,i:0,i:0,i:1")
+    set(identity_f "1.0,f:0.0,f:0.0,f:0.0,f:0.0,f:1.0,f:0.0,f:0.0,f:0.0,f:0.0,f:1.0,f:0.0,f:0.0,f:0.0,f:0.0,f:1.0")
+    bb_calls("${WORK}/calls.txt"
+             "Begin\ts:@OUT@"
+             "Transform\ta:i:${identity_i}"
+             "Transform\ta:f:${identity_f}"
+             "Translate\ti:0\ti:0\ti:5"
+             "Translate\tf:0.0\tf:0.0\tf:5.0"
+             "End")
+    foreach(form text binary)
+        set(env)
+        if(form STREQUAL "binary")
+            set(env ENV RIFORMAT=binary)
+        endif()
+        bb_run(${form} ${language} "${WORK}/calls.txt" "${WORK}/${form}.rib" ${env})
+        bb_check("${form} exit status (${${form}_ERR})" "${${form}_RC}" 0)
+        bb_nlog(log_${form} "${WORK}/${form}.rib")
+        string(REPLACE "\n" ";" lines "${log_${form}}")
+        list(FILTER lines INCLUDE REGEX "^Transform")
+        list(LENGTH lines n)
+        bb_check("${form}: two Transform calls" "${n}" 2)
+        list(GET lines 0 first)
+        list(GET lines 1 second)
+        bb_check("${form}: the integer and the float Transform read back equal" "${first}" "${second}")
+        bb_matches("${form}: the Transform is the identity" "${first}" "^Transform \\[1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1\\]$")
+        string(REPLACE "\n" ";" translates "${log_${form}}")
+        list(FILTER translates INCLUDE REGEX "^Translate")
+        list(GET translates 0 t0)
+        list(GET translates 1 t1)
+        bb_check("${form}: Translate given as integers and as floats read back equal" "${t0}" "${t1}")
+    endforeach()
+    bb_check("the text and the binary file read back to the same calls" "${log_binary}" "${log_text}")
+    # the two encodings differ on the wire: bracket form with integers, a float array (0310) with floats
+    bb_split(b "${WORK}/binary.rib")
+    bb_matches("the integer Transform is in bracket form (5b 8001 8000)" "${b_BODY}" "5b80018000800080008000")
+    bb_matches("the float Transform is a float array (c810)" "${b_BODY}" "c810")
+endfunction()
+
+cmake_language(CALL case_${CASE})
+bb_finish()

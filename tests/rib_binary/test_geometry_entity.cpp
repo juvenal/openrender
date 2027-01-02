@@ -57,8 +57,7 @@ namespace {
     std::string fileOf(const std::string &dir, const std::string &name) { return dir + "/" + name + ".rib"; }
 
     std::string mismatchMessage(const std::string &requested, const std::string &file, const std::string &named) {
-        return diag(CODE_CONSISTENCY, true, "Geometry \"" + requested + "\": the entity in \"" + file + "\" is named \"" + named +
-                                                "\" (Attribute \"identifier\" \"name\"); it is loaded as it is");
+        return diag(CODE_CONSISTENCY, true, "Geometry \"" + requested + "\": the entity in \"" + file + "\" is named \"" + named + "\" (Attribute \"identifier\" \"name\"); it is loaded as it is");
     }
     std::string noIdentifierMessage(const std::string &requested, const std::string &file) {
         return diag(CODE_CONSISTENCY, true, "Geometry \"" + requested + "\": the entity in \"" + file + "\" has no Attribute \"identifier\" \"name\"; it is loaded as it is");
@@ -67,9 +66,8 @@ namespace {
         return diag(CODE_MISSINGDATA, false, "Geometry \"" + requested + "\": \"" + file + "\" holds no entity (no top-level AttributeBegin/AttributeEnd block)");
     }
     std::string wrapperMessage(const std::string &file, const std::string &wrapperName) {
-        return diag(CODE_BADTOKEN, true, "The geometry file \"" + file + "\" wraps its entity in ObjectBegin \"" + wrapperName +
-                                             "\" ... ObjectEnd. That form is deprecated and will not load in a later release; write the entity as one "
-                                             "top-level AttributeBegin/AttributeEnd block (RISpec 3.2 Appendix D.2)");
+        return diag(CODE_BADTOKEN, true, "The geometry file \"" + file + "\" wraps its entity in ObjectBegin \"" + wrapperName + "\" ... ObjectEnd. That form is deprecated and will not load in a later release; write the entity as one "
+                                                                                                                                 "top-level AttributeBegin/AttributeEnd block (RISpec 3.2 Appendix D.2)");
     }
 
     // ---- the cases ----------------------------------------------------------------------------------------------------------
@@ -261,11 +259,10 @@ namespace {
         const std::string file = fileOf(dir, "cube");
         rbh::put(dir + "/cube.rib", kHint + "ObjectBegin \"cube\"\n" + entity("cube") + "ObjectEnd\n");
         RB_CHECK_EQ(run(dir, [] {
-                         geometry("cube");
-                         geometry("cube");
-                     }),
-                    kCall + wrapperMessage(file, "cube") + executed("cube") + executed("cube") + "AttributeEnd\n",
-                    "the wrapper is not forwarded and is one warning for two statements");
+                        geometry("cube");
+                        geometry("cube");
+                    }),
+                    kCall + wrapperMessage(file, "cube") + executed("cube") + executed("cube") + "AttributeEnd\n", "the wrapper is not forwarded and is one warning for two statements");
     }
 
     // An ObjectBegin/ObjectEnd pair inside the block is the entity's own and is forwarded, with or without a wrapper
@@ -288,15 +285,15 @@ namespace {
         const std::string file = fileOf(dir, "cube");
         rbh::put(dir + "/cube.rib", entity("box"));
         RB_CHECK_EQ(run(dir, [] {
-                         geometry("cube");
-                         geometry("cube");
-                     }),
+                        geometry("cube");
+                        geometry("cube");
+                    }),
                     kCall + executed("box") + mismatchMessage("cube", file, "box") + executed("box") + "AttributeEnd\n", "a warning once per file");
         rbh::put(dir + "/cube.rib", "Sphere 1 -1 1 360\n");
         RB_CHECK_EQ(run(dir, [] {
-                         geometry("cube");
-                         geometry("cube");
-                     }),
+                        geometry("cube");
+                        geometry("cube");
+                    }),
                     kCall + "Sphere 1\n" + noBlockMessage("cube", file) + "Sphere 1\n" + noBlockMessage("cube", file) + "AttributeEnd\n", "an error every time");
     }
 
@@ -346,8 +343,7 @@ namespace {
     void precision() {
         const std::string dir = rbh::workDir("GeometryEntity_Precision");
         rbh::put(dir + "/cube.rib", kHint + "AttributeBegin\n  Attribute \"identifier\" \"name\" [\"cube\"]\n  Bound 0.1 0.30000001 123456.789 -1e-5 2.5e10 7\nAttributeEnd\n");
-        RB_CHECK_EQ(run(dir, [] { geometry("cube"); }), around("AttributeBegin\nAttribute identifier name=cube\nBound " + gsession::number(0.1f) + " " + gsession::number(0.30000001f) + " " + gsession::number(123456.789f) + " " +
-                                                                  gsession::number(-1e-5f) + " " + gsession::number(2.5e10f) + " 7\nAttributeEnd\n"),
+        RB_CHECK_EQ(run(dir, [] { geometry("cube"); }), around("AttributeBegin\nAttribute identifier name=cube\nBound " + gsession::number(0.1f) + " " + gsession::number(0.30000001f) + " " + gsession::number(123456.789f) + " " + gsession::number(-1e-5f) + " " + gsession::number(2.5e10f) + " 7\nAttributeEnd\n"),
                     "the text numbers are the floats the text says");
     }
 

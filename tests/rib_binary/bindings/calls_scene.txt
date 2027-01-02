@@ -1,0 +1,48 @@
+# calls_scene.txt: the scene both bindings write in the tests of spec 073 (test_bindings_binary.cmake). Fields are tab separated (drive.py).
+Begin	s:@OUT@
+ArchiveRecord	s:comment	s:a comment line
+Display	s:scene.tif	s:file	s:rgba
+Format	i:320	i:240	f:1.0
+PixelSamples	i:2	i:2
+Projection	s:perspective	d:fov=f:30.0
+Translate	f:0.0	f:0.0	f:5.0
+Option	s:user	d:int n=i:3
+Option	s:user	d:string tag=s:first tag
+FrameBegin	i:1
+WorldBegin
+LightSource	s:ambientlight	d:intensity=f:0.1
+LightSource	s:distantlight	d:intensity=f:1.0
+AttributeBegin
+Color	a:f:1.0,f:0.3,f:0.1
+Opacity	a:f:1.0,f:1.0,f:1.0
+Surface	s:plastic	d:Ks=f:0.6
+Sphere	f:1.0	f:-1.0	f:1.0	f:360.0
+AttributeEnd
+AttributeBegin
+Surface	s:plastic	d:Ks=f:0.25
+Attribute	s:user	d:string tag=s:first tag
+TransformBegin
+Translate	f:-1.5	f:0.0	f:0.0
+Rotate	f:90.0	f:1.0	f:0.0	f:0.0
+Scale	i:2	i:2	i:2
+Cylinder	f:0.5	f:0.0	f:1.0	f:360.0
+TransformEnd
+AttributeEnd
+AttributeBegin
+Surface	s:matte
+Polygon	d:P=a:f:0.0,f:0.0,f:0.0,f:1.0,f:0.0,f:0.0,f:1.0,f:1.0,f:0.0
+PointsPolygons	a:i:3,i:3	a:i:0,i:1,i:2,i:2,i:1,i:3	d:P=a:f:0.0,f:0.0,f:0.0,f:1.0,f:0.0,f:0.0,f:0.0,f:1.0,f:0.0,f:1.0,f:1.0,f:0.0
+ArchiveRecord	s:verbatim	s:Color 0.5 0.5 0.5
+Disk	f:0.0	f:0.75	f:360.0
+AttributeEnd
+ObjectBegin
+Sphere	f:0.125	f:-0.125	f:0.125	f:360.0
+ObjectEnd
+ObjectInstance	i:1
+MotionBegin	a:f:0.0,f:1.0
+Translate	f:0.0	f:0.0	f:0.0
+Translate	f:0.0	f:0.5	f:0.0
+MotionEnd
+WorldEnd
+FrameEnd
+End

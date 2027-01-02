@@ -257,6 +257,49 @@ instead). [#319](https://github.com/juvenal/openrender/issues/319) asks for a wa
 Every `Begin` writes three header lines first: `##RenderMan RIB-Structure 1.1`, `##Creator openRender <version>` and
 `##CreationDate <date>`.
 
+#### Binary RIB, compression and the ASCII style
+
+`Begin` can write binary RIB (RISpec 3.2 Appendix C), gzip-compressed RIB, and RIB indented with tabs. Three controls choose, as they do for
+the C writer (`Option "rib"` and the environment variables):
+
+| Control | `Option("rib", ...)` key | Environment variable | Values (the first is the default) |
+|---|---|---|---|
+| format | `format` | `RIFORMAT` | `ascii`, `binary` |
+| compression | `compression` | `RICOMPRESSION` | `none`, `gzip` |
+| ASCII style | `asciistyle` | `RIASCIISTYLE` | `indented`, `wide`, or both, separated by a comma |
+
+`Begin` takes a control from an `Option("rib", ...)` called before it, else from its environment variable, else the default. A value
+that is none of those listed gives one warning on standard error and the default (for an option, the control stays as it was). A control
+set after `Begin` applies to the next `Begin`; the file already open does not change. The three controls are kept by the binding and are
+not written into the file; any other key of `Option("rib", ...)` is written as before. An empty environment variable counts as unset.
+
+```python
+ri.Option("rib", {"format": "binary"})    # Lua: ri:Option("rib", {format = "binary"})
+ri.Begin("scene.rib")
+```
+
+With no control set, the output is what the bindings have always written. A binary file is the same scene: read back, it gives the same
+calls as the text (`ribconvert --ascii` turns it into text). The header lines are text, as the C writer writes them, and so are the
+records of `ArchiveRecord`.
+
+- **Types.** The encoding follows the type a value has in the language, so that the two bindings write the same bytes. In Python a
+  value is an integer (`int`, `bool`) or a float, in Lua `math.type` says which. An integer, or a float that is a whole number that fits in
+  32 bits, is an integer token; any other number is a single-precision float (the writer never writes a double). An array of floats only
+  is one float array; an array that has an integer or a string in it is written with brackets. So `Transform([1, 0, 0, 0, ...])` with
+  integers is the bracket form and the same call with floats is a float array: both read back as the same matrix. The C writer
+  writes a float array for a `Transform` whatever the numbers are; the bindings follow the language. Write `1.0` to get a float array.
+- **Python** writes binary output to `sys.stdout.buffer`, to a file opened `"wb"` or to a pipe that is not a text pipe, and compresses with
+  its `gzip` module (a file, standard output or a pipe; the compressed stream is closed by `End`).
+- **Lua has no gzip.** Asking for `gzip` gives one warning and an uncompressed file. Binary output needs `string.pack`, which is Lua 5.3
+  or newer: with an older Lua, `format` `binary` gives one warning and a text file. Write compressed RIB from Lua through a pipe, as
+  above.
+- **The ASCII style.** With no style set, the bindings indent two spaces for each open block, as before. Once a style is set,
+  `indented` means one tab for each open block and a style without it means no indent (flush left); `wide` changes nothing else. A binary
+  file has no indent and ignores the style.
+- **Names.** A name that ends in `.rib` is a file and any other name is a command. A name such as `"scene.rib.gz"` is still a command: with
+  `compression` `gzip` it is not turned into a file name ([#319](https://github.com/juvenal/openrender/issues/319), open, asks for a way to
+  name a file that does not end in `.rib`; that is not decided here).
+
 ## The structure of a scene
 
 Inside a session the calls nest in blocks, each opened and closed by a pair of calls, and the rules are RISpec's (section 4):

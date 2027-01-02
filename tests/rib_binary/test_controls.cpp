@@ -39,8 +39,7 @@ namespace {
             bool gzip() const { return isGzip(bytes); }
             bool binary() const { return plain.find('\314') != std::string::npos; }
     };
-    Result writer(const std::string &dir, const std::string &name, const wu::Env &env, const std::function<void()> &before = nullptr,
-                  const std::function<void()> &inside = nullptr) {
+    Result writer(const std::string &dir, const std::string &name, const wu::Env &env, const std::function<void()> &before = nullptr, const std::function<void()> &inside = nullptr) {
         const std::string out = dir + "/" + name;
         std::error_code ec;
         rbh::fs::remove(out, ec);

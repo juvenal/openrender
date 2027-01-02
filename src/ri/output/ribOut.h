@@ -253,8 +253,7 @@ class CRibOut : public CRiInterface {
         int outputCompressed;
         int outputIsPipe;
         CDictionary<const char *, CVariable *> *declaredVariables; // Declared variables
-        void *writeLightStatement(const char *request, const char *name, const float *handleId, const char *handleName, int n, const char *tokens[],
-                                  const void *params[]);
+        void *writeLightStatement(const char *request, const char *name, const float *handleId, const char *handleName, int n, const char *tokens[], const void *params[]);
         int numLightSources;
         std::deque<std::string> lightNames; // the string handles of the lights written so far: the light handle a string-named light returns points into one
         int numObjects;
@@ -262,11 +261,11 @@ class CRibOut : public CRiInterface {
         int colorSamples = 3;      // The ColorSamples count: the floats of a Color or Opacity
         int savedColorSamples = 3; // The count FrameBegin found, which FrameEnd restores
         char *scratch;
-        bool binary = false;                    // spec 073: the statements are encoded as Appendix C binary, not formatted as text
-        CRibBinaryEncoder *encoder = nullptr;   // the binary writer's encoder (its tables are this writer's own)
-        bool indented = false;                  // spec 073: `asciistyle` indented, a text writer puts a tab per open block in front of each line
-        int blockDepth = 0;                     // the blocks open (moved by every *Begin and *End, whatever the style)
-        bool atLineStart = true;                // the next character written starts a line (read only when `indented`)
+        bool binary = false;                  // spec 073: the statements are encoded as Appendix C binary, not formatted as text
+        CRibBinaryEncoder *encoder = nullptr; // the binary writer's encoder (its tables are this writer's own)
+        bool indented = false;                // spec 073: `asciistyle` indented, a text writer puts a tab per open block in front of each line
+        int blockDepth = 0;                   // the blocks open (moved by every *Begin and *End, whatever the style)
+        bool atLineStart = true;              // the next character written starts a line (read only when `indented`)
         void openBlock() { ++blockDepth; }
         void closeBlock() {
             if (blockDepth > 0)
