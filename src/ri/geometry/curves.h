@@ -53,7 +53,8 @@ class CCurve : public CSurface {
                         delete parameters;
                 }
 
-                int sizeEntry;          // The size variable entry
+                int sizeEntry;          // The size variable entry (-1: neither width nor constantwidth was given)
+                float defaultWidth;     // The width used when sizeEntry is -1 (RISpec 3.2: 1 in object space)
                 float maxSize;          // The maximum size of the curve
                 CVertexData *variables; // The variables for the curve
                 CParameter *parameters; // Da parameters

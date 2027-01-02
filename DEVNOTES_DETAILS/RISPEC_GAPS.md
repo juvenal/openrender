@@ -271,6 +271,10 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   C API only). PRMan's `"string __handleid"` on `ArchiveBegin` replaces the archive's name, in the renderer and in the RIB writer
   (`archiveHandleIndex()`, `riInterface.h`). `ArchiveParameters_*`.
 
+- [x] **`Curves` with neither `"width"` nor `"constantwidth"` (§5.4, RiCurves).** The width is 1 in object space, as `"constantwidth" [1]`
+  (GitHub #258): `CCurveMesh::create` gives each piece the width `1 * expansion` (`CBase::defaultWidth`) when the primitive variables name no
+  width, where it used to dereference a null `sizeVariable` and crash. `PointsCurves_CurvesDefaultWidth-*`.
+
 ## How to re-check this file
 
 Statuses rot silently, and three of the entries above were wrong for a year
