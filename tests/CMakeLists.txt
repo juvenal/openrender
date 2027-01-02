@@ -143,6 +143,7 @@ add_subdirectory(array_output)          # GitHub #407: an array element as the a
 add_subdirectory(array_output503)       # GitHub #503: an array element as the output operand of a builtin at RSL 1 (label arrays503)
 add_subdirectory(array_output511)       # GitHub #511: an array element as the output of a gather() (label arrays511)
 add_subdirectory(array_output512)       # GitHub #512: an array element in the parameter list of texture3d(), bake3d(), occlusion() and indirectdiffuse() (label arrays512)
+add_subdirectory(varying_option543)       # GitHub #543: a varying expression as an optional parameter value (label varyingoption543)
 add_subdirectory(nested_gather536)      # GitHub #536: a gather() nested in another gather()'s block (label nested_gather536)
 add_subdirectory(raytrace_points_curves) # GitHub #195: the raytrace hider intersects Points and Curves (label points_curves)
 add_subdirectory(precomp)               # spec 038: the precomputation tool (Precomp_OutputUnchanged, Precomp_NoHiderCore)

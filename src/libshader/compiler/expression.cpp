@@ -1375,6 +1375,15 @@ namespace {
         }
     }
 
+    // GitHub #543: the container of a value of the `!` list that is not a plain variable takes the value's own uniformity. The types of the list are given by the builtin
+    // (RISpec 3.2 Tables 15.1 and 15.2 make "blur", "sblur", "tblur" and the shadow "bias" varying), so a varying expression or element goes into a varying register; a uniform
+    // one is unchanged. A plain variable does not come here (its uniformity is converted by the branch that follows), and no other operand is touched.
+    int listValueContainer(int type, bool listValue, const CExpression *value) {
+        if (listValue && !(value->type & SLC_UNIFORM))
+            return type & ~SLC_UNIFORM;
+        return type;
+    }
+
 } // namespace
 
 ///////////////////////////////////////////////////////////////////////
@@ -2088,7 +2097,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
 
         if (c[i] == nullptr) {
-            getContainer(out, dt, c[i], expressions[i]);
+            getContainer(out, listValueContainer(dt, i >= plStart, expressions[i]), c[i], expressions[i]);
             op[i] = c[i]->codeName();
         }
         else if ((c[i]->type & SLC_UNIFORM) ^ (dt & SLC_UNIFORM)) {

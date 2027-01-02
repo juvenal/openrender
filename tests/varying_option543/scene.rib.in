@@ -1,0 +1,28 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #543, written by tests/varying_option543/CMakeLists.txt (do not edit).
+version 3.03
+Hider "@HIDER@" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+ShadingRate 1
+Option "shaderformat" "default" ["@FORMAT@"]
+Option "limits" "numthreads" [1]
+Option "searchpath" "texture" ["@TEXTUREDIR@:&"]
+Quantize "rgba" 0 0 0 0
+Display "@NAME@.tif" "file" "rgba"
+Format 4 4 1
+Projection "perspective" "fov" 30
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  Attribute "visibility" "int diffuse" [1]
+  Attribute "visibility" "int transmission" [1]
+  AttributeBegin
+    Surface "@SHADER@"
+    Patch "bilinear" "P" [-4 -4 -1  4 -4 -1  -4 4 -1  4 4 -1] "N" [0 0 1 0 0 1 0 0 1 0 0 1]
+  AttributeEnd
+  AttributeBegin
+    Surface "constant"
+    Polygon "P" [-8 -8 0  8 -8 0  8 8 0  -8 8 0]
+  AttributeEnd
+WorldEnd
