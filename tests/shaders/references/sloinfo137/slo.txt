@@ -457,7 +457,7 @@ light "jit_nonspecular_light" (JIT version)
 		Default value: "shader"  [ 0 0 1 ]
 	"nonspecular" "uniform float"
 		Default value: 1
-	"__nonspecular" "output uniform float"
+	"__nonspecular" "output varying float"
 		Default value: 1
 stderr:
 ### slo jit_nonspecular_uniform_light
