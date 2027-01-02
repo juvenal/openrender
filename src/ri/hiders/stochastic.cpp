@@ -933,7 +933,7 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
     }
 
     // Filter the samples
-    if (filter.mode == CRenderer::FILTER_MODE_PRECOMPUTED) {
+    if (filter.mode == COptions::FILTER_MODE_PRECOMPUTED) {
         for (int y = 0; y < yres; y++) {
             for (sy = 0; sy < filterHeight; sy++) {
                 for (sx = 0; sx < filterWidth; sx++) {

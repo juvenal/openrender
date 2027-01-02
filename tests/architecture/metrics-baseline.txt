@@ -102,11 +102,14 @@
 # Spec 064 phase 5 (the deep shadow tile, cluster H: CStochastic::deepShadowCompute() calls the film's deep output, hiderFilm().deepOutput, instead of reading
 # CRenderer::deepShadowMutex, deepShadowFile, deepShadowIndex and tsmThreshold): Hiders 14 -> 2 references and 5 -> 1 member (FILTER_MODE_PRECOMPUTED, read in
 # raytracer.cpp and stochastic.cpp), TOTAL the same, as archcheck reported.
+# Spec 064 phase 6 (the includes: the six includes of renderer.h are gone from the hiders, compositor.cpp, occlusion.cpp, photon.cpp, pixelFilter.h, raytracer.cpp and reyes.h,
+# and the two reads of the constant FILTER_MODE_PRECOMPUTED are COptions::FILTER_MODE_PRECOMPUTED, its own definition): Hiders 2 -> 0 references and 1 -> 0 members, TOTAL the same,
+# as archcheck reported. DB-011 has no allowlist line left.
 
 Geometry            0     0
-Hiders             2      1
+Hiders             0      0
 Infra               0     0
 SceneInterface      0     0
 Shading             0     0
 Texturing           0     0
-TOTAL              2      1
+TOTAL              0      0

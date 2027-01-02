@@ -39,7 +39,6 @@
 #include "photonMapAccess.h"
 #include "libshader/shading/areaLightControls.h"
 #include "common/random.h"
-#include "renderer.h"
 #include "ri_config.h"
 #include "common/stats.h"
 

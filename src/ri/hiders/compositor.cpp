@@ -18,7 +18,6 @@
 #include "compositor.h"
 #include "hiderFrameValue.h"
 #include "hiderHost.h"
-#include "renderer.h"
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CCompositor

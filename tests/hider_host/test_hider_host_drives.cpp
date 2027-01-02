@@ -10,9 +10,9 @@
  *   photon hider): it finishes, asks the double for work until End, hands the bucket to commitBucket once with the rectangle and the bucket
  *   the frame has, and requests the primary-visible rays from its constructor where it did before (raytrace and photon).
  *
- *   NoCoreReach runs the same four with the CRenderer statics of the clusters moved so far poisoned (research R12; the set grows with the
- *   phases, Phase 2: F work and commit, G send, W ray flags; Phase 3 adds D, the film's layout, Phase 4 adds E, the
- *   pixel filter): the dispatcher answers nothing and counts a
+ *   NoCoreReach runs the same four with the CRenderer statics of all the clusters poisoned (research R12; the set grew with the
+ *   phases, Phase 2: F work and commit, G send, W ray flags; Phase 3 added D, the film's layout, Phase 4 E, the
+ *   pixel filter, Phase 5 H, the deep shadow output; Phase 6 finalised it): the dispatcher answers nothing and counts a
  *   call, the client socket is a closed descriptor, the ray flags are a value that a write would change, the layout statics say "no extra
  *   channels", the filter statics say a zero extent in the other mode with no kernel and no function. The scripted double's film holds a null-array layout with every count zero, so each hider composites a pixel with no extra
  *   channels and reads no array. A hider that still reaches the core for any of them leaves a call counted, a value moved, a bucket committed to
@@ -57,9 +57,9 @@ using namespace regtest;
 
 namespace {
 
-    // The clusters moved so far (data-model.md "The 23 names"): Phase 2 moved F, G and W, Phase 3 adds D (the film's layout), Phase 4 adds E (the pixel filter),
-    // Phase 5 adds H (the deep shadow file, its index and the threshold)
-    const unsigned kPoisonSoFar = hhtest::kF | hhtest::kG | hhtest::kW | hhtest::kD | hhtest::kE | hhtest::kH;
+    // All the clusters (data-model.md "The 23 names"): Phase 2 moved F, G and W, Phase 3 added D (the film's layout), Phase 4 E (the pixel filter), Phase 5 H
+    // (the deep shadow file, its index and the threshold); from Phase 6 the set is final (FILTER_MODE_PRECOMPUTED, the 23rd name, is a constant: nothing to poison)
+    const unsigned kPoisonAll = hhtest::kF | hhtest::kG | hhtest::kW | hhtest::kD | hhtest::kE | hhtest::kH;
 
     std::string sceneFor(hhtest::EReal real) {
         const std::string name = hhtest::wrappedName(real);
@@ -453,7 +453,7 @@ int main(int argc, char **argv) {
     }
     if (mode == "noreach") {
         for (int i = 0; i < hhtest::kNumReal; i++)
-            drive(static_cast<hhtest::EReal>(i), kPoisonSoFar);
+            drive(static_cast<hhtest::EReal>(i), kPoisonAll);
         return finish("HiderHost_NoCoreReach");
     }
     std::fprintf(stderr, "usage: test_hider_host_drives drives <reyes|zbuffer|raytrace|photon> | deep | noreach\n");

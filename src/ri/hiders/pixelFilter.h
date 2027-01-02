@@ -45,7 +45,6 @@
 #ifndef PIXELFILTER_H
 #define PIXELFILTER_H
 
-#include "renderer.h"
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CPixelFilterAccumulator

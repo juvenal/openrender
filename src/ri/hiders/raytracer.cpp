@@ -36,7 +36,6 @@
 #include "hiderRegistry.h"
 #include "pixelFilter.h"
 #include "raytracer.h"
-#include "renderer.h"
 #include "sampler.h"
 #include "shading.h"
 #include "state/frameParams.h"
@@ -761,7 +760,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
             pb = bottomBound;
         }
 
-        if (filter.mode == CRenderer::FILTER_MODE_PRECOMPUTED) {
+        if (filter.mode == COptions::FILTER_MODE_PRECOMPUTED) {
             const float halfFilterWidth = filterWidth * 0.5f;
             const float halfFilterHeight = filterHeight * 0.5f;
             for (pixelY = pt; pixelY <= pb; pixelY++) {

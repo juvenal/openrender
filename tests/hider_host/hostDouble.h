@@ -39,7 +39,7 @@
 
 namespace hhtest {
 
-    // The poison sets: a call site names the clusters it poisons (research R12; the set grows with the phases)
+    // The poison sets: a call site names the clusters it poisons (research R12; the set grew with the phases and is all six clusters from phase 6)
     enum Cluster : unsigned { kF = 1, kG = 2, kW = 4, kD = 8, kE = 16, kH = 32 };
 
     ///////////////////////////////////////////////////////////////////////
