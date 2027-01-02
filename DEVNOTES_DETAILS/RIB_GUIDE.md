@@ -253,6 +253,20 @@ matte hit on every hider, with `camerahits` `"cells"` or `"hits"`). Ambient ligh
 The statement is the existing `Integrator` of spec 030; nothing new in the bindings (`Integrator "direct"` is written by the generic writers). The guide has the parameters, the notices and the matrix:
 `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`.
 
+## `ReadArchive` and `ArchiveBegin` parameter lists (GitHub #559)
+
+RISpec 3.2 and the 3.3 draft define no standard parameter for `ReadArchive` or `ArchiveBegin`, so both lists are reserved. The one exception is PRMan's `"string __handleid"` on `ArchiveBegin`, whose value replaces the archive's name:
+
+```
+ArchiveBegin "ignored" "string __handleid" ["lamps"]   # the archive is "lamps"
+```
+
+- **`__handleid` is a string on this call.** PRMan's C form is the bare `"__handleid"` with an `RtString` value (`RiArchiveBegin(name, "__handleid", &str, RI_NULL)`), and it counts; so do the inline forms `"string __handleid"` and `"<class> string __handleid"`. Any other declared type (`"float __handleid"`) is an ordinary, ignored parameter with the warning. The RIB parser passes a bare undeclared `"__handleid" ["x"]` to `ArchiveBegin` unchanged (it does not refuse it), so the bare form works in RIB too; the inline `"string __handleid"` is the self-describing spelling and the one to prefer, because a bare `"__handleid" [1]` with a number cannot be told from the string by the callee. The renderer names the temporary archive file by it, and the RIB writer writes `ArchiveBegin "lamps"` and does not echo the parameter. No global declaration exists: the handle of a `LightSource` (also `__handleid`, a number, added by the parser) is unrelated.
+- **Every other parameter is ignored**, with one warning per statement (`CODE_BADTOKEN`) that names all of them: `ArchiveBegin defines no parameters; ignored: "foo", "bar"`. The RIB writer still writes them, so a round trip keeps the scene as it was read.
+- **`ReadArchive`**: the RIB grammar gives the statement no parameter list, so this concerns the C API only (`RiReadArchiveV`: the same warning, `ReadArchive defines no parameters; ignored: ...`).
+
+`ArchiveParameters_*` (`-L archive559`).
+
 ## Statistics and machine output
 
 The end-of-frame statistics of `-t` are text for people (and print nothing without `-x 3`). A program that wants the same numbers, the messages of the renderer, the progress of a frame and the exit status reads them from the machine interface instead: `orender --events <destination>` writes them as JSON Lines (the `stats` event holds every quantity whatever the statistics level), `orender --capabilities --json` reports what the build can do and `sloinfo --json` describes a compiled shader. The formats, the exit-status table and the clean stop on `SIGINT` and `SIGTERM` are in `DEVNOTES_DETAILS/MACHINE_INTERFACE.md`.

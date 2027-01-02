@@ -265,6 +265,12 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   (`RtFloat[3]`, `RtFloat[3]`, `RtFloat[4]`) and in `common/riVocabulary.h`, the
   second copy of the type block (GitHub #563). `Common_RiVectorTypes*`.
 
+- [x] **`ReadArchive` and `ArchiveBegin` parameter lists (§7.3, §7.4).** RISpec 3.2 and the 3.3 draft define no parameter for either call,
+  so both lists are reserved (GitHub #559): each parameter is ignored with one warning per statement that names it
+  (`CODE_BADTOKEN`, `RiReadArchiveV`/`RiArchiveBeginV` in `rendererContext.cpp`; the RIB grammar gives `ReadArchive` no list, so that half is
+  C API only). PRMan's `"string __handleid"` on `ArchiveBegin` replaces the archive's name, in the renderer and in the RIB writer
+  (`archiveHandleIndex()`, `riInterface.h`). `ArchiveParameters_*`.
+
 ## How to re-check this file
 
 Statuses rot silently, and three of the entries above were wrong for a year
