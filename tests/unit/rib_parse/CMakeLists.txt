@@ -156,3 +156,15 @@ add_test(NAME RibLexer_NoEchoToStdout
             -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/lexer_no_echo
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_lexer_no_echo.cmake)
 set_tests_properties(RibLexer_NoEchoToStdout PROPERTIES TIMEOUT 120 LABELS "rib_parse;unit")
+
+# GitHub #559: ReadArchive and ArchiveBegin define no standard parameters (RISpec 3.2, the 3.3 draft): every one is ignored with one
+# warning, except PRMan's "string __handleid" on ArchiveBegin, which replaces the archive's name (in the renderer and in the RIB writer).
+add_executable(test_archive_parameters test_archive_parameters.cpp)
+target_compile_features(test_archive_parameters PRIVATE cxx_std_20)
+target_include_directories(test_archive_parameters PRIVATE ${SAMPLING_OPTION_INCLUDES})
+target_link_libraries(test_archive_parameters PRIVATE ribRender openrendercommon)
+foreach(mode renderer_handleid renderer_archivebegin renderer_readarchive renderer_bare ribout_bare ribout_handleid ribout_plain)
+    add_test(NAME ArchiveParameters_${mode} COMMAND test_archive_parameters ${mode})
+    set_tests_properties(ArchiveParameters_${mode} PROPERTIES TIMEOUT 60 LABELS "rib_parse;unit;archive559"
+        ENVIRONMENT "${SAMPLING_OPTION_ENV}")
+endforeach()

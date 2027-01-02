@@ -48,7 +48,7 @@ namespace openrender::rsls::detail {
         };
 
         // The systems the renderer names itself (CRenderer::findCoordinateSystem's built-in ones) and the colour spaces
-        const SSpace kSpaces[] = {{"current", COORDINATE_CURRENT}, {"world", COORDINATE_WORLD}, {"shader", COORDINATE_SHADER}, {"camera", COORDINATE_CAMERA}, {"screen", COORDINATE_SCREEN}, {"raster", COORDINATE_RASTER}, {"NDC", COORDINATE_NDC}, {"light", COORDINATE_LIGHT}, {"rgb", COLOR_RGB}, {"hsv", COLOR_HSV}, {"hsl", COLOR_HSL}, {"xyz", COLOR_XYZ}, {"CIE", COLOR_CIE}, {"yiq", COLOR_YIQ}, {"xyY", COLOR_XYY}};
+        const SSpace kSpaces[] = {{"current", COORDINATE_CURRENT}, {"world", COORDINATE_WORLD}, {"shader", COORDINATE_SHADER}, {"camera", COORDINATE_CAMERA}, {"screen", COORDINATE_SCREEN}, {"raster", COORDINATE_RASTER}, {"NDC", COORDINATE_NDC}, {"light", COORDINATE_LIGHT}, {"rgb", COLOR_RGB}, {"hsv", COLOR_HSV}, {"hsl", COLOR_HSL}, {"xyz", COLOR_XYZ}, {"CIE", COLOR_CIE}, {"yiq", COLOR_YIQ}, {"xyY", COLOR_XYY}, {"XYZ", COLOR_XYZ}, {"YIQ", COLOR_YIQ}, {"xyy", COLOR_XYY}};
 
         using openrender::rsls::internal::CCallScope;
         using openrender::rsls::internal::CHostCallbackGuard;

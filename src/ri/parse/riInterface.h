@@ -29,6 +29,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "../geometry/objectSink.h" // IObjectSink: where CObject::instantiate() reports its objects (spec 031)
 #include "ri.h"
@@ -255,6 +256,42 @@ class CRiInterface : public IObjectSink {
         friend void riUninstallContext(CRiInterface *);
         friend CRiInterface *riPreviousContext(const CRiInterface *);
 };
+
+// The parameter lists of ReadArchive and ArchiveBegin (GitHub #559). RISpec 3.2 and the 3.3 draft define no parameter for
+// either call; the one openRender knows is PRMan's "__handleid" on ArchiveBegin, a string that replaces the archive's
+// name. On this call it is a string by definition: PRMan's C form is the bare "__handleid" with an RtString value, and the inline
+// declarations "string __handleid" and "<class> string __handleid" are accepted too. Any other declared type ("float __handleid")
+// is an ordinary, ignored parameter.
+//
+// archiveHandleIndex() is the index of that parameter in tokens, or -1. archiveParameterName() is the parameter's name
+// without the type words of an inline declaration.
+inline const char *archiveParameterName(const char *token) {
+    const char *last = token;
+    for (const char *c = token; *c != '\0'; ++c)
+        if (*c == ' ' || *c == '\t')
+            last = c + 1;
+    return last;
+}
+
+inline int archiveHandleIndex(int n, const char *const tokens[]) {
+    for (int i = 0; i < n; i++) {
+        const char *name = archiveParameterName(tokens[i]);
+        if (strcmp(name, "__handleid") != 0)
+            continue;
+        // the words before the name: "string" or "<class> string"
+        const char *end = name;
+        while (end > tokens[i] && (end[-1] == ' ' || end[-1] == '\t'))
+            --end;
+        const char *begin = end;
+        while (begin > tokens[i] && begin[-1] != ' ' && begin[-1] != '\t')
+            --begin;
+        if (begin == name) // bare: a string on this call
+            return i;
+        if (end - begin == 6 && strncmp(begin, "string", 6) == 0)
+            return i;
+    }
+    return -1;
+}
 
 // Make context the active one (renderMan), remembering the context active before it, and route diagnostics
 // to it (riDiagnosticsAttach, idempotent). Installing an installed context is a bug (CODE_BUG, ignored).

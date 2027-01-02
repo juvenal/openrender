@@ -244,6 +244,11 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   convergence with the REYES hider. Listed here because it was long recorded
   as a gap. See [HIDER_PARITY.md](HIDER_PARITY.md).
 
+- [x] **Colour space names (§11, GitHub #562).** `color "XYZ"`, `"xyz"`, `"YIQ"`, `"yiq"`, `"rgb"`, `"hsv"`, `"hsl"` and both `"xyY"` and `"xyy"` name their
+  spaces in the renderer (`CRenderer::initDeclarations()`) and in `libRSLShade` (`kSpaces`, `shadeServices.cpp`); the capital `"XYZ"` and `"YIQ"` of the
+  specification used to be unknown names. An unknown name converts as `rgb`, with the existing "Unknown coordinate system" warning. Not fixed: the third
+  channel of `xyY` is Z where the CIE's is Y (`convertColorTo`, `colorSpace.cpp`).
+
 ---
 
 - [~] **`illuminance` in volume shaders and the volume and light masks of the lighting builtins (spec 059; extensions beyond RISpec 3.2).**
@@ -255,6 +260,16 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   (§15.1 states no restriction). Not RISpec: a program written to the specification alone never reaches these, and one that uses them is not portable.
   The category rule of §13.3 (a category selects, a leading `-` excludes) is now applied by the interpreter's 6-operand `illuminance` as well, and a light's
   `Ol` is opaque by default and per light (§12.2, table 12.1). Not diagnosed: a use of `L`, `Cl` or `Ol` outside a block (GitHub #271).
+
+- [x] **`RtVector`, `RtNormal`, `RtHpoint` (Appendix C).** Declared in `ri.h`
+  (`RtFloat[3]`, `RtFloat[3]`, `RtFloat[4]`) and in `common/riVocabulary.h`, the
+  second copy of the type block (GitHub #563). `Common_RiVectorTypes*`.
+
+- [x] **`ReadArchive` and `ArchiveBegin` parameter lists (§7.3, §7.4).** RISpec 3.2 and the 3.3 draft define no parameter for either call,
+  so both lists are reserved (GitHub #559): each parameter is ignored with one warning per statement that names it
+  (`CODE_BADTOKEN`, `RiReadArchiveV`/`RiArchiveBeginV` in `rendererContext.cpp`; the RIB grammar gives `ReadArchive` no list, so that half is
+  C API only). PRMan's `"string __handleid"` on `ArchiveBegin` replaces the archive's name, in the renderer and in the RIB writer
+  (`archiveHandleIndex()`, `riInterface.h`). `ArchiveParameters_*`.
 
 ## How to re-check this file
 

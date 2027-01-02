@@ -53,7 +53,7 @@ aovsplit (float Ka = 1, Kd = 0.6, Ks = 0.6, roughness = 0.1;
 }
 ```
 
-Run such shaders as `.rslo`. The `.rslo` loader connects an output parameter to the global variable of the same name; the `.slo` loader has no such step, so a JIT-compiled shader's output parameter does not reach the display: its image stays black (GitHub #261). The scene below sets `Option "shaderformat" "default" ["rslo"]`.
+A `.slo` shader's output parameter that is assigned only constant values does not reach the display: its image stays black (GitHub #552). Give such a parameter a value computed per point, or run the shader as `.rslo`.
 {.warn}
 
 Where no surface is seen, a channel holds 0, or the `fill` value `DisplayChannel` gives it.
@@ -82,7 +82,6 @@ A channel declared twice must be declared the same way both times.
 The scene renders two plastic spheres once and writes two files: the finished image and the highlight alone. It uses the shipped `ambientlight` and `distantlight` shaders and `aovsplit.sl` above; compile that with `oshader aovsplit.sl` first. The file, `aov-two-outputs.rib`:
 
 ```
-Option "shaderformat" "default" ["rslo"]
 Hider "reyes"
 Format 320 240 1
 PixelSamples 2 2

@@ -7028,8 +7028,26 @@ void CRendererContext::RiArchiveRecord(const char *, const char *, va_list) {
     // Unimplemented: archive recording is not supported — calls are silently ignored.
 }
 
-void CRendererContext::RiReadArchiveV(const char *filename, void (*callback)(const char *, ...), int, const char *[], const void *[]) {
-    // Partial: archive file is parsed; inline parameters (n/tokens/params) are accepted per spec but not evaluated.
+// ReadArchive and ArchiveBegin define no standard parameters (RISpec 3.2, the 3.3 draft); "string __handleid" of ArchiveBegin is
+// the one PRMan extension kept. Every other parameter is ignored, with one warning per statement that names them (GitHub #559).
+static void warnIgnoredArchiveParameters(const char *statement, int n, const char *tokens[], int except) {
+    std::string names;
+    for (int i = 0; i < n; i++) {
+        if (i == except)
+            continue;
+        if (!names.empty())
+            names += ", ";
+        names += "\"";
+        names += archiveParameterName(tokens[i]);
+        names += "\"";
+    }
+    if (!names.empty())
+        warning(CODE_BADTOKEN, "%s defines no parameters; ignored: %s\n", statement, names.c_str());
+}
+
+void CRendererContext::RiReadArchiveV(const char *filename, void (*callback)(const char *, ...), int n, const char *tokens[], const void *[]) {
+    // The archive file is parsed; the parameter list is reserved and ignored (warning above)
+    warnIgnoredArchiveParameters("ReadArchive", n, tokens, -1);
     char tmp[OS_MAX_PATH_LENGTH];
 
     if ((filename[0] != '-') && (filename[0] != '|')) {
@@ -7050,8 +7068,12 @@ void CRendererContext::RiReadArchiveV(const char *filename, void (*callback)(con
     }
 }
 
-void *CRendererContext::RiArchiveBeginV(const char *name, int, const char *[], const void *[]) {
-    // Partial: archive begin/end supported; inline parameters (n/tokens/parms) are accepted per spec but not evaluated.
+void *CRendererContext::RiArchiveBeginV(const char *name, int n, const char *tokens[], const void *parms[]) {
+    // Archive begin/end supported; the parameter list is reserved except PRMan's "string __handleid", which overrides the name
+    const int handle = archiveHandleIndex(n, tokens);
+    if (handle >= 0)
+        name = ((const char **)parms[handle])[0];
+    warnIgnoredArchiveParameters("ArchiveBegin", n, tokens, handle);
 
     // Make sure we have the temporary directory created
     if (!osFileExists(CRenderer::temporaryPath))
