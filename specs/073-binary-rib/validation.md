@@ -244,7 +244,81 @@ The T059b mutation (no guard) was shown red above.
 
 ### Things to know
 
+- `src/ribconvert/main.cpp` and `tests/rib_binary/ribconvert_tool.cpp` are formatted with the repo's `.clang-format`; the existing files edited (`ribOut.{h,cpp}`, `ribInputFilter.{h,cpp}`) were not clean before and are not reformatted.
+
 - The text of M7a for an object left open says "ends inside its ObjectBegin block"; the approved text was "or `inside ObjectBegin`" and the exact phrase was mine (flagged in the report).
 - In `orender-wire` the "Could not open geometry file" error now comes from the Scene Interface's diagnostics; the preview printed its own `fprintf` before.
 - The statements that produce an error (a request whose own arguments are refused) still count as a request outside the block for M6.
 - Still open: #547 (a number outside the int range read as int); it is not touched here.
+
+## Phase 5: `ribconvert` and the visual-scene conversion test (T070 to T083)
+
+Phase 5 was done twice. The first design ran the parser and `CRibOut` for every input; on the visual set it failed 122 of 295 scenes for reasons that are not the conversion's (a writer that drops a statement, a parameter no declaration types, a comment the lexer drops). The maintainer approved a token-level converter on 2026-12-31 (research R13, contract `ribconvert.md`); this section records that design. The first design's numbers (red 318 of 318, green 24 of 24, 173 of 295) are kept only in this paragraph.
+
+### What was written
+
+- `src/ribconvert/main.cpp` and `CMakeLists.txt` (links `ribOut`, `openrendercommon` and the system zlib), `add_subdirectory(ribconvert)` in `src/CMakeLists.txt`, `man/ribconvert.1`. The program reads each input through `CRibInputFilter` (binary decoded, ASCII passed through), splits the text into tokens with its own byte scanner and writes them: text as they were (a number from binary as the shortest decimal that `(float) atof` reads back as the same float), binary through `CRibBinaryEncoder`. It parses nothing, reads no `.orenderrc`, `ORENDERHOME` or `RIASCIISTYLE`, writes no header of its own, and stops at the first error of a binary stream keeping the output so far (exit 255). `-i/--inline-archives` and `-I/--archive-path` (repeatable) replace a `ReadArchive` statement by the archive; without `-i` the statement is written as it is.
+- `src/ri/parse/ribInputFilter.{h,cpp}`: `trackBinaryRequests()` (default off) and `binaryRequestAt(offset)`, the offset of the leading space of each decoded binary request in the text handed out so far, so that a statement that came from binary starts a line. The parser does not call them: its path is unchanged.
+- T075 reverted what the first design added to `ribOut.cpp`/`ribOut.h`: the `"ribout"` back-end registration and the `CRibOut(FILE *, bool)` constructor. What stays in the writer is the repair of the gaps the visual scenes showed, below.
+- Tests: `test_ribconvert.cmake` (25 cases, `RibBinary_Ribconvert_<Case>`, rewritten), `test_ribconvert_help.cmake` (`RibBinary_RibconvertHelp_{Help,ManPage,ManPage_Mutation}`: seven options, `RIBS`, depth of 32), `test_ribconvert_deps.cmake` (`RibBinary_RibconvertDeps_{Link,Mutation}`: the system zlib is allowed as `ZLIB::ZLIB`, the forbidden list and the mutation runs are unchanged), `test_visual_binary.cmake` (`RibBinary_Visual_<scene>` for the 293 scenes `add_visual_test` registers, `_mixed` now with no copying of `Declare` lines, `_registry`), and `ribconvert_tool.cpp` (`vector <kind> <out>`: named binary streams the scripts cannot write, from `vector_encoder.h`).
+- Unchanged from the first design: the macro line in `tests/visual/CMakeLists.txt` (`ctest -N -V -R '^Visual_'` before and after is identical, 300 tests), `tests/architecture/domain-map.txt` (`prefix  src/ribconvert/  Consumer`) and `tests/ci/nightly-only.txt` (`RibBinary_Visual_teapot-motion-raytrace | 54 s`).
+
+### The writer gaps, the handle fault, and the manifest
+
+The first design showed that `CRibOut` (which `RiBegin` with a file name also uses) did not write five things. All are fixed in `src/ri/output/ribOut.cpp`/`ribOut.h`:
+
+| statement | before | after |
+|---|---|---|
+| `Attribute "user" ...` | dropped with no message | written through `writePL` |
+| `Attribute "irradiance" "maxpixeldist"` | "Unknown" error | `[%g]` |
+| `Attribute "photon" "iorrange"` | "Unknown" error | `[%g %g]` |
+| `Attribute "trace" "samplemotion"` | "Unknown" error | `[%i]` |
+| `LightSource`, `AreaLightSource` | the writer numbered lights 1..n and wrote `Illuminate 1 1` for a string handle | the scene's own handle (a string or a number), and `Illuminate` names it; a light with no handle still takes the next number, past every numeric handle written so far |
+
+(Phase 5's first part had already fixed `Attribute "blobby" "tolerance"`, `"trimcurve" "sense"`, `"shade" "shaderformat"` and `"camerahitmode"`; their 143 manifest lines were approved and are installed.) The renderer keys a light's instance on its handle, so renumbering changed a light's identity: this is a fault in the text the writer produced, not only a gap.
+
+Other handle-taking requests, checked: `ObjectBegin` and `ObjectInstance` are renumbered 1..n by the writer, but `RiObjectBegin()` takes no handle in the renderer, so it is semantically neutral and every corpus scene with an `ObjectBegin` (12) already uses 1..n: no line moves, left as it is. `Bxdf` and `Pattern` handles are written as given (no counter).
+
+**The manifest lines that move for these repairs: 153 (approved and installed, after the approved 143).** Only the written-bytes columns move; every call-log column and every exit status is unchanged. 104 scenes change light handles only; 48 change light handles and `Illuminate` (`Illuminate "p0" 1` for `Illuminate 1 1`); 1 adds `Attribute "user" "float level" [2 ]` (`tests/RIB/writer/if_blocks.rib`, +37 bytes, the only corpus user of `Attribute "user"`; no corpus scene uses `maxpixeldist`, `iorrange` or `samplemotion`, so those three were checked on a scratch scene read back through the call log, not by the manifest). Evidence, as for the 143: for all 153, reversing the new text (remove the `Attribute "user"` lines, renumber `LightSource` and `AreaLightSource` handles to the counter 1..n in order and map the `Illuminate` arguments) gives exactly the old baseline's hash and byte count (153 of 153); the text written by the converter equals what the capture records; the call logs read back equal in 93 of 153 and in the other 60 differ only for the causes the baseline already carries (dropped inline types of declared variables, a `Procedural` the writer cannot write, `displacementbound` coordinate system, undeclared `id` and `location` parameters), with the `__handleid` of every light identical.
+
+With these 153 lines, 4 full records (`baseline/full/`: `bowl`, `csg-cone-sphere`, `polygon` and `tests_RIB_writer_if_blocks`) and one existing reference (`tests/unit/scene_interface/reference/writer/if_blocks.rib`, which gains the line `Attribute "user" "float level" [2 ] ` after `##CreationDate <date>`) are the only tests that move. The maintainer approved all of it (2027-01-02) and it is applied: the manifest is the second capture's (153 lines moved), the four records are copied from it, and `if_blocks.rib` gains the one line `Attribute "user" "float level" [2 ] ` (the whole reference directory was diffed against a fresh run of the test's own writer: that line is the only difference). No other test, record or reference moved.
+
+### Red (T074)
+
+The program was written before the tests were reworked, so the red run is a stub run: the cases were run against a program that does nothing (`/usr/bin/true` as `RIBCONVERT`, the scripts run by `cmake -P`): 25 of 25 cases fail, 17 with their own assertion messages and 8 with a CMake error at the first file the stub did not write.
+
+### Green (T081)
+
+- `-L '^(rib_binary|rib_parse)$'`: 207 of 207 (before the approved lines were applied: 198, the nine failures being the `TextUnchanged` shards and `FullRecords`).
+- `RibBinary_Ribconvert_*` (25), `RibBinary_RibconvertHelp_*` (3), `RibBinary_RibconvertDeps_*` (2): 30 of 30.
+- `-L '^rib_binary_visual$' -j2`: **295 of 295**, 202 s wall (404 s of test time). No exception but GitHub #102: in `sphere-texture3d-bake3d-reyes` and `-slo` the point cloud `017_texture3d_bake3d_probe.ptc` is written in thread-completion order and differs between two text renders of the same scene, so it is compared by size; every other file of every scene is byte-identical.
+- `-L architecture`: 55 of 55. No allowlist or `metrics-baseline` line moved.
+- Regression, the labels that touch `ribOut.cpp` and the filter (`-R '^(SceneInterface|RibOut|Blobby|Pattern|Bindings|Python|Lua|Plugin|RibParse|RibWriter|RibStringEscapes)'`): 77 of 77 (76 before the reference line was applied; the failure was `SceneInterface_WriterText`).
+
+### Calibrations while writing the cases (none a weakening)
+
+A statement that came from binary is `Word` plus one space: a request with no arguments is written `Else` and the last statement of a binary input `WorldEnd ` (a trailing space before the line end); a bare word in a binary stream is a request, so the test input of `NoParser` quotes the word `all`; `["a"]["b"]` keeps the brackets as typed, a float array from binary is `[ 1 2 ]`; an inlined archive leaves the line end of its `ReadArchive` statement behind, and the emitter drops it (`skipLineEndOfStatement`), so the archive is followed by the next statement with no blank line.
+
+### Mutations (T082), each reverted, each failing named tests
+
+| # | mutation | fails |
+|---|---|---|
+| 1 | drop the comments | `RoundTrip`, `SeveralInputs`, `ReadArchiveInline`, `Comments` |
+| 2 | print a number with `%g` (six digits) | `RoundTrip`, `ExactNumbers`, `MixedInput` |
+| 3 | exit 0 after an error | `SeveralInputs`, `Stdout`, `ReadArchiveSearch`, `ReadArchiveLimits`, `ExactNumbers`, `BinaryErrors`, `ExitStatus` |
+| 4 | link `ribRender` | `RibconvertDeps_Link` and `_Mutation` |
+| 5 | accept `--ascii --binary` together | `AsciiAndBinary`, `ExitStatus` |
+| 6 | `-i` inlines nothing | `ReadArchiveInline`, `ReadArchiveSearch`, `ReadArchiveLimits` |
+| 6b | inline by default | `RoundTrip`, `ReadArchive`, `ReadArchiveInline` |
+| 7 | binary input not run through the filter | 15 of 25, among them `RoundTrip`, `MixedInput`, `BinaryErrors`, `ExactNumbers` |
+| 8 | number words sent to the encoder as words | 9 of 25, among them `RoundTrip`, `ExactNumbers`, `Strings`, `Verbatim` |
+| 9 | the name after `Display` left out of the conversion | `RibBinary_Visual_teapot-matte-reyes` |
+
+`RibBinary_RibconvertHelp_ManPage_Mutation` and `RibBinary_RibconvertDeps_Mutation` are their own mutation runs (an option, an environment variable, a status entry and the archive depth changed in a copy of the page; `ribRender`, `libRSLRuntime`, `ribVector`, `RSLInfo` and `ribpreview` added to the link line and the loaded images).
+
+### Things to know
+
+- A self-contained install scans the executables `orender oshader otexmake sloinfo` in the root `CMakeLists.txt` (line 860); `ribconvert` is not in that list. The maintainer decided (f) to add it in the documentation and install phase; not changed here.
+- The dependency test now allows the system zlib (`ZLIB::ZLIB`): the converter reads and writes gzip itself. This is an edit of this phase's own new test, not of an existing one.
+- A filter error stops the whole run (the inputs after it are not converted); a missing input file or a missing archive does not.
+- GitHub #569 (`MakeLatLongEnvironment` written as `MakeBump`) and #496 (`CRibOut` cannot write `Procedural`) are still open and no longer reach the converter; #102 is the one named exception of the visual set; still open: #547 and #544, not touched.

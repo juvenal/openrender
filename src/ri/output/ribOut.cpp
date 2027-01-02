@@ -1036,45 +1036,83 @@ void CRibOut::RiTextureCoordinates(float s1, float t1, float s2, float t2, float
     out("TextureCoordinates [%g %g %g %g %g %g %g %g]\n", s1, t1, s2, t2, s3, t3, s4, t4);
 }
 
-// The parser hands a light's RIB handle on as "__handleid" / "__handlename" (spec 039); the writer numbers the
-// lights itself and must not write them.
-static int withoutLightHandle(int n, const char *tokens[], const void *params[], const char **tokensOut, const void **paramsOut) {
+// The parser hands a light's RIB handle on as "__handleid" (a number) or "__handlename" (a string), after the light's own parameters
+// (spec 039). The light is written with the handle the scene gave it (spec 073): the renderer keys a light's instance on its handle,
+// so a renumbered light is a different light, and Illuminate names the light by it. A light made through the API, with no handle of
+// its own, is numbered from 1 as before.
+static int withoutLightHandle(int n, const char *tokens[], const void *params[], const char **tokensOut, const void **paramsOut, const float **handleId,
+                              const char **handleName) {
     int m = 0;
-    for (int i = 0; i < n; i++)
-        if (strcmp(tokens[i], "__handleid") != 0 && strcmp(tokens[i], "__handlename") != 0) {
+    *handleId = NULL;
+    *handleName = NULL;
+    for (int i = 0; i < n; i++) {
+        if (strcmp(tokens[i], "__handleid") == 0)
+            *handleId = (const float *)params[i];
+        else if (strcmp(tokens[i], "__handlename") == 0)
+            *handleName = ((const char **)params[i])[0];
+        else {
             tokensOut[m] = tokens[i];
             paramsOut[m] = params[i];
             m++;
         }
+    }
     return m;
 }
 
 void *CRibOut::RiLightSourceV(const char *name, int n, const char *tokens[], const void *params[]) {
     const char **ownTokens = (const char **)alloca((n + 1) * sizeof(const char *));
     const void **ownParams = (const void **)alloca((n + 1) * sizeof(const void *));
-    n = withoutLightHandle(n, tokens, params, ownTokens, ownParams);
+    const float *handleId;
+    const char *handleName;
+    n = withoutLightHandle(n, tokens, params, ownTokens, ownParams, &handleId, &handleName);
     tokens = ownTokens;
     params = ownParams;
-    out("LightSource %s %d ", ribQuoted(name).c_str(), numLightSources);
-    writePL(n, tokens, params);
-
-    return (void *)(uintptr_t)numLightSources++;
+    return writeLightStatement("LightSource", name, handleId, handleName, n, tokens, params);
 }
 
 void *CRibOut::RiAreaLightSourceV(const char *name, int n, const char *tokens[], const void *params[]) {
     const char **ownTokens = (const char **)alloca((n + 1) * sizeof(const char *));
     const void **ownParams = (const void **)alloca((n + 1) * sizeof(const void *));
-    n = withoutLightHandle(n, tokens, params, ownTokens, ownParams);
+    const float *handleId;
+    const char *handleName;
+    n = withoutLightHandle(n, tokens, params, ownTokens, ownParams, &handleId, &handleName);
     tokens = ownTokens;
     params = ownParams;
-    out("AreaLightSource %s %d ", ribQuoted(name).c_str(), numLightSources);
-    writePL(n, tokens, params);
+    return writeLightStatement("AreaLightSource", name, handleId, handleName, n, tokens, params);
+}
 
-    return (void *)(uintptr_t)numLightSources++;
+void *CRibOut::writeLightStatement(const char *request, const char *name, const float *handleId, const char *handleName, int n, const char *tokens[],
+                                   const void *params[]) {
+    void *handle;
+
+    if (handleName != NULL) {
+        lightNames.push_back(handleName);
+        handle = (void *)lightNames.back().c_str();
+        out("%s %s %s ", request, ribQuoted(name).c_str(), ribQuoted(handleName).c_str());
+    }
+    else if (handleId != NULL) {
+        const int id = (int)handleId[0];
+        handle = (void *)(uintptr_t)id;
+        if (id >= numLightSources)
+            numLightSources = id + 1; // a light with no handle of its own is numbered past every handle written so far
+        out("%s %s %d ", request, ribQuoted(name).c_str(), id);
+    }
+    else {
+        handle = (void *)(uintptr_t)numLightSources;
+        out("%s %s %d ", request, ribQuoted(name).c_str(), numLightSources++);
+    }
+    writePL(n, tokens, params);
+    return handle;
 }
 
 void CRibOut::RiIlluminate(const void *light, int onoff) {
-    out("Illuminate %d %d\n", light, onoff);
+    for (const std::string &lightName : lightNames) {
+        if ((const void *)lightName.c_str() == light) {
+            out("Illuminate %s %d\n", ribQuoted(lightName.c_str()).c_str(), onoff);
+            return;
+        }
+    }
+    out("Illuminate %d %d\n", (int)(intptr_t)light, onoff);
 }
 
 void CRibOut::RiSurfaceV(const char *name, int n, const char *tokens[], const void *params[]) {
@@ -1329,6 +1367,10 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
                 const int *val = (const int *)params[i];
                 out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
+            else if (strcmp(tokens[i], RI_SAMPLEMOTION) == 0) {
+                const int *val = (const int *)params[i]; // spec 073: the renderer reads it, the writer refused it
+                out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
@@ -1354,6 +1396,10 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             }
             else if (strcmp(tokens[i], RI_MAXERROR) == 0) {
                 const float *val = (const float *)params[i];
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_MAXPIXELDIST) == 0) {
+                const float *val = (const float *)params[i]; // spec 073: the renderer reads it, the writer refused it
                 out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
             }
             else {
@@ -1393,6 +1439,10 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             else if (strcmp(tokens[i], RI_ILLUMINATEFRONT) == 0) {
                 const int *val = (const int *)params[i];
                 out("Attribute %s %s [%i]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0]);
+            }
+            else if (strcmp(tokens[i], RI_IORRANGE) == 0) {
+                const float *val = (const float *)params[i]; // spec 073: the renderer reads it, the writer refused it
+                out("Attribute %s %s [%g %g]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), val[0], val[1]);
             }
             else {
                 CVariable var;
@@ -1489,6 +1539,14 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
                 const char *val = ((const char **)params[i])[0]; // spec 042
                 out("Attribute %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
             }
+            else if (strcmp(tokens[i], RI_CAMERAHITMODE) == 0) {
+                const char *val = ((const char **)params[i])[0]; // spec 073: the attribute the renderer reads (it was refused here)
+                out("Attribute %s %s %s\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else if (strcmp(tokens[i], RI_SHADERFORMAT) == 0) {
+                const char *val = ((const char **)params[i])[0]; // spec 073: written bare, read back through the pre-declared "shaderformat"
+                out("Attribute %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
@@ -1515,6 +1573,48 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
                 }
                 else {
                     error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_USER) == 0) {
+        // Attribute "user" (spec 073): the tokens are declared inline or predeclared; writePL writes each with its own type and arity, as Option "user" does
+        out("Attribute %s", ribQuoted(name).c_str());
+        writePL(n, tokens, params);
+    }
+    else if (strcmp(name, RI_BLOBBY) == 0) {
+        // Attribute "blobby" "tolerance" (spec 073): the renderer accepts the bare name and the inline declaration alike; written bare
+        for (i = 0; i < n; i++) {
+            CVariable var;
+            const char *tokenName = tokens[i];
+
+            if (parseVariable(&var, NULL, tokens[i]) == TRUE)
+                tokenName = var.name;
+
+            if (strcmp(tokenName, RI_BLOBBYTOLERANCE) == 0) {
+                const float *val = (const float *)params[i];
+                out("Attribute %s %s [%g]\n", ribQuoted(name).c_str(), ribQuoted(tokenName).c_str(), val[0]);
+            }
+            else {
+                error(CODE_BADTOKEN, "Unknown %s attribute: \"%s\"\n", name, tokens[i]);
+            }
+        }
+    }
+    else if (strcmp(name, RI_TRIMCURVE) == 0) {
+        // Attribute "trimcurve" "sense" (spec 073)
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_SENSE) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Attribute %s %s [%s]\n", ribQuoted(name).c_str(), ribQuoted(tokens[i]).c_str(), ribQuoted(val).c_str());
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
+                    if (!writeInlineMismatch("Attribute", name, tokens[i], params[i]))
+                        RiAttribute(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s attribute: \"%s\"\n", name, tokens[i]);
                 }
             }
         }
@@ -2785,7 +2885,9 @@ namespace {
     // the moment this translation unit is linked -- ri.cpp itself never names
     // CRibOut.
     struct CRibOutRegistrar {
-            CRibOutRegistrar() { RiRegisterRibOutFactory(&makeRibOut); }
+            CRibOutRegistrar() {
+                RiRegisterRibOutFactory(&makeRibOut);
+            }
     };
     const CRibOutRegistrar g_ribOutRegistrar;
 

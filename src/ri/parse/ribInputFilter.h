@@ -74,6 +74,12 @@ class CRibInputFilter {
         // The oldest error record not reported yet; false when there is none
         bool popError(SRibFilterError &error);
 
+        // True when the byte at `offset` of the text read so far (counted from 0 over every call of read) is the space the filter put in front of a request
+        // it decoded from binary. A converter that writes text uses it to start a line there; the offsets are asked for in increasing order
+        // (Tracking is off until asked for, so a reader that never asks keeps no list.)
+        void trackBinaryRequests() { trackRequests = true; }
+        bool binaryRequestAt(unsigned long long offset);
+
         // The name the messages carry: "<stdin>", "|N" or the file as it was given
         const char *name() const { return fileName.c_str(); }
 
@@ -125,6 +131,9 @@ class CRibInputFilter {
         bool prevWordChar;
 
         std::deque<SRibFilterError> errors;
+        std::deque<unsigned long long> requestMarks; // the offsets of the spaces put in front of a decoded request, in the text read so far
+        unsigned long long handedOut = 0;            // the bytes of text read() has returned
+        bool trackRequests = false;
 
         std::string requests[256];
         bool requestDefined[256];

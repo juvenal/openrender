@@ -63,7 +63,7 @@ is written to the recommended ones.
 - **II Language standards**: C++20; the new headers are internal.
 - **III TDD**: every implement phase starts with red tests (vectors, call-log comparisons, the sanitizer harness), with mutation runs for the checks
   that read documents or schemas (`MachineInterface_SchemaMutation`, `MachineInterface_DocPaths` and its mutation run).
-- **IV CLI**: `ribconvert` takes POSIX short options with GNU-style long options (`-a/--ascii`, `-b/--binary`, `-z/--gzip`, `-o/--output`, `-h/--help`), parsed getopt_long style, with the exit-status table, standard input and output; the capability report gains a machine-readable field.
+- **IV CLI**: `ribconvert` takes POSIX short options with GNU-style long options (`-a/--ascii`, `-b/--binary`, `-z/--gzip`, `-i/--inline-archives`, `-I/--archive-path`, `-o/--output`, `-h/--help`), parsed getopt_long style, with the exit-status table, standard input and output; the capability report gains a machine-readable field.
 - **V Minimal dependencies**: none added.
 - **VI Platform**: POSIX only.
 - **VII Documentation and site**: the docs-site row of Application Note #9 and the site's RIB pages are updated by the documentation session's flow; no
@@ -104,7 +104,7 @@ specs/073-binary-rib/
 ├── contracts/
 │   ├── binary-encoding.md      # reader: forms, widths, the stream the scanner receives, errors, limits; writer: policy
 │   ├── output-controls.md      # Option, environment, precedence, asciistyle, the bindings
-│   ├── ribconvert.md           # command line, exit status, what is kept
+│   ├── ribconvert.md           # command line, exit status, what is converted
 │   ├── capabilities-rib.md     # the `rib` object, schema 1.1.0 of the capability report, the guide's version statement
 │   └── entity-file.md          # the Geometry statement's reader: a RIB Entity File (RISpec 3.2 Appendix D.2)
 ├── checklists/requirements.md
@@ -125,7 +125,7 @@ src/ri/output/
 └── ribOutFormats.h        # NEW: the formats, compressions and styles this build handles (read by the capability report)
 src/ri/state/declarations.cpp, CRibOut::declareDefaultVariables               # two declared names: "format", "asciistyle"
 src/common/{riVocabulary.h,riTokens.cpp}, src/ri/parse/ri.h                    # token triple: RI_FORMAT, RI_ASCIISTYLE (gotcha 22)
-src/ribconvert/            # NEW: main.cpp, CMakeLists.txt (links ribOut and openrendercommon); added in src/CMakeLists.txt
+src/ribconvert/            # NEW: main.cpp, CMakeLists.txt (links ribOut, openrendercommon and the system zlib); added in src/CMakeLists.txt
 man/ribconvert.1           # NEW (installed by the existing man glob)
 src/ri/render/rendererContext.cpp                       # edited: loadAndExecuteNamedGeometry calls the Scene Interface reader
 src/preview/libribpreview/ribGeometryContext.cpp        # edited: loadNamedGeometry likewise
@@ -149,7 +149,7 @@ Each phase is one push to the pull request: build, the phase's labels with red a
 | 2 | Writer: `CRibBinaryEncoder`, the binary branch of `out()`, `Option "rib" "format"`, `RIFORMAT`, `RICOMPRESSION`, the tokens and declared names, the staging buffer and its flush rules, archives (`ArchiveBegin`) | US3, US4 | `rib_binary` (round trip of every request `CRibOut` writes, gzip, `ArchiveBegin`, RunProgram), SC-007 size, `rib_parse` |
 | 3 | `asciistyle` and `RIASCIISTYLE` (block depth in `CRibOut`) | US6 | style tests; the default output byte-identical |
 | 4 | The `Geometry` statement reads a RIB Entity File with the scanner in both contexts (`ribParseEntity`); the eleven files converted; the two test models renamed and moved to `tests/geometry/` | US1 (FR-011) | the existing geometry scenes unchanged (35 tests and the byte oracle); new gzip, binary and mixed geometry files; the messages |
-| 5 | `ribconvert`: the `"ribout"` back-end, the program, the man page | US5 | converter tests; a round trip through the converter; the nightly-only conversion of every visual scene (SC-002) |
+| 5 | `ribconvert`: the token-level program (filter, scanner, emitter), the man page, the writer gaps the scenes showed | US5 | converter tests; a round trip through the converter; the nightly-only conversion of every visual scene (SC-002) |
 | 6 | Bindings: Python and Lua controls and binary output | US4 (FR-026) | `Bindings_FirstScene_*` unchanged; new byte-identity and read-back tests |
 | 7 | Capability report: the `rib` object, schema 1.1.0, the guide, `MachineInterface_*` | US8 | `-L '^machine_interface$'` with the moved number |
 | 8 | Close: the fuzz run on a sanitizer build, the ASCII read-speed measurement, documents (`RIB_GUIDE.md`, `docs/RI_API.md`, man pages, the project's notes, a gotcha), `docs/constraints/073-binary-rib.txt` | all | the landing notice to orender-docs-and-site (the Application Note #9 row is theirs); converge: `nightly-only` tests, the determinism sweep, the byte oracle, macOS and Linux |

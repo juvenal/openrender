@@ -428,6 +428,8 @@ void CRibInputFilter::decodeBinary() {
             return;
         }
         resync = false; // the parse resumes at a request
+        if (trackRequests)
+            requestMarks.push_back(handedOut + (out.size() - outPos));
         out += ' ';
         out += requests[code];
         out += ' ';
@@ -711,7 +713,17 @@ int CRibInputFilter::read(char *buffer, int maxLength) {
         take = std::min(take, g_chunkLimit);
     memcpy(buffer, out.data() + outPos, take);
     outPos += take;
+    handedOut += take;
     return (int)take;
+}
+
+bool CRibInputFilter::binaryRequestAt(unsigned long long offset) {
+    while (!requestMarks.empty() && requestMarks.front() < offset)
+        requestMarks.pop_front();
+    if (requestMarks.empty() || requestMarks.front() != offset)
+        return false;
+    requestMarks.pop_front();
+    return true;
 }
 
 // ---- the messages ------------------------------------------------------------------------------------------------------------------

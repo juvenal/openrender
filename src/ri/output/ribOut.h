@@ -32,6 +32,9 @@
 #include "riInterface.h"
 #include "ri_config.h"
 
+#include <deque>
+#include <string>
+
 #ifdef HAVE_ZLIB
 #include <zlib.h>
 #endif
@@ -250,7 +253,10 @@ class CRibOut : public CRiInterface {
         int outputCompressed;
         int outputIsPipe;
         CDictionary<const char *, CVariable *> *declaredVariables; // Declared variables
+        void *writeLightStatement(const char *request, const char *name, const float *handleId, const char *handleName, int n, const char *tokens[],
+                                  const void *params[]);
         int numLightSources;
+        std::deque<std::string> lightNames; // the string handles of the lights written so far: the light handle a string-named light returns points into one
         int numObjects;
         CRibAttributes *attributes;
         int colorSamples = 3;      // The ColorSamples count: the floats of a Color or Opacity

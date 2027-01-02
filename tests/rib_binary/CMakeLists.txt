@@ -144,3 +144,68 @@ rb_cases(test_rib_binary_geometry_entity_preview test_geometry_entity_preview.cp
          CASES Formats ExecutedAsWritten Messages NothingElse)
 rb_cases(test_rib_binary_geometry_files test_geometry_files.cpp GeometryFiles 1800
          CASES Shape RewrapHash WrappedEqualsEntity NotInstalled RealLoads)
+
+# --- Phase 5: ribconvert (T070 to T073); registered always now that the program exists ---------------------------------------------------------------------------------------------
+# The test support program: the call log of a file, the header mask and gunzip, for the scripts (a CMake script can neither parse a RIB nor
+# read a gzip file). Built always; the tests that run it are registered below.
+rb_executable(rib_binary_tool ribconvert_tool.cpp PARSER LINK ZLIB::ZLIB)
+target_compile_definitions(rib_binary_tool PRIVATE RB_WORK_ROOT="${CMAKE_CURRENT_BINARY_DIR}/work" RB_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+
+# The program under test, by its path in the build tree (the tests directory is configured before src/, so the target is not known here)
+set(RB_RIBCONVERT ${CMAKE_BINARY_DIR}/src/ribconvert/ribconvert)
+
+# T070: the behaviour of the program, one entry per case
+foreach(case RoundTrip BinaryIdempotent GzipOutput OutputForms FormatPrecedence CombinedShort DoubleDash AsciiAndBinary NoStyleFlag
+             SeveralInputs Stdin Stdout ReadArchive ReadArchiveInline ReadArchiveSearch ReadArchiveLimits Verbatim Procedural Comments ExactNumbers
+             Strings BinaryErrors MixedInput NoParser ExitStatus)
+    add_test(NAME RibBinary_Ribconvert_${case}
+             COMMAND ${CMAKE_COMMAND} -DCASE=${case} -DRIBCONVERT=${RB_RIBCONVERT} -DTOOL=$<TARGET_FILE:rib_binary_tool>
+                     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/ribconvert/${case} -DSCENES=${CMAKE_CURRENT_SOURCE_DIR}/writer_scenes
+                     -DEXITSTATUS_H=${CMAKE_SOURCE_DIR}/src/orender/exitStatus.h -P ${CMAKE_CURRENT_SOURCE_DIR}/test_ribconvert.cmake)
+    set_tests_properties(RibBinary_Ribconvert_${case} PROPERTIES TIMEOUT 300 LABELS "rib_binary")
+endforeach()
+
+# T071: the help and the man page
+foreach(case Help ManPage ManPage_Mutation)
+    add_test(NAME RibBinary_RibconvertHelp_${case}
+             COMMAND ${CMAKE_COMMAND} -DCASE=${case} -DRIBCONVERT=${RB_RIBCONVERT} -DMAN=${CMAKE_SOURCE_DIR}/man/ribconvert.1
+                     -DEXITSTATUS_H=${CMAKE_SOURCE_DIR}/src/orender/exitStatus.h
+                     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/ribconvert_help/${case} -P ${CMAKE_CURRENT_SOURCE_DIR}/test_ribconvert_help.cmake)
+    set_tests_properties(RibBinary_RibconvertHelp_${case} PROPERTIES TIMEOUT 120 LABELS "rib_binary")
+endforeach()
+
+# T072: what the program is linked with (the target's own link libraries, read at generate time) and what it loads
+foreach(case Link Mutation)
+    add_test(NAME RibBinary_RibconvertDeps_${case}
+             COMMAND ${CMAKE_COMMAND} -DCASE=${case} -DRIBCONVERT=${RB_RIBCONVERT} -DBUILD_DIR=${CMAKE_BINARY_DIR}
+                     "-DLINK_LIBRARIES=$<JOIN:$<TARGET_PROPERTY:ribconvert,LINK_LIBRARIES>,|>" -P ${CMAKE_CURRENT_SOURCE_DIR}/test_ribconvert_deps.cmake)
+    set_tests_properties(RibBinary_RibconvertDeps_${case} PROPERTIES TIMEOUT 120 LABELS "rib_binary")
+endforeach()
+
+# T073: every scene of tests/visual (the names add_visual_test appends to OPENRENDER_VISUAL_SCENES), converted to binary RIB, renders the
+# same bytes. They carry the label rib_binary_visual only, so `-L '^rib_binary$'` does not run them and `-L '^rib_binary_visual$' -j2` does; the
+# one that takes more than 14 s is in tests/ci/nightly-only.txt
+get_property(RB_VISUAL_SCENES GLOBAL PROPERTY OPENRENDER_VISUAL_SCENES)
+foreach(scene ${RB_VISUAL_SCENES})
+    add_test(NAME RibBinary_Visual_${scene}
+             COMMAND ${CMAKE_COMMAND} -DSCENE=${scene} -DCTEST=${CMAKE_CTEST_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR}
+                     -DRIBCONVERT=${RB_RIBCONVERT} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/visual/${scene}
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/test_visual_binary.cmake)
+    set_tests_properties(RibBinary_Visual_${scene} PROPERTIES TIMEOUT 3600 LABELS "rib_binary_visual")
+    if("${scene}" MATCHES "-slo$" AND NOT OPENRENDER_HAVE_LLVM)
+        set_tests_properties(RibBinary_Visual_${scene} PROPERTIES DISABLED TRUE) # the scene itself is disabled without the JIT
+    endif()
+endforeach()
+# the two lists agree: every Visual_ test run by test_visual_render is a scene of the list, and the other way round
+string(REPLACE ";" "|" RB_VISUAL_SCENES_JOINED "${RB_VISUAL_SCENES}")
+add_test(NAME RibBinary_Visual_registry
+         COMMAND ${CMAKE_COMMAND} -DSCENE=registry "-DSCENES=${RB_VISUAL_SCENES_JOINED}" -DCTEST=${CMAKE_CTEST_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR}
+                 -DRIBCONVERT=${RB_RIBCONVERT} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/visual/registry
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/test_visual_binary.cmake)
+set_tests_properties(RibBinary_Visual_registry PROPERTIES TIMEOUT 300 LABELS "rib_binary_visual")
+# the mixed stream: a text head and a binary tail (cut at the first WorldBegin) in one file
+add_test(NAME RibBinary_Visual_mixed
+         COMMAND ${CMAKE_COMMAND} -DSCENE=mixed -DBASE=teapot-matte-reyes -DCTEST=${CMAKE_CTEST_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR}
+                 -DRIBCONVERT=${RB_RIBCONVERT} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/visual/mixed
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/test_visual_binary.cmake)
+set_tests_properties(RibBinary_Visual_mixed PROPERTIES TIMEOUT 3600 LABELS "rib_binary_visual")

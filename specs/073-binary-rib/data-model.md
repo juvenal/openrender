@@ -108,7 +108,7 @@ A binary writer ignores `asciistyle`. Unknown values: the option is an error nam
 
 ## 7. Converter run (`ribconvert`)
 
-`options { format, gzip, outputName | stdout, inputs[] (default one: "-") }`; one `RiBeginBackEnd("ribout", name)`; for each input one `ribParse`; an error count from the handler; one `RiEndBackEnd`. Exit 0, 1 or 255.
+`options { format, gzip, inlineArchives, archiveDirectories[], outputName | stdout, inputs[] (default one: "-") }`; for each input (and each inlined archive) one `CRibInputFilter`, one byte scanner and the emitter (text or `CRibBinaryEncoder`); an error count; no parse, no `RiBegin`. Exit 0, 1 or 255.
 
 ## 8. Test doubles and seams
 

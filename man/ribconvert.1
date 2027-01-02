@@ -1,0 +1,192 @@
+.TH RIBCONVERT 1
+.SH NAME
+ribconvert \- Convert RenderMan Interface Bytestream (RIB) files between text, binary and gzip forms.
+.SH SYNOPSIS
+\fBribconvert\fR [ \fB\-a\fR | \fB\-\-ascii\fR | \fB\-b\fR | \fB\-\-binary\fR ] [ \fB\-z\fR | \fB\-\-gzip\fR ]
+[ \fB\-i\fR | \fB\-\-inline\-archives\fR ] [ \fB\-I\fR \fIdir\fR | \fB\-\-archive\-path\fR=\fIdir\fR ]
+[ \fB\-o\fR \fIoutput\fR | \fB\-\-output\fR \fIoutput\fR ] [ \fB\-\-\fR ] [ \fIinput\fR ... ]
+.P
+\fBribconvert\fR \fB\-h\fR | \fB\-\-help\fR
+.SH DESCRIPTION
+.I Ribconvert
+reads one or more RIB files and writes them as one RIB stream, as text, as binary RIB (RISpec 3.2,
+Appendix C) or compressed with gzip.  A binary RIB file is smaller than the text of the same scene and is read
+faster; the scene it describes is the same.
+.P
+It reads any RIB:
+text, binary or both in one file (a stream may change from text to binary and back between two statements),
+plain or compressed with gzip.  The reader tells the forms apart by the bytes, so reading needs no option.
+.P
+The options are parsed as
+.BR getopt_long (3)
+does: short options may be combined
+.RB ( \-bz ),
+a long option may be given as
+.BR \-\-output=\fIname\fR ,
+and
+.B \-\-
+ends the options, so that a file whose name starts with a dash can be named.
+.SH OPTIONS
+.TP
+.B \-a, \-\-ascii
+Write text.  This is the default, unless
+.B RIFORMAT
+says otherwise.
+.TP
+.B \-b, \-\-binary
+Write binary RIB.  Giving both
+.B \-\-ascii
+and
+.B \-\-binary
+is a command\-line error.
+.TP
+.B \-z, \-\-gzip
+Compress the output with gzip.  An output file whose name ends in
+.BR .gz ,
+.B .z
+or
+.B .Z
+is compressed whether or not this option is given.
+.TP
+.B \-i, \-\-inline\-archives
+Replace each
+.B ReadArchive
+statement by the archive it names (see below).  Without this option the statement is written as it is.
+.TP
+.B \-I, \-\-archive\-path \fIdir\fR
+Look for archives in
+.I dir
+first.  The option may be given more than once; the directories are searched in the order given.  It only matters
+with
+.BR \-\-inline\-archives .
+.TP
+.B \-o, \-\-output \fIoutput\fR
+Write to the file
+.IR output .
+The option
+.B \-o \-
+writes to standard output, which is also what happens when the option is not given.
+.TP
+.B \-h, \-\-help
+Print the usage and the options to standard output and exit with status 0.
+.P
+There is no option for the style of the text: the converter writes the text of the input as it is.
+.SH INPUTS AND OUTPUT
+Each
+.I input
+is a RIB file, or
+.B \-
+for standard input.  With no input, standard input is read.  Several inputs are read in the order given and make
+one output stream.  Output goes to standard output unless
+.B \-o
+names a file.  Messages go to standard error, so that the output can be a pipe:
+.P
+.RS
+ribconvert \-\-binary scene.rib | ribconvert \-\-ascii
+.RE
+.P
+gives a scene equal to
+.I scene.rib
+(every number reads back as the same float).  Converting a binary file to binary again gives the same bytes.
+.P
+.I Ribconvert
+converts tokens.  It does not parse the RIB: it reads no
+.I .orenderrc
+file, needs no
+.B ORENDERHOME
+and no shader, opens no network connection, and knows no request, so the same command writes the same file on any
+machine and a file that the renderer would refuse converts all the same.
+.SH WHAT IS CONVERTED
+Every token, statement and comment of the input is written, in order; nothing is parsed, checked or evaluated.
+.TP
+.B ReadArchive
+is written as it is, and the archive is not read (it need not exist).  With
+.B \-\-inline\-archives
+the statements of the archive take its place.  A name with a directory is taken as given; any other name is looked for
+in the
+.B \-I
+directories in the order given, in the working directory, in the directories of
+.BR RIBS ,
+and in the installed ribs directory.  Archives nest to a depth of 32.  An archive that cannot be found, that includes
+itself or that is nested deeper is reported as an error (exit status 255); its statement is written as it is and the
+conversion goes on.
+.TP
+.B IfBegin, ElseIf, Else, IfEnd
+are written through, with every branch and the text of every condition, and are never evaluated.
+.TP
+.B Procedural
+and any other request, a request with the wrong arguments and a parameter that is not declared are written like every
+other statement.
+.TP
+.B Comments
+Every comment, the plain ones that start with
+.BR # ,
+those that start with
+.B ##
+(the input's own
+.B ##RenderMan
+header included) and those that start with
+.BR #! ,
+is written, in its place, in text output and in binary.  The converter adds no header of its own.
+.TP
+.B Numbers
+A number of a binary input is written as the shortest decimal that reads back as the same float, and the integers of a
+binary file become floats, as the reader reads them.  A number in a binary stream that is not finite is an error.
+A statement that came from a binary input starts a line.
+.SH ENVIRONMENT
+.TP
+.B RIFORMAT
+.B ascii
+or
+.BR binary .
+The format of the output when neither
+.B \-\-ascii
+nor
+.B \-\-binary
+is given.  The default is text.
+.TP
+.B RICOMPRESSION
+.B gzip
+compresses the output when
+.B \-\-gzip
+is not given, and
+.B none
+does not.  The default is not to compress.
+.TP
+.B RIBS
+A colon\-separated list of directories in which
+.B \-\-inline\-archives
+looks for an archive.
+.P
+A value of
+.B RIFORMAT
+or
+.B RICOMPRESSION
+that is not one of the choices is reported as a warning on standard error and the default is used.
+.SH EXIT STATUS
+The statuses are the ones of
+.IR orender (1).
+.TP
+.B 0
+The conversion finished and no error was reported.  Warnings do not change the status.  This is also the status after
+.BR \-\-help .
+.TP
+.B 1
+A command\-line error: an unknown option, an option without its value, or both
+.B \-\-ascii
+and
+.BR \-\-binary .
+Nothing is written.
+.TP
+.B 255
+At least one error was reported: a file that cannot be read or written, an error in a binary stream (which ends the
+conversion with the output written so far), a string that is not closed, or an archive that is missing or that includes
+itself.  An error in a binary stream ends the whole run: the inputs after it are not converted.  A file that cannot be read and
+an archive that cannot be found or that includes itself do not: the other inputs are still converted, and the
+.B ReadArchive
+statement stays as written.
+.SH SEE ALSO
+.IR orender (1),
+.IR oshader (1),
+.IR otexmake (1),
+.IR sloinfo (1)

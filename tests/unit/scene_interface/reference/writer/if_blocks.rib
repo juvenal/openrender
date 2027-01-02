@@ -1,6 +1,7 @@
 ##RenderMan RIB-Structure 1.1
 ##Creator openRender <version>
 ##CreationDate <date>
+Attribute "user" "float level" [2 ] 
 FrameBegin 1
 WorldBegin
 IfBegin "$user:level == 1" 

@@ -196,6 +196,9 @@ macro(add_visual_test SCENE_NAME RIB_FILE OUTPUT_TIF REF_TIF)
         set(_extra_args "")
     endif()
 
+    # The list of the scenes this macro registers, for tests/rib_binary (spec 073, RibBinary_Visual_<scene>): names only, read back there
+    set_property(GLOBAL APPEND PROPERTY OPENRENDER_VISUAL_SCENES "${SCENE_NAME}")
+
     set(_scratch ${CMAKE_BINARY_DIR}/tests/visual/${SCENE_NAME})
     file(MAKE_DIRECTORY ${_scratch})
 
