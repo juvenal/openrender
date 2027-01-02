@@ -78,6 +78,16 @@ void CUniformLiftingPass::collectGatherOutputs(const IRFunction &fn,
 }
 
 // -------------------------------------------------------------------------
+// keepsDeclaredStorage
+// -------------------------------------------------------------------------
+
+// A parameter keeps the storage class it was declared with, input or output: the class is part of the shader's interface
+// (sloinfo, the renderer's primitive-variable and AOV matching), so a parameter assigned only uniform values is not narrowed
+// (GitHub #552; #209 is the same defect for a call operand). Class members of spec 045 (per-instance parameters)
+// go through this function as well.
+static bool keepsDeclaredStorage(const IRVarInfo &vi) { return vi.isParameter(); }
+
+// -------------------------------------------------------------------------
 // liftFn: one forward sweep
 // -------------------------------------------------------------------------
 
@@ -104,6 +114,8 @@ bool CUniformLiftingPass::liftFn(IRFunction &fn, IRModule &mod, std::unordered_s
                 uniformSet.insert(instr.result);
                 continue;
             }
+            if (keepsDeclaredStorage(*vi))
+                continue;
 
             // gather() writes into its output-bound variables per loop
             // iteration, and occlusion()/indirectdiffuse() into their bound
