@@ -55,3 +55,10 @@ openRender's reading of Appendix D.2 is: the `##RenderMan RIB-Structure 1.1 Enti
 ## The old form
 
 Until the next release a file written as `ObjectBegin "name"` ... the block ... `ObjectEnd` (the form the shipped files had before spec 073) still loads, with M2 once. The shipped files were converted in the same spec, by deleting those two lines and nothing else (tests/rib_binary/geometry_original.sha256 holds the SHA-256 of each as it was).
+
+## Behaviour notes (confirmed by the maintainer with phase 4)
+
+- In `orender-wire` the error "Could not open geometry file" now comes from the Scene Interface's diagnostics (`CODE_NOFILE`), like the renderer's; the preview printed its own `fprintf` before, and its other reader messages are gone.
+- A statement that produces an error of its own (for instance a request whose arguments are refused) still counts as a request outside the block for M6, because the reader counts statements, not successes.
+- A file in the old form (the `ObjectBegin "name"` wrapper) prints M2 once per file. The shipped files are converted and print nothing.
+- M7a for an object left open reads "ends inside its ObjectBegin block".
