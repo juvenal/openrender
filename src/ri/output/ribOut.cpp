@@ -2027,6 +2027,23 @@ void CRibOut::RiReadArchiveV(const char *filename, void (*)(const char *, ...), 
 }
 
 void *CRibOut::RiArchiveBeginV(const char *name, int n, const char *tokens[], const void *parms[]) {
+    // PRMan's "string __handleid" overrides the name (GitHub #559): the statement names the archive by it and does not repeat it
+    const int handle = archiveHandleIndex(n, tokens);
+    if (handle >= 0) {
+        name = ((const char **)parms[handle])[0];
+        const char **ownTokens = (const char **)alloca((n + 1) * sizeof(const char *));
+        const void **ownParams = (const void **)alloca((n + 1) * sizeof(const void *));
+        int m = 0;
+        for (int i = 0; i < n; i++)
+            if (i != handle) {
+                ownTokens[m] = tokens[i];
+                ownParams[m] = parms[i];
+                m++;
+            }
+        n = m;
+        tokens = ownTokens;
+        parms = ownParams;
+    }
     out("ArchiveBegin %s ", ribQuoted(name).c_str());
     writePL(n, tokens, parms);
     return NULL;

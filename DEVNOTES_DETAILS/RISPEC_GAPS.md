@@ -265,6 +265,11 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   (`RtFloat[3]`, `RtFloat[3]`, `RtFloat[4]`) and in `common/riVocabulary.h`, the
   second copy of the type block (GitHub #563). `Common_RiVectorTypes*`.
 
+- [x] **`ReadArchive` and `ArchiveBegin` parameter lists (§7.3, §7.4).** RISpec 3.2 and the 3.3 draft define no parameter for either call,
+  so both lists are reserved (GitHub #559): each parameter is ignored with one warning per statement that names it
+  (`CODE_BADTOKEN`, `RiReadArchiveV`/`RiArchiveBeginV` in `rendererContext.cpp`; the RIB grammar gives `ReadArchive` no list, so that half is
+  C API only). PRMan's `"string __handleid"` on `ArchiveBegin` replaces the archive's name, in the renderer and in the RIB writer
+  (`archiveHandleIndex()`, `riInterface.h`). `ArchiveParameters_*`.
 - [x] **`"sblur"` and `"tblur"` of `texture()` and `environment()` (Table 15.1, GitHub #561).** Both builtins accept them, as `shadow()` has since spec 060. A given
   `"sblur"` or `"tblur"` replaces `"blur"` for its direction, otherwise `"blur"` applies (`CShadingContext::textureOptions()`); with neither given every lookup
   is bit for bit what it was. A regular texture (a plain TIFF) and a lat-long environment map jitter each sample by the blur of its direction. A made (mipmapped)
