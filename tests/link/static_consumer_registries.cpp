@@ -7,11 +7,11 @@
  * Link_StaticConsumer (tests/link/static_consumer.cpp) stays byte-for-byte as it is; this sibling reuses its harness.
  *
  * It exits 0 only if
- *   - the hider registry lists exactly `raytrace reyes zbuffer photon`, in that order, with the aliases `hidden` and
+ *   - the hider registry lists exactly `raytrace reyes zbuffer photon null`, in that order, with the aliases `hidden` and
  *     `stochastic` on reyes and the `stochastic` alias deprecated;
  *   - the integrator registry lists exactly `classic` and `direct`, in that order (`direct` since spec 042);
  *   - the program renders one frame with each built-in hider under Integrator "classic": an image (a photon map for
- *     the photon hider) is written and no error is reported by the registries or the frame.
+ *     the photon hider; no file for the null hider, GitHub #553) is written and no error is reported by the registries or the frame.
  * argv[1] is the shader format ("rslo", or "slo" in a JIT build).
  *
  * Red by build failure until Phase 9 (no registry headers, no Integrator statement); on a tree where the registries
@@ -60,17 +60,17 @@ int main(int argc, char **argv) {
     CDiagnosticSink *previous = installDiagnosticSink(&sink);
 
     // 1. The registries, before any session: the call graph from the core reaches every built-in.
-    const char *hiders[] = {"raytrace", "reyes", "zbuffer", "photon"};
+    const char *hiders[] = {"raytrace", "reyes", "zbuffer", "photon", "null"};
     CHiderRegistry &registry = hiderRegistry();
     std::string listed;
     for (int i = 0; i < registry.size(); ++i)
         listed += std::string(i ? " " : "") + registry.at(i)->name;
     std::printf("static_consumer_registries: hiders: %s\n", listed.c_str());
-    if (registry.size() != 4) {
-        std::fprintf(stderr, "FAIL: expected 4 hiders, found %d\n", registry.size());
+    if (registry.size() != 5) {
+        std::fprintf(stderr, "FAIL: expected 5 hiders, found %d\n", registry.size());
         ++failures;
     }
-    for (int i = 0; i < 4 && i < registry.size(); ++i)
+    for (int i = 0; i < 5 && i < registry.size(); ++i)
         if (std::strcmp(registry.at(i)->name, hiders[i]) != 0) {
             std::fprintf(stderr, "FAIL: hider %d is \"%s\", expected \"%s\"\n", i, registry.at(i)->name, hiders[i]);
             ++failures;
@@ -105,6 +105,7 @@ int main(int argc, char **argv) {
     // 2. One frame per built-in hider, under Integrator "classic".
     for (const char *hider : hiders) {
         const bool photon = std::strcmp(hider, "photon") == 0;
+        const bool nullHider = std::strcmp(hider, "null") == 0; // GitHub #553: renders nothing and writes no file
         const std::string output = std::string("static_consumer_registries_") + hider + (photon ? ".gpm" : ".tif");
         const std::string scene = std::string("static_consumer_registries_") + hider + ".rib";
         std::remove(output.c_str());
@@ -153,8 +154,8 @@ int main(int argc, char **argv) {
         RiBegin(RI_NULL);
         RiReadArchive((RtToken)scene.c_str(), NULL, NULL);
         RiEnd();
-        const bool ok = exists(output) && sink.errors == errorsBefore;
-        std::printf("static_consumer_registries (%s, %s): output %s, %d error report(s)\n", format.c_str(), hider, exists(output) ? "written" : "ABSENT",
+        const bool ok = (nullHider ? !exists(output) : exists(output)) && sink.errors == errorsBefore;
+        std::printf("static_consumer_registries (%s, %s): output %s, %d error report(s)\n", format.c_str(), hider, exists(output) ? "written" : (nullHider ? "absent, as expected" : "ABSENT"),
                     sink.errors - errorsBefore);
         if (!ok) {
             std::fprintf(stderr, "FAIL: hider \"%s\" did not render cleanly\n", hider);
