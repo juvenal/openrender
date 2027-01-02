@@ -291,6 +291,11 @@ int op_gather_end(int *numActive, int *numPassive);
 /* op_gatherHeader_v3: the same for a gather() whose category is not the literal "" or "illuminance" (GitHub #202). `category` points at the category
  * string: "" and "illuminance" gather, "samplepattern" makes the sample rays and traces none, any other name warns once per shader and gathers. A .slo
  * compiled before #202, and one that names "" or "illuminance", calls _v2, which is the plain gather. */
+/* op_gatherHeader_v4/_v5 (GitHub #541): the pass count is passed as the operand's pointer and stride (0 uniform, 1 varying) and read at the first active
+ * point, because under an enclosing branch element 0 of the operand is written only when point 0 is active. _v4 is the plain gather (the category is
+ * "" or "illuminance"), _v5 takes the category like _v3. A .slo compiled before #541 calls _v2/_v3, which read the count as element 0. */
+void op_gatherHeader_v5(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, const float *samples, int strideSamples, uint32_t callSite, const char *const *category);
+void op_gatherHeader_v4(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, const float *samples, int strideSamples, uint32_t callSite);
 void op_gatherHeader_v3(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samples, uint32_t callSite, const char *const *category);
 void op_gatherHeader_v2(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samples, uint32_t callSite);
 

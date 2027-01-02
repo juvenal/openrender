@@ -1,4 +1,4 @@
-/* GitHub #202: the same as gathercategory202_probe with the literal category "illuminance", which the JIT keeps on op_gatherHeader_v2 (the form of a .slo
+/* GitHub #202: the same as gathercategory202_probe with the literal category "illuminance", which the JIT calls op_gatherHeader_v4 for (op_gatherHeader_v2 is the form of a .slo
  * compiled before #202): Ci = (hits, misses, bad) as in mode 0 of that probe. */
 surface gathercategory202_literal(float samples = 4; float cone = 0.3)
 {

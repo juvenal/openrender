@@ -5,7 +5,7 @@
  *                                        adds 100 when no pass left the axis (the directions are all +z)
  *   mode 1   Ci = (mean x, mean y, mean z) of the directions over the passes (the identity tests compare the files byte for byte)
  *
- * The category is a parameter, so the .slo calls op_gatherHeader_v3 (a literal "" or "illuminance" calls _v2: gathercategory202_literal.sl). */
+ * The category is a parameter, so the .slo calls op_gatherHeader_v5 (a literal "" or "illuminance" calls _v4: gathercategory202_literal.sl). */
 surface gathercategory202_probe(string cat = "illuminance"; float samples = 4; float cone = 0.3; float mode = 0)
 {
     vector axis = vector(0, 0, 1);

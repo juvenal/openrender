@@ -666,6 +666,16 @@ class CShadingContext final {
         bool gatherElseFlip(int *&tags, int &numActive, int &numPassive);
         bool gatherEndAdvance(CGatherBundle *&lastGather, int *&tags, int &numActive, int &numPassive);
 
+        // The pass count of a gather (GitHub #541): its value at the first active point. The operand is the varying temporary the compiler makes under the
+        // enclosing branch's mask, so element 0 holds the count only when point 0 is active. `stride` is 0 for a uniform operand, 1 (or the JIT's step) for a
+        // varying one; with no active point, or no tags (numVertices 0), element 0. The interpreter and the JIT both resolve the count here.
+        static float gatherSamplesCount(const float *samples, int stride, const int *tags, int numVertices) {
+            for (int i = 0; i < numVertices; i++)
+                if (tags[i] == 0)
+                    return samples[(size_t)i * stride];
+            return samples[0];
+        }
+
         // gatherHeader() shared setup, called from both the .rslo interpreter
         // (giFunctions.h GATHERHEADEREXPR_PRE) and the LLVM JIT op_gatherHeader
         // wrapper (rslOps.cpp). Byte-faithful transcription of the PRE macro's
@@ -1061,8 +1071,9 @@ class CShadingContext final {
         // uniform/compile-time-constant source -- e.g. CUniformLiftingPass can
         // promote a literal sampleCone expression to a single-element uniform
         // slot). A blind fixed advance here would walk a uniform source's
-        // pointer past its one-element allocation.
-        void jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samplesCount, uint32_t callSite = 0, const char *category = nullptr);
+        // pointer past its one-element allocation. `samples`/`strideSamples` is the
+        // pass count's operand, read at the first active point (GitHub #541).
+        void jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, const float *samples, int strideSamples, uint32_t callSite = 0, const char *category = nullptr);
 
         // ---> JIT wrappers for derivative and geometric built-ins (Layer G)
         // These call CShadingContext::duFloat/dvFloat/duVector/dvVector which
